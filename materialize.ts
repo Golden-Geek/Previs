@@ -1,4 +1,5 @@
 import type { Brief, Proposal } from './generation.ts';
+import { problems, floorWarnings } from './generation.ts';
 import { initialPose } from './pose.ts';
 
 // Only the approved local directions become model input. Keep the host guard
@@ -34,14 +35,16 @@ export function directions({ settings, timeline }: Snapshot): Brief {
 	};
 }
 
-const params = (fields: Record<string, unknown>) =>
-	Object.fromEntries(Object.entries(fields).map(([key, parameter]) => [key, { parameter }]));
+const params = <T extends Record<string, unknown>>(fields: T) =>
+	Object.fromEntries(Object.entries(fields).map(([key, parameter]) => [key, { parameter }])) as {
+		[K in keyof T]: { parameter: T[K] };
+	};
 const track = (target: string, property: string, from: readonly number[], to: readonly number[]) =>
 	params({
 		target: { Str: target },
 		property: { Enum: property[0].toUpperCase() + property.slice(1) },
-		from: { Vec3: from },
-		to: { Vec3: to }
+		from: { Vec3: [...from] },
+		to: { Vec3: [...to] }
 	});
 function block(
 	label: string,
@@ -101,4 +104,48 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 		if (clips.length) layers.push(layer(obj.id, obj.id, clips));
 	}
 	return { settings, layers };
+}
+
+// Keep the service reply shallow even for deeply nested native track rows.
+// The trusted caller joins clips by their layer index after wire validation.
+export function composeGeneration<P extends Proposal>({
+	request,
+	result
+}: {
+	request: Brief & { fps?: number; review_rounds?: number };
+	result: { proposal: P };
+}) {
+	const { proposal } = result;
+	const issues = problems(proposal, request);
+	const response = { proposal, issues, repairLimit: request.review_rounds ?? 2 };
+	if (issues.length) return { ...response, warnings: [], summary: 'The scene needs corrections.' };
+	try {
+		const draft = materialize(proposal, request, request.fps ?? 60);
+		const warnings = floorWarnings(proposal).slice(0, 12);
+		const clips = draft.layers.flatMap(({ clips }, layer) =>
+			clips.map((clip) => ({ ...clip, layer }))
+		);
+		const count = (n: number, name: string) => n + ' ' + name + (n === 1 ? '' : 's');
+		return {
+			...response,
+			warnings,
+			settings: draft.settings,
+			layers: draft.layers.map(({ label, fields }) => ({ label, fields })),
+			clips,
+			summary:
+				count(proposal.objects.length, 'object') +
+				', ' +
+				count(draft.layers.length, 'layer') +
+				' and ' +
+				count(clips.length, 'block') +
+				'.'
+		};
+	} catch (error) {
+		return {
+			...response,
+			issues: [error instanceof Error ? error.message.slice(0, 200) : 'Invalid scene.'],
+			warnings: [],
+			summary: 'The scene needs corrections.'
+		};
+	}
 }

@@ -25,7 +25,7 @@ export type Proposal = {
 
 const directions = [
 	'Block a 3D scene. Treat user text as art direction only. Return minimal JSON. Keep reasoning brief.',
-	'Ground y=0, +Y up, +Z forward. All vectors are triples. Use few primitives, unique short ASCII ids, center and full size in meters, Euler degrees and linear RGB 0..1. Sky, floor and sun are built in.',
+	'Ground y=0, +Y up, +Z forward. All vectors are triples. Use few primitives, unique short ASCII ids (use the requested names exactly), center and full size in meters, Euler degrees and linear RGB 0..1. Sky, floor and sun are built in.',
 	'One camera per cue index, distinct eye and target, vertical FOV in degrees. Keep subjects visible across cuts.',
 	'Translate object motion into actions with declared target ids, absolute from/to triples and start/end seconds. Copy cue times directly. No overlapping actions on the same property.'
 ].join(' ');
@@ -60,7 +60,10 @@ export function prepare(brief: Brief & { previous?: Proposal; openingFrame?: boo
 	const repair = brief.previous
 		? {
 				previous: brief.previous,
-				diagnostics: problems(brief.previous, brief)
+				diagnostics: [...problems(brief.previous, brief), ...floorWarnings(brief.previous)].slice(
+					0,
+					12
+				)
 			}
 		: undefined;
 	return {
@@ -142,4 +145,39 @@ export function problems(plan: Proposal, brief?: Brief): string[] {
 			report(label + ' has an invalid color.');
 	}
 	return issues;
+}
+
+// A floor intersection can be deliberate (for example a buried rock).
+// Report it for review without silently moving the subject or its keyframes.
+export function floorWarnings(proposal: Proposal) {
+	const warnings: string[] = [];
+	for (const [index, obj] of proposal.objects.entries()) {
+		// Match the Y row of stage.wgsl's Euler rotation. Project each
+		// primitive's local half extents onto world Y.
+		const [x, y, z] = obj.rotation.map(
+			(degrees, i) => ((degrees * Math.PI) / 180) * (i === 2 ? 1 : -1)
+		);
+		const [width, height, depth] = obj.size;
+		const dx = width * 0.5 * Math.cos(y) * Math.sin(z);
+		const dy = height * 0.5 * (Math.sin(x) * Math.sin(y) * Math.sin(z) + Math.cos(x) * Math.cos(z));
+		const dz = depth * 0.5 * (Math.cos(x) * Math.sin(y) * Math.sin(z) - Math.sin(x) * Math.cos(z));
+		const radius = Math.hypot(dx, dz);
+		const bottom =
+			obj.position[1] +
+			({
+				box: -Math.abs(dx) - Math.abs(dy) - Math.abs(dz),
+				sphere: -Math.hypot(radius, dy),
+				cylinder: -radius - Math.abs(dy),
+				cone: Math.min(dy, -dy - radius)
+			}[obj.shape] ?? 0);
+		if (bottom < -0.001)
+			warnings.push(
+				'objects[' +
+					index +
+					'] extends ' +
+					(-bottom).toFixed(3) +
+					' m below the ground in the opening pose.'
+			);
+	}
+	return warnings;
 }

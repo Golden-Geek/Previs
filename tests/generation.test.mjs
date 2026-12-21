@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepare, problems } from '../generation.ts';
 import { initialPose } from '../pose.ts';
-import { materialize } from '../materialize.ts';
+import { materialize, composeGeneration } from '../materialize.ts';
 
 const first = { at: 0, scene: '  sunrise ', motion: '', camera: 'wide', cut: false };
 const brief = {
@@ -172,4 +172,23 @@ test('an empty cue bar still has a camera, and zero-frame actions fail before wr
 		() => materialize({ ...plan, actions: [{ ...action, end: 0.001 }] }, brief, 24),
 		/one frame/
 	);
+});
+
+test('sandbox composition keeps warnings repairable and separates invalid results from edits', () => {
+	const request = { ...brief, fps: 24, review_rounds: 1 };
+	const proposal = { ...plan, objects: [{ ...ball, position: [0, 0, 0] }] };
+	const draft = composeGeneration({ request, result: { proposal } });
+	assert.equal(draft.repairLimit, 1);
+	assert.deepEqual(draft.issues, []);
+	assert.match(draft.warnings[0], /below the ground/);
+	assert.deepEqual(
+		JSON.parse(prepare({ ...request, previous: proposal }).input).repair.diagnostics,
+		draft.warnings
+	);
+	assert.equal(draft.settings.objects.collection[0].key.parameter.Str, 'ball');
+	assert.equal(draft.clips[0].endFrame, 144);
+	assert.match(draft.summary, /^1 object,/);
+	const invalid = composeGeneration({ request, result: { proposal: { ...plan, cameras: [] } } });
+	assert(invalid.issues.length);
+	assert(!('settings' in invalid || 'layers' in invalid));
 });
