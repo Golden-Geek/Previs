@@ -1,0 +1,882 @@
+import { defineExtension, schema } from '@golden/sdk';
+import { prepare, problems } from './generation';
+
+const owner = 'studio.previs';
+const settings = 'studio.previs:settings';
+const gpu = { kind: 'gpu', scope: 'triangles' } as const;
+const scope = 'plan';
+const key = 'studio.previs.plan@1';
+const budget = { maxInputBytes: 65536, maxOutputBytes: 65536, timeoutMs: 400 };
+const text = schema.string(1024);
+const triple = schema.list(schema.number(-1000, 1000), 3, 3);
+const id = schema.string(32);
+const seconds = schema.number(0, 86400);
+const proposal = schema.record([
+	schema.field(
+		'objects',
+		schema.list(
+			schema.record([
+				schema.field('id', id),
+				schema.field('shape', schema.enum(['box', 'sphere', 'cylinder', 'cone'])),
+				schema.field('position', triple),
+				schema.field('rotation', triple),
+				schema.field('size', triple),
+				schema.field('color', triple)
+			]),
+			64,
+			1
+		)
+	),
+	schema.field(
+		'cameras',
+		schema.list(
+			schema.record([
+				schema.field('cue', schema.integer(0, 63)),
+				schema.field('eye', triple),
+				schema.field('target', triple),
+				schema.field('fov', schema.number(10, 130))
+			]),
+			64,
+			1
+		)
+	),
+	schema.field(
+		'actions',
+		schema.list(
+			schema.record([
+				schema.field('target', id),
+				schema.field('channel', schema.enum(['position', 'rotation', 'size', 'color'])),
+				schema.field('start', seconds),
+				schema.field('end', seconds),
+				schema.field('from', triple),
+				schema.field('to', triple)
+			]),
+			96
+		)
+	)
+]);
+
+const brief = schema.record([
+	schema.field('previous', proposal, false),
+	schema.field('openingFrame', schema.boolean(), false),
+	schema.field('description', schema.string(4096)),
+	schema.field('duration', seconds),
+	schema.field('seed', schema.integer(0, 2147483647)),
+	schema.field(
+		'cues',
+		schema.list(
+			schema.record([
+				schema.field('at', seconds),
+				schema.field('scene', text),
+				schema.field('motion', text),
+				schema.field('camera', text),
+				schema.field('cut', schema.boolean())
+			]),
+			64
+		)
+	)
+]);
+export default defineExtension({
+	id: owner,
+	name: 'Previs',
+	version: '0.1.0',
+	description:
+		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
+	presentation: {
+		author: 'MapGyver',
+		summary: 'Plan shots with timed directions, editable 3D objects and camera cuts.',
+		tags: ['Previsualization', '3D', 'Camera', 'Animation', 'Timeline'],
+		icon: 'assets/icon.png',
+		screenshots: [
+			{
+				path: 'assets/primitives.jpg',
+				caption:
+					'Two spheres, a stepped staircase, a pedestal, a column and a cone on the ground grid.'
+			},
+			{ path: 'assets/wire.jpg', caption: 'Wireframe view of a sphere in the default lighting.' },
+			{
+				path: 'assets/depth.jpg',
+				caption: 'Linear depth for the same shot. Distant surfaces appear lighter.'
+			}
+		]
+	},
+	assets: [
+		'assets/icon.png',
+		'assets/primitives.jpg',
+		'assets/wire.jpg',
+		'assets/depth.jpg',
+		'stage.json',
+		'stage.wgsl'
+	],
+	requires: [
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 4 },
+		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
+	],
+	permissions: [
+		{ kind: 'gpu', scope: 'triangles', required: true },
+		{ kind: 'service', scope, required: true },
+		{ kind: 'aiGeneration', scope, required: false }
+	],
+	views: [
+		{ id: 'stage', label: '3D Editor', target: settings, module: 'ui/guide.js', category: '3D' }
+	],
+	ui: [{ entry: 'guide.ts', path: 'ui/guide.js' }],
+	usesServices: [{ owner, key, methods: ['prepare', 'finish'] }],
+	publishesServices: [
+		{
+			owner,
+			key,
+			minor: 0,
+			effect: 'readOnly',
+			cancellation: 'cancel',
+			methods: [
+				{
+					id: 'prepare',
+					handler: 'prepare',
+					scope,
+					budget,
+					input: schema.document(brief),
+					output: schema.document(
+						schema.record([
+							schema.field('instructions', schema.string(4096)),
+							schema.field('input', schema.string(49152))
+						])
+					)
+				},
+				{
+					id: 'finish',
+					handler: 'finish',
+					scope,
+					budget,
+					input: schema.document(proposal),
+					output: schema.document(
+						schema.record([
+							schema.field('proposal', proposal),
+							schema.field('issues', schema.list(schema.string(200), 12))
+						])
+					)
+				}
+			]
+		}
+	],
+	authoredTypes: [
+		{
+			id: 'studio.previs:settings',
+			label: 'Previs',
+			help: '',
+			schema: 1,
+			fields: [
+				{
+					id: 'directions',
+					label: 'Direction',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'folder',
+						canBeDisabled: false,
+						fields: [
+							{
+								id: 'description',
+								label: 'Scene',
+								help: 'Describe the world and visual intent. Add timed changes on cues.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Str: '' },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'seed',
+								label: 'Seed',
+								help: 'Repeatable procedural choices.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Int: 1 },
+									constraints: {
+										policy: 'Reject',
+										range: { kind: 'uniform', min: 0, max: 2147483647 }
+									}
+								}
+							},
+							{
+								id: 'layers',
+								label: 'Layer granularity',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Enum: 'Groups' },
+									constraints: {
+										policy: 'Reject',
+										enum_options: [
+											{ variant_id: 'combined', label: 'Combined', value: { Enum: 'Combined' } },
+											{
+												variant_id: 'camera_and_scene',
+												label: 'Camera and scene',
+												value: { Enum: 'Camera and scene' }
+											},
+											{ variant_id: 'groups', label: 'Groups', value: { Enum: 'Groups' } },
+											{ variant_id: 'objects', label: 'Objects', value: { Enum: 'Objects' } }
+										]
+									}
+								}
+							},
+							{
+								id: 'blocks',
+								label: 'Block granularity',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Enum: 'Cues' },
+									constraints: {
+										policy: 'Reject',
+										enum_options: [
+											{
+												variant_id: 'whole_animation',
+												label: 'Whole animation',
+												value: { Enum: 'Whole animation' }
+											},
+											{ variant_id: 'shots', label: 'Shots', value: { Enum: 'Shots' } },
+											{ variant_id: 'cues', label: 'Cues', value: { Enum: 'Cues' } },
+											{ variant_id: 'actions', label: 'Actions', value: { Enum: 'Actions' } }
+										]
+									}
+								}
+							},
+							{
+								id: 'visual_review',
+								label: 'Visual review',
+								help: 'Allow a generation action to share rendered shot frames with the selected model.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Bool: false },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'review_rounds',
+								label: 'Review rounds',
+								help: 'Maximum number of revision passes.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Int: 2 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 5 } }
+								}
+							}
+						]
+					}
+				},
+				{
+					id: 'camera',
+					label: 'Camera',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'folder',
+						canBeDisabled: false,
+						fields: [
+							{
+								id: 'eye',
+								label: 'Eye',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [4.6, 2.7, -7] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'target',
+								label: 'Target',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [0, 0.9, 0] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'fov',
+								label: 'Vertical field of view',
+								help: 'Degrees',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 36 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 10, max: 130 } }
+								}
+							},
+							{
+								id: 'roll',
+								label: 'Roll',
+								help: 'Degrees',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: -360, max: 360 } }
+								}
+							}
+						]
+					}
+				},
+				{
+					id: 'world',
+					label: 'Environment',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'folder',
+						canBeDisabled: false,
+						fields: [
+							{
+								id: 'sky',
+								label: 'Sky',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Color: [0.07, 0.23, 0.46, 1] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'horizon',
+								label: 'Horizon',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Color: [1, 0.7, 0.44, 1] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'floor',
+								label: 'Ground',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Color: [0.13, 0.21, 0.24, 1] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'grid',
+								label: 'Grid opacity',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0.32 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 1 } }
+								}
+							},
+							{
+								id: 'sun',
+								label: 'Sun direction',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [-0.65, 0.8, -0.36] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'sun_tint',
+								label: 'Sun color',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Color: [1, 0.84, 0.62, 1] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'intensity',
+								label: 'Intensity',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 1.25 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 10 } }
+								}
+							}
+						]
+					}
+				},
+				{
+					id: 'render',
+					label: 'Rendering',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'folder',
+						canBeDisabled: false,
+						fields: [
+							{
+								id: 'style',
+								label: 'Style',
+								help: '0 Shaded, 1 Flat, 2 Wireframe.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Int: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 2 } }
+								}
+							},
+							{
+								id: 'wire',
+								label: 'Wire color',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Color: [0.95, 0.97, 1, 1] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'opacity',
+								label: 'Wire opacity',
+								help: 'Wire overlay for shaded and flat rendering.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 1 } }
+								}
+							},
+							{
+								id: 'width',
+								label: 'Wire thickness',
+								help: 'Pixels',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 1 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.25, max: 6 } }
+								}
+							}
+						]
+					}
+				},
+				{
+					id: 'depth',
+					label: 'Depth mapping',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'folder',
+						canBeDisabled: false,
+						fields: [
+							{
+								id: 'near',
+								label: 'Near',
+								help: 'Meters from camera.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 999 } }
+								}
+							},
+							{
+								id: 'far',
+								label: 'Far',
+								help: 'Meters from camera.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 32 },
+									constraints: {
+										policy: 'Reject',
+										range: { kind: 'uniform', min: 0.01, max: 1000 }
+									}
+								}
+							},
+							{
+								id: 'invert',
+								label: 'Invert',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Bool: false },
+									constraints: { policy: 'Reject' }
+								}
+							}
+						]
+					}
+				},
+				{
+					id: 'objects',
+					label: 'Objects',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'collection',
+						minRows: 1,
+						maxRows: 128,
+						fields: [
+							{
+								id: 'key',
+								label: 'Object ID',
+								help: 'Stable name for tracks. Use a unique name.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Str: 'subject' },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'group',
+								label: 'Group',
+								help: 'Logical group for animation layers.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Str: 'scene' },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'visible',
+								label: 'Visible',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Bool: true },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'shape',
+								label: 'Shape',
+								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Int: 1 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 3 } }
+								}
+							},
+							{
+								id: 'position',
+								label: 'Position',
+								help: 'Center in meters.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [0, 1, 0] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'rotation',
+								label: 'Rotation',
+								help: 'Euler angles in degrees.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [0, 0, 0] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'size',
+								label: 'Size',
+								help: 'Full dimensions in meters.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [2, 2, 2] },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.01, max: 500 } }
+								}
+							},
+							{
+								id: 'color',
+								label: 'Base color',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Color: [0.97, 0.19, 0.045, 1] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'roughness',
+								label: 'Roughness',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0.34 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.04, max: 1 } }
+								}
+							},
+							{
+								id: 'emission',
+								label: 'Emission',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 10 } }
+								}
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			id: 'studio.previs:cue',
+			label: 'Direction',
+			help: '',
+			schema: 1,
+			fields: [
+				{
+					id: 'scene',
+					label: 'Scene',
+					help: 'Set the environment or describe what changes at this cue.',
+					required: true,
+					definition: { kind: 'parameter', default: { Str: '' }, constraints: { policy: 'Reject' } }
+				},
+				{
+					id: 'motion',
+					label: 'Animation',
+					help: 'Describe movement and actions.',
+					required: true,
+					definition: { kind: 'parameter', default: { Str: '' }, constraints: { policy: 'Reject' } }
+				},
+				{
+					id: 'camera',
+					label: 'Camera',
+					help: 'Describe framing or a camera move.',
+					required: true,
+					definition: { kind: 'parameter', default: { Str: '' }, constraints: { policy: 'Reject' } }
+				},
+				{
+					id: 'cut',
+					label: 'Camera cut',
+					help: 'Switch the camera immediately at this cue.',
+					required: true,
+					definition: {
+						kind: 'parameter',
+						default: { Bool: false },
+						constraints: { policy: 'Reject' }
+					}
+				}
+			]
+		},
+		{
+			id: 'studio.previs:layer',
+			label: 'Animation',
+			help: '',
+			schema: 1,
+			fields: [
+				{
+					id: 'group',
+					label: 'Object or group',
+					help: 'Track group controlled by this layer.',
+					required: true,
+					definition: {
+						kind: 'parameter',
+						default: { Str: 'scene' },
+						constraints: { policy: 'Reject' }
+					}
+				}
+			]
+		},
+		{
+			id: 'studio.previs:clip',
+			label: 'Animation block',
+			help: '',
+			schema: 1,
+			fields: [
+				{
+					id: 'tracks',
+					label: 'Tracks',
+					required: true,
+					help: '',
+					definition: {
+						kind: 'collection',
+						minRows: 1,
+						maxRows: 128,
+						fields: [
+							{
+								id: 'target',
+								label: 'Target',
+								help: 'Object ID or reserved camera or world target.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Str: 'subject' },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'property',
+								label: 'Property',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Enum: 'Position' },
+									constraints: {
+										policy: 'Reject',
+										enum_options: [
+											{ variant_id: 'position', label: 'Position', value: { Enum: 'Position' } },
+											{ variant_id: 'rotation', label: 'Rotation', value: { Enum: 'Rotation' } },
+											{ variant_id: 'size', label: 'Size', value: { Enum: 'Size' } },
+											{ variant_id: 'color', label: 'Color', value: { Enum: 'Color' } },
+											{ variant_id: 'eye', label: 'Eye', value: { Enum: 'Eye' } },
+											{ variant_id: 'target', label: 'Target', value: { Enum: 'Target' } },
+											{ variant_id: 'fov', label: 'Fov', value: { Enum: 'Fov' } },
+											{ variant_id: 'roll', label: 'Roll', value: { Enum: 'Roll' } },
+											{ variant_id: 'sun', label: 'Sun', value: { Enum: 'Sun' } },
+											{ variant_id: 'intensity', label: 'Intensity', value: { Enum: 'Intensity' } },
+											{ variant_id: 'emission', label: 'Emission', value: { Enum: 'Emission' } },
+											{ variant_id: 'roughness', label: 'Roughness', value: { Enum: 'Roughness' } }
+										]
+									}
+								}
+							},
+							{
+								id: 'from',
+								label: 'From',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [0, 1, 0] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'to',
+								label: 'To',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [1, 1, 0] },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'weight',
+								label: 'Progress',
+								required: true,
+								help: '',
+								definition: { kind: 'curve', enabled: true, canBeDisabled: false }
+							}
+						]
+					}
+				}
+			]
+		}
+	],
+	contributes: [
+		{
+			id: 'source',
+			contract: 'mapgyver.media.source',
+			major: 1,
+			kind: 'contribute',
+			data: {
+				label: 'Previs',
+				category: 'generators',
+				icon: 'media',
+				settings,
+				renderer: 'draw',
+				output: 'triangles',
+				editor: 'stage',
+				timeline: {
+					cue: 'studio.previs:cue',
+					layer: 'studio.previs:layer',
+					clip: 'studio.previs:clip',
+					tracks: 'tracks'
+				},
+				geometry: {
+					views: [
+						{ id: 'color', label: 'Color', enabled: true },
+						{ id: 'depth', label: 'Depth', enabled: false }
+					],
+					uniforms: [
+						['camera', 'eye'],
+						['camera', 'target'],
+						['camera', 'fov'],
+						['camera', 'roll'],
+						['world', 'sky'],
+						['world', 'horizon'],
+						['world', 'floor'],
+						['world', 'grid'],
+						['world', 'sun'],
+						['world', 'sun_tint'],
+						['world', 'intensity'],
+						['render', 'style'],
+						['render', 'wire'],
+						['render', 'opacity'],
+						['render', 'width'],
+						['depth', 'near'],
+						['depth', 'far'],
+						['depth', 'invert']
+					],
+					collection: ['objects'],
+					fields: [
+						['visible'],
+						['shape'],
+						['position'],
+						['rotation'],
+						['size'],
+						['color'],
+						['roughness'],
+						['emission']
+					],
+					instancesPerRow: 1,
+					spatial: {
+						objects: [
+							{ path: ['objects'], position: ['position'], rotation: ['rotation'], scale: ['size'] }
+						],
+						camera: {
+							path: ['camera'],
+							eye: ['eye'],
+							target: ['target'],
+							fov: ['fov'],
+							roll: ['roll']
+						}
+					}
+				}
+			}
+		},
+		{
+			id: 'draw',
+			contract: 'golden.video.triangles',
+			major: 1,
+			kind: 'contribute',
+			execution: 'video',
+			permissions: [gpu],
+			data: { program: 'stage.json' }
+		}
+	],
+	activate(ctx) {
+		ctx.services.bind('prepare', (brief) => prepare(brief));
+		ctx.services.bind('finish', (proposal) => ({ proposal, issues: problems(proposal) }));
+	}
+});
