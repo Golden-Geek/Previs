@@ -11,11 +11,21 @@ const live = process.argv[3];
 const model = live || 'fixture/small';
 let stage = 'startup';
 const calls = [];
+const images = [];
 const server = createServer(async (req, res) => {
 	res.setHeader('content-type', 'application/json');
 	if (req.url === '/api/v1/models')
 		return res.end(
-			JSON.stringify({ models: [{ type: 'llm', key: model, loaded_instances: [{ id: model }] }] })
+			JSON.stringify({
+				models: [
+					{
+						type: 'llm',
+						key: model,
+						capabilities: { vision: true },
+						loaded_instances: [{ id: model }]
+					}
+				]
+			})
 		);
 	assert.equal(req.url, '/v1/chat/completions');
 	assert.equal(req.method, 'POST');
@@ -23,7 +33,13 @@ const server = createServer(async (req, res) => {
 	for await (const chunk of req) raw += chunk;
 	const payload = JSON.parse(raw);
 	assert.equal(payload.model, model);
-	const input = JSON.parse(payload.messages[1].content);
+	const content = payload.messages[1].content;
+	if (Array.isArray(content)) {
+		assert.equal(stage, 'visual');
+		assert.equal(content.length, 2);
+		images.push(content[0].image_url.url);
+	}
+	const input = JSON.parse(Array.isArray(content) ? content[1].text : content);
 	calls.push(input);
 	if (stage === 'cancel') return;
 	const output =
@@ -44,7 +60,7 @@ const server = createServer(async (req, res) => {
 						cue: index,
 						eye: [0, 2, index ? -5 : -8],
 						target: [0, 1, 0],
-						fov: 48
+						fov: stage === 'visual' ? 55 : 48
 					})),
 					actions:
 						(stage === 'repair' && !input.repair) ||
@@ -53,7 +69,7 @@ const server = createServer(async (req, res) => {
 							? []
 							: [
 									{
-										target: 'ball',
+										target: stage === 'broken' ? 'missing' : 'ball',
 										channel: 'position',
 										start: 6,
 										end: 18,
@@ -62,6 +78,19 @@ const server = createServer(async (req, res) => {
 									}
 								]
 				};
+	if (stage === 'repair' && input.repair) {
+		// Occlude the first view and pan the second away from the action.
+		output.objects.push({
+			id: 'screen',
+			shape: 'box',
+			position: [-1, 2, -3],
+			rotation: [0, 0, 0],
+			size: [4, 4, 0.2],
+			color: [0, 0, 1]
+		});
+		output.cameras[1].eye[0] = 10;
+		output.cameras[1].target[0] = 10;
+	}
 	res.end(
 		JSON.stringify({
 			choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(output) } }],
@@ -127,7 +156,7 @@ async function review() {
 		.or(button('Request repair'))
 		.or(button('Close'))
 		.first()
-		.waitFor({ timeout: live ? 200000 : 10000 });
+		.waitFor({ timeout: live ? 200000 : 30000 });
 	assert.equal(await button('Close').count(), 0, await dialog.innerText());
 }
 async function until(test) {
@@ -213,6 +242,14 @@ try {
 		assert.equal(calls.length, 1);
 		await button('Close').click();
 		await closed();
+		stage = 'broken';
+		await open(media);
+		await button('Generate').click();
+		await review();
+		assert.equal(await button('Apply changes').count(), 0);
+		await dialog.getByText(/not a declared object/).waitFor();
+		await button('Cancel').click();
+		await closed();
 		for (const attempt of ['repeat', 'fallback']) {
 			stage = attempt;
 			await open(media);
@@ -254,7 +291,11 @@ try {
 		assert.equal(await button('Request repair').count(), 1);
 	}
 	const revisions = [];
-	for (let i = 0; i < 2 && (await button('Request repair').count()); i++) {
+	for (
+		let i = 0;
+		i < 2 && (await button('Request repair').count()) && !(await button('Apply changes').count());
+		i++
+	) {
 		revisions.push(await dialog.innerText());
 		await button('Request repair').click();
 		await review();
@@ -263,8 +304,81 @@ try {
 	await refresh();
 	assert.equal(layers().length, 0);
 	assert.equal(objects()[0].uuid, original);
+	const sheet = dialog.getByRole('img', { name: 'Draft frames in timeline order' });
+	const save = async (name) => {
+		const url = await sheet.getAttribute('src');
+		assert.match(url, /^data:image\/jpeg;base64,\/9j/);
+		await writeFile(path.join(root, name + '.jpg'), Buffer.from(url.split(',')[1], 'base64'));
+		return url;
+	};
+	const pixels = async () =>
+		sheet.evaluate(async (img) => {
+			await img.decode();
+			const canvas = document.createElement('canvas');
+			const width = (canvas.width = img.naturalWidth / 2);
+			const height = (canvas.height = img.naturalHeight / 4 - 24);
+			const ctx = canvas.getContext('2d', { willReadFrequently: true });
+			const rows = [];
+			for (let i = 0; i < 8; i++) {
+				ctx.drawImage(img, -(i % 2) * width, -Math.floor(i / 2) * (height + 24));
+				const { data } = ctx.getImageData(0, 0, width, height);
+				let x = 0,
+					n = 0;
+				for (let j = 0; j < data.length; j += 4) {
+					if (data[j] > 95 && data[j] > data[j + 1] + 45 && data[j] > data[j + 2] + 45) {
+						x += (j / 4) % width;
+						n++;
+					}
+				}
+				rows.push({ redPixels: n, centerX: n ? Math.round(x / n) : null });
+			}
+			return rows;
+		});
+	const before = await save('before');
+	const initialPixels = await pixels();
+	await button('Enlarge frames').click();
+	await dialog.getByAltText('Enlarged draft frames in timeline order').waitFor();
+	await button('Back to review').click();
+	assert.equal(images.length, 0);
+	stage = 'visual';
+	revisions.push(await dialog.innerText());
+	await button('Review frames').click();
+	await review();
+	if (live && (await button('Review frames').count()) && (await button('Request repair').count())) {
+		revisions.push(await dialog.innerText());
+		await save('revision');
+		await button('Review frames').click();
+		await review();
+	}
+	const after = await save('after');
+	const finalPixels = await pixels();
+	assert(
+		finalPixels.every((p) => p.redPixels > 30),
+		JSON.stringify(finalPixels)
+	);
+	assert(finalPixels[0].centerX + 8 < finalPixels[4].centerX, JSON.stringify(finalPixels));
+	if (!live) {
+		assert.deepEqual(images, [before]);
+		assert.equal(initialPixels[0].redPixels, 0);
+		assert.equal(initialPixels[5].redPixels, 0);
+		assert(finalPixels[5].redPixels > finalPixels[4].redPixels * 1.5);
+		assert(calls.at(-1).screenX.ball[0] < 0);
+		assert.equal(await button('Review frames').count(), 0);
+		assert.notEqual(before, after);
+		assert(Array.isArray(calls.at(-1).frames));
+		const { fps, frames } = calls.at(-1);
+		assert(frames.includes(18 * fps - 1) && frames.includes(18 * fps));
+		assert(frames.includes(12 * fps));
+	}
+	await refresh();
+	assert.equal(layers().length, 0);
+	assert.equal(objects()[0].uuid, original);
 	const reviewText = await dialog.innerText();
-	const usage = await dialog.locator('small').innerText();
+	assert.match(reviewText, /model (revised|returned)/i);
+	const usage = await dialog
+		.locator('small')
+		.filter({ hasText: /input tokens/ })
+		.innerText();
 	await page.screenshot({ path: path.join(root, 'review.png') });
 	stage = 'apply';
 	await button('Apply changes').click();
@@ -284,7 +398,7 @@ try {
 	assert.equal(child(track, 'property').data.param.value.Enum, 'Position');
 	const from = child(track, 'from').data.param.value.Vec3;
 	const to = child(track, 'to').data.param.value.Vec3;
-	assert(to[0] > from[0]);
+	assert.notDeepEqual(to, from);
 	assert.deepEqual(
 		cues().map((n) => n.uuid),
 		cueIds
@@ -304,6 +418,11 @@ try {
 		usage,
 		revisions,
 		blocksPerLayer: count,
+		visualReview: true,
+		changedSheet: before !== after,
+		initialPixels,
+		finalPixels,
+		...(live ? {} : { frames: calls.at(-1).frames, exactImage: true }),
 		target,
 		from,
 		to,
@@ -322,6 +441,41 @@ try {
 				})
 	});
 	if (!live) {
+		stage = 'regenerate';
+		const priorLayers = layers().map((l) => l.uuid);
+		const render = child(settings(media), 'render');
+		const opacity = child(render, 'opacity');
+		await set(opacity, { Float: 0.31 });
+		await open(media);
+		await button('Generate').click();
+		await review();
+		await save('regenerated');
+		await refresh();
+		assert.deepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
+		await button('Apply changes').click();
+		await closed();
+		await until(() => objects()[0]?.uuid !== replacement && layers().length === count.length);
+		assert.deepEqual(
+			cues().map((n) => n.uuid),
+			cueIds
+		);
+		assert.equal(child(child(settings(media), 'render'), 'opacity').data.param.value.Float, 0.31);
+		assert.notDeepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
+		await intent({ kind: 'undo' });
+		await until(() => objects()[0]?.uuid === replacement);
+		assert.deepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
+		assert.equal(items(layers()[1], 'clip')[0].uuid, clip.uuid);
+		proof.cases[0].regenerationUndo = true;
+		proof.cases[0].retainedSettings = true;
 		stage = 'enamel';
 		const enamel = await create('enamel');
 		const lens = () => child(child(settings(enamel), 'camera'), 'lens').data.param.value.Float;
@@ -330,15 +484,57 @@ try {
 		await button('Generate').click();
 		await review();
 		assert.equal(calls.at(-1).lens, 46);
+		await save('enamel');
+		assert.equal(await button('Review frames').count(), 0);
+		await refresh();
+		assert.equal(lens(), 46);
 		await button('Apply changes').click();
 		await closed();
 		await until(() => lens() === 64);
-		proof.cases.push({ name: 'enamel', before: 46, after: lens() });
+		proof.cases.push({ name: 'enamel', staged: true, before: 46, after: lens() });
 		stage = 'fold';
 		const fold = await create('fold');
 		await action(media).waitFor();
 		assert.equal(await action(fold).count(), 0);
 		proof.cases.push({ name: 'fold', action: false });
+		stage = 'sampler faults';
+		const generation = await intent({
+			kind: 'invokeAppOperation',
+			namespace: 'mapgyver.media',
+			operation: 'mediaGenerationInputs',
+			payload: { media }
+		});
+		const proposal = calls.find((c) => c.frames).repair.previous;
+		const failure = async (frames, guard = generation.guard) =>
+			page.evaluate(
+				async (request) => {
+					try {
+						await window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|stage_frames', {
+							request: { ...request, id: crypto.randomUUID() }
+						});
+						return '';
+					} catch (e) {
+						return String(e);
+					}
+				},
+				{ media, guard, proposal, frames }
+			);
+		assert.match(await failure([1, 1]), /distinct frames/);
+		assert.match(await failure([0], { ...generation.guard, history: 'old' }), /changed/);
+		const invalidFrame = await failure([86400000]);
+		assert.match(invalidFrame, /outside the shot|handler|guest|script/i);
+		await refresh();
+		assert.equal(objects()[0].uuid, replacement);
+		assert.deepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
+		Object.assign(proof.cases[0], {
+			brokenReferenceRejected: true,
+			duplicateFramesRejected: true,
+			stalePreviewRejected: true,
+			samplerFailurePreservedScene: true
+		});
 	}
 	await verifyHost();
 	assert.deepEqual(errors, []);

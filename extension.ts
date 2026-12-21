@@ -1,6 +1,6 @@
 import { defineExtension, schema } from '@golden/sdk';
-import { prepare, problems } from './generation';
-import { composeGeneration } from './materialize';
+import { problems } from './generation';
+import { composeGeneration, sampleGeneration, planRequest } from './materialize';
 
 const owner = 'studio.previs';
 const settings = 'studio.previs:settings';
@@ -57,10 +57,14 @@ const proposal = schema.record([
 	)
 ]);
 
+const frame = schema.integer(0, 86400000);
+const reviewFrames = schema.list(frame, 8, 1);
 const brief = schema.record([
 	schema.field('fps', schema.integer(1, 1000), false),
+	schema.field('roll', schema.number(-360, 360), false),
 	schema.field('review_rounds', schema.integer(0, 5), false),
 	schema.field('previous', proposal, false),
+	schema.field('reviewFrames', reviewFrames, false),
 	schema.field('openingFrame', schema.boolean(), false),
 	schema.field('description', schema.string(4096)),
 	schema.field('duration', seconds),
@@ -149,30 +153,28 @@ const layerValue = schema.record([
 	schema.field('label', schema.string(128)),
 	schema.field('fields', schema.record([schema.field('group', textValue)]))
 ]);
+const pose = schema.record([
+	schema.field('camera', schema.record([schema.field('folder', cameraFields)])),
+	schema.field(
+		'objects',
+		schema.record([schema.field('collection', schema.list(objectValue, 64, 1))])
+	)
+]);
 const composed = schema.record([
 	schema.field('proposal', proposal),
 	schema.field('issues', issues),
 	schema.field('warnings', issues),
 	schema.field('summary', schema.string(256)),
 	schema.field('repairLimit', schema.integer(0, 5)),
-	schema.field(
-		'settings',
-		schema.record([
-			schema.field('camera', schema.record([schema.field('folder', cameraFields)])),
-			schema.field(
-				'objects',
-				schema.record([schema.field('collection', schema.list(objectValue, 64, 1))])
-			)
-		]),
-		false
-	),
+	schema.field('settings', pose, false),
+	schema.field('reviewFrames', reviewFrames, false),
 	schema.field('layers', schema.list(layerValue, 65), false),
 	schema.field('clips', schema.list(clipValue, 161), false)
 ]);
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.2.0',
+	version: '0.3.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -202,7 +204,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 5 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 6 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -214,7 +216,9 @@ export default defineExtension({
 		{ id: 'stage', label: '3D Editor', target: settings, module: 'ui/guide.js', category: '3D' }
 	],
 	ui: [{ entry: 'guide.ts', path: 'ui/guide.js' }],
-	usesServices: [{ owner, key, methods: ['prepare', 'finish', 'compose-generation'] }],
+	usesServices: [
+		{ owner, key, methods: ['prepare', 'finish', 'compose-generation', 'sample-generation'] }
+	],
 	publishesServices: [
 		{
 			owner,
@@ -253,6 +257,20 @@ export default defineExtension({
 						schema.record([schema.field('request', brief), schema.field('result', finished)])
 					),
 					output: schema.document(composed)
+				},
+				{
+					id: 'sample-generation',
+					handler: 'sample-generation',
+					scope,
+					budget: { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 500 },
+					input: schema.document(
+						schema.record([
+							schema.field('request', brief),
+							schema.field('proposal', proposal),
+							schema.field('frame', frame)
+						])
+					),
+					output: schema.document(schema.record([schema.field('settings', pose)]))
 				}
 			]
 		}
@@ -910,7 +928,8 @@ export default defineExtension({
 					settings: [
 						['directions', 'description'],
 						['directions', 'seed'],
-						['directions', 'review_rounds']
+						['directions', 'review_rounds'],
+						['camera', 'roll']
 					],
 					cueFields: [['scene'], ['motion'], ['camera'], ['cut']]
 				},
@@ -983,8 +1002,9 @@ export default defineExtension({
 		}
 	],
 	activate(ctx) {
-		ctx.services.bind('prepare', (brief) => prepare(brief));
+		ctx.services.bind('prepare', (brief) => planRequest(brief));
 		ctx.services.bind('finish', (proposal) => ({ proposal, issues: problems(proposal) }));
+		ctx.services.bind('sample-generation', sampleGeneration);
 		ctx.services.bind('compose-generation', (input) => composeGeneration(input));
 	}
 });

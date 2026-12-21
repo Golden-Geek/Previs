@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepare, problems } from '../generation.ts';
 import { initialPose } from '../pose.ts';
-import { materialize, composeGeneration } from '../materialize.ts';
+import { materialize, composeGeneration, sampleGeneration, planRequest } from '../materialize.ts';
 
 const first = { at: 0, scene: '  sunrise ', motion: '', camera: 'wide', cut: false };
 const brief = {
@@ -191,4 +191,62 @@ test('sandbox composition keeps warnings repairable and separates invalid result
 	const invalid = composeGeneration({ request, result: { proposal: { ...plan, cameras: [] } } });
 	assert(invalid.issues.length);
 	assert(!('settings' in invalid || 'layers' in invalid));
+});
+
+test('sample actual clip endpoints, holds and both sides of a camera cut without editing the proposal', () => {
+	const request = { ...brief, fps: 24 };
+	const proposal = structuredClone(plan);
+	const sample = (frame) => sampleGeneration({ request, proposal, frame }).settings;
+	const { reviewFrames: frames } = composeGeneration({ request, result: { proposal } });
+	assert(frames.includes(143) && frames.includes(144) && frames.includes(72));
+	assert.deepEqual(sample(72).objects.collection[0].position.parameter.Vec3, [0.5, 1, 0.5]);
+	assert.deepEqual(sample(143).camera.folder.eye.parameter.Vec3, shot.eye);
+	assert.deepEqual(sample(144).camera.folder.eye.parameter.Vec3, [0, 1, -3]);
+	assert.deepEqual(sample(287).objects.collection[0].position.parameter.Vec3, action.to);
+	assert.throws(() => sample(288), /outside/);
+	assert.deepEqual(proposal, plan);
+	const review = prepare({ ...request, previous: proposal, reviewFrames: frames });
+	assert.match(review.instructions, /contact sheet/);
+	assert.deepEqual(JSON.parse(review.input).frames, frames);
+	assert(!prepare({ ...request, previous: proposal }).instructions.includes('contact sheet'));
+});
+test('a moving camera interpolates across cues and review sheets stay bounded', () => {
+	const request = { ...brief, fps: 24, cues: brief.cues.map((c) => ({ ...c, cut: false })) };
+	assert.deepEqual(
+		sampleGeneration({ request, proposal: plan, frame: 72 }).settings.camera.folder.eye.parameter
+			.Vec3,
+		[0, 1, -4.5]
+	);
+	const cues = Array.from({ length: 12 }, (_, i) => ({ ...first, at: i, cut: true }));
+	const proposal = { ...plan, cameras: cues.map((_, cue) => ({ ...shot, cue })) };
+	const frames = composeGeneration({
+		request: { ...request, cues },
+		result: { proposal }
+	}).reviewFrames;
+	assert.equal(frames.length, 8);
+	assert.deepEqual(frames, [0, 23, 24, 47, 48, 71, 72, 287]);
+});
+
+test('camera-relative feedback distinguishes screen motion from world coordinates', () => {
+	const input = { ...brief, previous: plan, fps: 24, reviewFrames: [0, 72, 143, 144] };
+	const coords = (request) => JSON.parse(planRequest(request).input).screenX?.ball;
+	assert.equal(coords({ ...input, reviewFrames: undefined }), undefined);
+	const normal = coords(input);
+	assert.equal(normal[0], 0);
+	assert(normal[1] > 0 && normal[1] < normal[2]);
+	const reverse = { ...plan, cameras: plan.cameras.map((c) => ({ ...c, eye: [0, 1, 6] })) };
+	assert(coords({ ...input, previous: reverse })[1] < 0);
+	assert(coords({ ...input, roll: 180 })[1] < 0);
+});
+
+test('a reversed screen move produces the same warning in review and in a text repair', () => {
+	const request = { ...brief, description: 'Move the ball from left to right.', fps: 24 };
+	const proposal = { ...plan, cameras: plan.cameras.map((c) => ({ ...c, eye: [0, 1, 6] })) };
+	const draft = composeGeneration({ request, result: { proposal } });
+	assert.match(draft.warnings[0], /Expected left to right/);
+	assert.deepEqual(
+		JSON.parse(planRequest({ ...request, previous: proposal }).input).repair.diagnostics,
+		draft.warnings
+	);
+	assert.deepEqual(composeGeneration({ request, result: { proposal: plan } }).warnings, []);
 });

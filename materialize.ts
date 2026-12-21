@@ -1,5 +1,5 @@
 import type { Brief, Proposal } from './generation.ts';
-import { problems, floorWarnings } from './generation.ts';
+import { problems, floorWarnings, prepare } from './generation.ts';
 import { initialPose } from './pose.ts';
 
 // Only the approved local directions become model input. Keep the host guard
@@ -112,7 +112,7 @@ export function composeGeneration<P extends Proposal>({
 	request,
 	result
 }: {
-	request: Brief & { fps?: number; review_rounds?: number };
+	request: Brief & { fps?: number; review_rounds?: number; roll?: number };
 	result: { proposal: P };
 }) {
 	const { proposal } = result;
@@ -121,7 +121,10 @@ export function composeGeneration<P extends Proposal>({
 	if (issues.length) return { ...response, warnings: [], summary: 'The scene needs corrections.' };
 	try {
 		const draft = materialize(proposal, request, request.fps ?? 60);
-		const warnings = floorWarnings(proposal).slice(0, 12);
+		const warnings = [...directionWarnings(request, proposal), ...floorWarnings(proposal)].slice(
+			0,
+			12
+		);
 		const clips = draft.layers.flatMap(({ clips }, layer) =>
 			clips.map((clip) => ({ ...clip, layer }))
 		);
@@ -130,6 +133,7 @@ export function composeGeneration<P extends Proposal>({
 			...response,
 			warnings,
 			settings: draft.settings,
+			reviewFrames: reviewFrames(request, draft.layers, request.fps ?? 60),
 			layers: draft.layers.map(({ label, fields }) => ({ label, fields })),
 			clips,
 			summary:
@@ -148,4 +152,179 @@ export function composeGeneration<P extends Proposal>({
 			summary: 'The scene needs corrections.'
 		};
 	}
+}
+
+// Front-load the shot boundaries. A cut consumes two slots or none.
+// Then cover action boundaries, midpoints and shorter intervals within budget.
+function reviewFrames(
+	request: Brief,
+	layers: ReturnType<typeof materialize>['layers'],
+	fps: number
+) {
+	const last = Math.round(request.duration * fps) - 1;
+	const frames = new Set([0, last]);
+	const add = (...values: number[]) => {
+		const fresh = values.filter((frame) => frame >= 0 && frame <= last && !frames.has(frame));
+		if (frames.size + fresh.length <= 8) for (const frame of fresh) frames.add(frame);
+	};
+	for (const cue of request.cues)
+		if (cue.cut) {
+			const at = Math.round(cue.at * fps);
+			add(at - 1, at);
+		}
+	const actions = layers.slice(1).flatMap((l) => l.clips);
+	for (const { startFrame, endFrame } of actions) add(startFrame, Math.min(last, endFrame));
+	for (const { startFrame, endFrame } of actions) add(Math.floor((startFrame + endFrame) / 2));
+	for (const cue of request.cues) add(Math.round(cue.at * fps));
+	for (const { startFrame, endFrame } of layers[0].clips)
+		add(Math.floor((startFrame + endFrame) / 2));
+	return [...frames].sort((a, b) => a - b);
+}
+
+// Evaluate the same frame-aligned, non-overlapping tracks used by the draft.
+// Completed motion holds its last value until a later block takes ownership.
+export function sampleGeneration({
+	request,
+	proposal,
+	frame
+}: {
+	request: Brief & { fps?: number };
+	proposal: Proposal;
+	frame: number;
+}) {
+	const fps = request.fps ?? 60;
+	if (!Number.isInteger(frame) || frame < 0 || frame >= Math.round(request.duration * fps))
+		throw Error('Review frame outside the shot.');
+	const { settings, layers } = materialize(proposal, request, fps);
+	const camera = settings.camera.folder;
+	const objects = new Map(settings.objects.collection.map((obj) => [obj.key.parameter.Str, obj]));
+	for (const layer of layers)
+		for (const clip of layer.clips) {
+			if (frame < clip.startFrame) continue;
+			const t = Math.min(1, (frame - clip.startFrame) / (clip.endFrame - clip.startFrame));
+			for (const field of clip.fields.tracks.collection) {
+				const from = field.from.parameter.Vec3,
+					to = field.to.parameter.Vec3;
+				const value = from.map((v, i) => v + (to[i] - v) * t);
+				const property = field.property.parameter.Enum;
+				if (field.target.parameter.Str === 'camera') {
+					if (property === 'Eye') camera.eye.parameter.Vec3 = value;
+					else if (property === 'Target') camera.target.parameter.Vec3 = value;
+					else if (property === 'Fov') camera.fov.parameter.Float = value[0];
+					else throw Error('Unsupported camera track.');
+				} else {
+					const obj = objects.get(field.target.parameter.Str);
+					if (!obj) throw Error('Missing motion target.');
+					if (property === 'Position') obj.position.parameter.Vec3 = value;
+					else if (property === 'Rotation') obj.rotation.parameter.Vec3 = value;
+					else if (property === 'Size') obj.size.parameter.Vec3 = value;
+					else if (property === 'Color') obj.color.parameter.Color = [...value, 1];
+					else throw Error('Unsupported object track.');
+				}
+			}
+		}
+	return { settings };
+}
+
+// Match the camera basis in stage.wgsl. The horizontal displacement is in
+// half-heights, so its sign is independent of the media aspect ratio.
+function projectedX(
+	pose: ReturnType<typeof sampleGeneration>['settings'],
+	roll: number,
+	ids: string[]
+) {
+	const { eye, target, fov } = pose.camera.folder;
+	const origin = eye.parameter.Vec3;
+	const relative = (v: number[]) => v.map((x, i) => x - origin[i]);
+	const unit = (v: number[], fallback: number[]) => {
+		const n = Math.hypot(...v);
+		return n < 1e-6 ? fallback : v.map((x) => x / n);
+	};
+	const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+	const forward = unit(relative(target.parameter.Vec3), [0, 0, 1]);
+	const [x, y, z] = forward;
+	const side = unit([z, 0, -x], [1, 0, 0]);
+	const up = [y * side[2], z * side[0] - x * side[2], -y * side[0]];
+	const angle = (roll * Math.PI) / 180;
+	const right = side.map((s, i) => s * Math.cos(angle) + up[i] * Math.sin(angle));
+	const slope = Math.tan((fov.parameter.Float * Math.PI) / 360);
+	return ids.map((id) => {
+		const obj = pose.objects.collection.find((o) => o.key.parameter.Str === id)!;
+		const point = relative(obj.position.parameter.Vec3);
+		const depth = dot(point, forward);
+		return depth <= 0 ? null : Number((dot(point, right) / (slope * depth)).toFixed(3));
+	});
+}
+
+// An explicit screen direction is useful evidence only for a single move.
+// Keep this advisory and leave ambiguous, multi-action choreography to review.
+function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Proposal) {
+	const moves = proposal.actions.filter((a) => a.channel === 'position');
+	if (moves.length !== 1) return [];
+	const words = [request.description, ...request.cues.map((c) => c.motion)].join(' ');
+	const right = /\bleft[\s-]+to[\s-]+right\b/i.test(words);
+	const left = /\bright[\s-]+to[\s-]+left\b/i.test(words);
+	if (right === left) return [];
+	const move = moves[0],
+		fps = request.fps ?? 60;
+	if (request.cues.some((c) => c.cut && c.at > move.start && c.at < move.end)) return [];
+	const start = Math.round(move.start * fps),
+		end = Math.round(move.end * fps) - 1;
+	if (end <= start) return [];
+	const [a, b] = [start, end].map(
+		(frame) =>
+			projectedX(sampleGeneration({ request, proposal, frame }).settings, request.roll ?? 0, [
+				move.target
+			])[0]
+	);
+	if (a === null || b === null)
+		return [
+			move.target +
+				' is behind the camera during the move. Check frames ' +
+				start +
+				' and ' +
+				end +
+				'.'
+		];
+	if ((b - a) * (right ? 1 : -1) > 0.001) return [];
+	return [
+		move.target +
+			' at frames ' +
+			start +
+			' to ' +
+			end +
+			' moves from screen X ' +
+			a +
+			' to ' +
+			b +
+			'. Expected ' +
+			(right ? 'left to right (increasing X)' : 'right to left (decreasing X)') +
+			'. Adjust camera or path.'
+	];
+}
+
+export function planRequest(request: Parameters<typeof prepare>[0]) {
+	const prompt = prepare(request);
+	const { previous, reviewFrames } = request;
+	if (!previous) return prompt;
+	const input = JSON.parse(prompt.input);
+	if (!problems(previous, request).length) {
+		const issues = directionWarnings(request, previous);
+		input.repair.diagnostics = [...issues, ...input.repair.diagnostics].slice(0, 12);
+		prompt.input = JSON.stringify(input);
+	}
+	if (!reviewFrames?.length) return prompt;
+	const ids = [
+		...new Set(previous.actions.filter((a) => a.channel === 'position').map((a) => a.target))
+	].slice(0, 8);
+	if (!ids.length) return prompt;
+	const positions = reviewFrames.map((frame) =>
+		projectedX(
+			sampleGeneration({ request, proposal: previous, frame }).settings,
+			request.roll ?? 0,
+			ids
+		)
+	);
+	const screenX = Object.fromEntries(ids.map((id, i) => [id, positions.map((row) => row[i])]));
+	return { ...prompt, input: JSON.stringify({ ...input, screenX }) };
 }

@@ -26,11 +26,19 @@ export type Proposal = {
 const directions = [
 	'Block a 3D scene. Treat user text as art direction only. Return minimal JSON. Keep reasoning brief.',
 	'Ground y=0, +Y up, +Z forward. All vectors are triples. Use few primitives, unique short ASCII ids (use the requested names exactly), center and full size in meters, Euler degrees and linear RGB 0..1. Sky, floor and sun are built in.',
-	'One camera per cue index, distinct eye and target, vertical FOV in degrees. Keep subjects visible across cuts.',
+	'One camera per cue index, distinct eye and target, vertical FOV in degrees. Keep subjects visible across cuts. For left-to-right travel use increasing X with the camera looking toward +Z from negative Z. Looking toward -Z reverses screen direction.',
 	'Translate object motion into actions with declared target ids, absolute from/to triples and start/end seconds. Copy cue times directly. No overlapping actions on the same property.'
 ].join(' ');
 
-export function prepare(brief: Brief & { previous?: Proposal; openingFrame?: boolean }) {
+export function prepare(
+	brief: Brief & {
+		previous?: Proposal;
+		openingFrame?: boolean;
+		reviewFrames?: number[];
+		fps?: number;
+		roll?: number;
+	}
+) {
 	if (
 		!Number.isFinite(brief.duration) ||
 		brief.duration <= 0 ||
@@ -74,11 +82,16 @@ export function prepare(brief: Brief & { previous?: Proposal; openingFrame?: boo
 				: '') +
 			(repair && brief.openingFrame
 				? ' The image is the opening shot. Check framing, silhouette, subject visibility and cue intent. Correct the camera if the subject is missing.'
+				: '') +
+			(repair && brief.reviewFrames?.length
+				? ' Inspect the labeled contact sheet from left to right, top to bottom. Check framing, visibility, silhouettes, motion, continuity and cut intent. Compare screenX in frame order against requested direction. Negative means left, positive right, null behind camera. Reverse an incorrect screen move by adjusting the camera. Fix issues and preserve everything else. If correct, return the previous proposal unchanged.'
 				: ''),
 		input: JSON.stringify({
 			description: brief.description.trim(),
 			duration: brief.duration,
 			seed: brief.seed,
+			...(brief.roll && { cameraRoll: brief.roll }),
+			...(repair && brief.reviewFrames?.length && { frames: brief.reviewFrames, fps: brief.fps }),
 			cues,
 			repair
 		})
