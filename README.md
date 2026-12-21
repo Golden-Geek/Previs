@@ -1,6 +1,6 @@
-# Previs 0.3.0
+# Previs 0.4.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.3.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.6` and `golden.video.triangles@1`. The renderer uses the media resolution.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.4.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.7` and `golden.video.triangles@1`. The renderer uses the media resolution.
 
 ![Example scene rendered with the four primitives](assets/primitives.jpg)
 
@@ -24,7 +24,21 @@ The app renders up to eight frames locally, including action samples and pairs a
 - **Review rounds** limits both kinds of requests together. It defaults to two. Set it to zero for local preview only after generation. The dialog reports cumulative token use.
 - **Apply changes** replaces the camera pose, objects and clip layers in one undo step. Directions, cues and render settings remain in place. **Cancel** discards the proposal.
 
-This version samples the proposed animation for review. After applying, the media renders the opening pose and stores typed camera and object blocks with tracks and progress curves. Animated playback, cue retiming of generated motion and grouping controls are in development. Granularity settings currently store intent.
+## Edit playback offline
+
+Play or scrub the Sequence Editor after applying. Move a cue to stretch the adjacent shots and actions. Turn off **Follow Cues** on a block to keep its absolute timing. Drag a block edge to change its duration. Overlap blocks on the same property for a transition. Disable a block or layer to remove its contribution.
+
+Edit a track's **From**, **To** and **Progress** curve to change the move. The default curve eases in and out. A finished track holds its last value until the next block. An explicit fade-out returns to the underlying pose. A track's target must match a unique object ID or the reserved name `camera` or `world`.
+
+| Target | Properties |
+| --- | --- |
+| Object ID | Position, Rotation, Size, Color, Roughness, Emission |
+| `camera` | Eye, Target, Fov, Roll |
+| `world` | Sun, Intensity |
+
+Use degrees for angles and linear RGB for color. Scalar properties read the first component. Drop the media into another Sequence to play it at the parent block's local time, including the source offset. This leaves the original playhead alone.
+
+The current generator creates camera shots and object position, rotation, size and color actions. Other bindings can be authored by hand. Granularity settings currently store intent. Animated 3D offsets and keyframe editing in the viewport remain in development. During a move the track overrides the corresponding base value.
 
 ## Development checks
 
@@ -32,6 +46,7 @@ Run from the repository root with the pinned Node version and installed workspac
 
 ```powershell
 node --test extensions/previs/tests/generation.test.mjs
+node extensions/previs/tests/playback.mjs .local-previs-playback
 node extensions/previs/tests/workbench.mjs .local-previs-dialog
 node extensions/previs/tests/workbench.mjs .local-previs-live google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-offline
@@ -40,6 +55,6 @@ node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qa
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
 
-The workbench checks drive the desktop dialog against a simulated service and a live local model respectively. The live workbench test opts into sending one synthetic contact sheet to LM Studio. The first two `native.mjs` runs require no model. Replay uses a previously recorded Gemma response. The last two runs select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
+The offline playback check compares staged frames with applied media and tests cue movement, curves, fades, nesting and reopening. The workbench checks drive the desktop dialog against a simulated service and a live local model respectively. The live workbench test opts into sending one synthetic contact sheet to LM Studio. The first two `native.mjs` runs require no model. Replay uses a previously recorded Gemma response. The last two runs select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
 
 Golden validates the wire schema. The package checks references and intervals, then checks the result against the original cue snapshot. The installed package runs `materialize.ts` and `pose.ts` in Golden’s QuickJS sandbox to build editable camera shots and object actions. The host validates the draft and applies it with the [media operations](../../docs/reference/media-extensions.md#preparing-a-media-replacement). The separate native harness also checks persistence and exercises a synthetic image request. See the [implementation record](../../docs/progress/previs.md#phase-4-evidence).

@@ -181,6 +181,44 @@ function reviewFrames(
 	return [...frames].sort((a, b) => a - b);
 }
 
+// Match the native XYZ stage convention and shortest quaternion arc in review frames.
+function rotationAt(from: number[], to: number[], t: number) {
+	if (t <= 0) return from;
+	if (t >= 1) return to;
+	const quaternion = (angles: number[]) => {
+		const [x, y, z] = angles.map((a, i) => (a * Math.PI) / (i === 2 ? 360 : -360));
+		const [sx, sy, sz] = [x, y, z].map(Math.sin);
+		const [cx, cy, cz] = [x, y, z].map(Math.cos);
+		return [
+			sx * cy * cz - cx * sy * sz,
+			cx * sy * cz + sx * cy * sz,
+			cx * cy * sz - sx * sy * cz,
+			cx * cy * cz + sx * sy * sz
+		];
+	};
+	const a = quaternion(from),
+		b = quaternion(to);
+	const dot = a.reduce((sum, n, i) => sum + n * b[i], 0);
+	const angle = Math.acos(Math.min(1, Math.abs(dot)));
+	const weight = (u: number) => (angle < 1e-6 ? u : Math.sin(u * angle) / Math.sin(angle));
+	const q = a.map((v, i) => v * weight(1 - t) + (dot < 0 ? -1 : 1) * b[i] * weight(t));
+	const norm = Math.hypot(...q);
+	const [x, y, z, w] = q.map((n) => n / norm);
+	const pitch = 2 * (w * y - z * x);
+	const degrees = 180 / Math.PI;
+	if (Math.abs(pitch) > 1 - 1e-12)
+		return [
+			0,
+			-Math.sign(pitch) * 90,
+			Math.atan2(2 * (w * z - x * y), 1 - 2 * (x * x + z * z)) * degrees
+		];
+	return [
+		-Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)) * degrees,
+		-Math.asin(pitch) * degrees,
+		Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * degrees
+	];
+}
+
 // Evaluate the same frame-aligned, non-overlapping tracks used by the draft.
 // Completed motion holds its last value until a later block takes ownership.
 export function sampleGeneration({
@@ -201,12 +239,17 @@ export function sampleGeneration({
 	for (const layer of layers)
 		for (const clip of layer.clips) {
 			if (frame < clip.startFrame) continue;
-			const t = Math.min(1, (frame - clip.startFrame) / (clip.endFrame - clip.startFrame));
+			// Golden's new Progress curve has horizontal cubic handles at thirds.
+			const u = Math.min(1, (frame - clip.startFrame) / (clip.endFrame - clip.startFrame));
+			const t = u * u * (3 - 2 * u);
 			for (const field of clip.fields.tracks.collection) {
 				const from = field.from.parameter.Vec3,
 					to = field.to.parameter.Vec3;
-				const value = from.map((v, i) => v + (to[i] - v) * t);
 				const property = field.property.parameter.Enum;
+				const value =
+					property === 'Rotation'
+						? rotationAt(from, to, t)
+						: from.map((v, i) => v + (to[i] - v) * t);
 				if (field.target.parameter.Str === 'camera') {
 					if (property === 'Eye') camera.eye.parameter.Vec3 = value;
 					else if (property === 'Target') camera.target.parameter.Vec3 = value;

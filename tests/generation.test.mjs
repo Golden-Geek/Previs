@@ -199,6 +199,7 @@ test('sample actual clip endpoints, holds and both sides of a camera cut without
 	const sample = (frame) => sampleGeneration({ request, proposal, frame }).settings;
 	const { reviewFrames: frames } = composeGeneration({ request, result: { proposal } });
 	assert(frames.includes(143) && frames.includes(144) && frames.includes(72));
+	assert.deepEqual(sample(36).objects.collection[0].position.parameter.Vec3, [0.15625, 1, 0.15625]);
 	assert.deepEqual(sample(72).objects.collection[0].position.parameter.Vec3, [0.5, 1, 0.5]);
 	assert.deepEqual(sample(143).camera.folder.eye.parameter.Vec3, shot.eye);
 	assert.deepEqual(sample(144).camera.folder.eye.parameter.Vec3, [0, 1, -3]);
@@ -249,4 +250,14 @@ test('a reversed screen move produces the same warning in review and in a text r
 		draft.warnings
 	);
 	assert.deepEqual(composeGeneration({ request, result: { proposal: plan } }).warnings, []);
+});
+
+test('review samples take the short arc across the angle seam', () => {
+	const proposal = {
+		...plan,
+		actions: [{ ...action, channel: 'rotation', from: [0, 0, 170], to: [0, 0, -170] }]
+	};
+	const angles = sampleGeneration({ request: brief, proposal, frame: 180 }).settings.objects
+		.collection[0].rotation.parameter.Vec3;
+	assert(Math.abs(Math.abs(angles[2]) - 180) < 1e-6);
 });

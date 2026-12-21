@@ -174,7 +174,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.3.0',
+	version: '0.4.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -204,7 +204,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 6 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 7 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -940,6 +940,33 @@ export default defineExtension({
 					tracks: 'tracks'
 				},
 				geometry: {
+					animation: {
+						target: ['target'],
+						property: ['property'],
+						from: ['from'],
+						to: ['to'],
+						progress: ['weight'],
+						rowKey: ['key'],
+						outputs: [
+							{ target: 'camera', property: 'Eye', path: ['camera', 'eye'], mode: 'linear' },
+							{ target: 'camera', property: 'Target', path: ['camera', 'target'], mode: 'linear' },
+							{ target: 'camera', property: 'Fov', path: ['camera', 'fov'], mode: 'linear' },
+							{ target: 'camera', property: 'Roll', path: ['camera', 'roll'], mode: 'linear' },
+							{ target: 'world', property: 'Sun', path: ['world', 'sun'], mode: 'linear' },
+							{
+								target: 'world',
+								property: 'Intensity',
+								path: ['world', 'intensity'],
+								mode: 'linear'
+							},
+							{ property: 'Position', path: ['position'], mode: 'linear' },
+							{ property: 'Rotation', path: ['rotation'], mode: 'rotation' },
+							{ property: 'Size', path: ['size'], mode: 'linear' },
+							{ property: 'Color', path: ['color'], mode: 'linear' },
+							{ property: 'Emission', path: ['emission'], mode: 'linear' },
+							{ property: 'Roughness', path: ['roughness'], mode: 'linear' }
+						]
+					},
 					views: [
 						{ id: 'color', label: 'Color', enabled: true },
 						{ id: 'depth', label: 'Depth', enabled: false }
