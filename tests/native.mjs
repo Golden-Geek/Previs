@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 import { prepare, problems } from '../generation.ts';
 import { initialPose } from '../pose.ts';
+import { directions as readDirections, inputs, materialize } from '../materialize.ts';
 
 const {
 	native,
@@ -270,8 +271,39 @@ try {
 		[false, true]
 	);
 	proof.brief = input;
+	stage = 'persistence';
+	assert((await post('project-save', { path: project })).ok);
+	await post('project-new', {});
+	await until(() => !node(media));
+	assert.equal((await post('project-load', { path: project })).path, project);
+	await until(() => node(media) && node(clip));
+	assert.deepEqual(brief(), input);
+	assert(node(subject.uuid) && node(track.uuid) && node(depth.channel).meta.enabled);
+	await sample(color, 'reopened', orange);
+	proof.editors = {
+		timeline: timeline.uuid,
+		block: clip,
+		track: track.uuid,
+		object: subject.uuid,
+		reopened: true
+	};
+	const op = (operation, payload) =>
+		intent({ kind: 'invokeAppOperation', namespace: 'mapgyver.media', operation, payload });
+	const capture = () => op('extensionInputs', { media, ...inputs });
+	let snapshot;
 	const model = process.argv[3];
-	if (model) {
+	if (model === '--replay') {
+		const previous = JSON.parse(
+			await readFile('docs/progress/evidence/previs-authoring-2026-12-21.json', 'utf8')
+		);
+		assert.equal(previous.brief.duration, input.duration);
+		assert.deepEqual(
+			previous.brief.cues.map((c) => c.cut),
+			input.cues.map((c) => c.cut)
+		);
+		snapshot = await capture();
+		proof.replay = previous.local.proposal;
+	} else if (model) {
 		stage = 'local AI';
 		const graph = await post('snapshot', { scope: 'wholeGraph' });
 		const providers = graph.nodes.find((n) => n.decl_id === 'ai_providers');
@@ -317,6 +349,10 @@ try {
 			assert.match(proof.review.diagnostics[0], /No actions/);
 			stage = 'review';
 		}
+		snapshot = await capture();
+		request.input = { ...request.input, ...readDirections(snapshot) };
+		request.selection = snapshot.guard.owner.selection;
+		request.generation = snapshot.guard.owner.generation;
 		const result = await invoke('generate_ai', { request });
 		const { proposal, issues } = result.output;
 		proof.local = { model, usage: result.usage, proposal, issues };
@@ -329,28 +365,72 @@ try {
 		assert.deepEqual(brief(), input);
 		assert.equal(child(node(subject.uuid), 'key').data.param.value.Str, 'subject');
 	}
-	stage = 'persistence';
-	assert((await post('project-save', { path: project })).ok);
-	await post('project-new', {});
-	await until(() => !node(media));
-	assert.equal((await post('project-load', { path: project })).path, project);
-	await until(() => node(media) && node(clip));
-	assert.deepEqual(brief(), input);
-	assert(node(subject.uuid) && node(track.uuid) && node(depth.channel).meta.enabled);
-	await sample(color, 'reopened', orange);
-	proof.editors = {
-		timeline: timeline.uuid,
-		block: clip,
-		track: track.uuid,
-		object: subject.uuid,
-		reopened: true
-	};
-	if (proof.local) {
-		const pose = initialPose(proof.local.proposal, input);
+	const proposal = proof.replay ?? proof.local?.proposal;
+	if (proposal) {
+		stage = 'stage and apply';
+		const directions = readDirections(snapshot);
+		assert.deepEqual(
+			snapshot.timeline.cues.map((c) => c.id),
+			cues().map((c) => c.uuid)
+		);
+		assert.deepEqual(
+			directions.cues.map((c) => ({ ...c, at: Math.round(c.at * 60) })),
+			input.cues.map((c) => ({ ...c, at: Math.round(c.at * 60) }))
+		);
+		const patch = {
+			media,
+			guard: snapshot.guard,
+			...materialize(proposal, directions, snapshot.timeline.fps)
+		};
+		await op('validateExtensionPatch', patch);
+		assert.deepEqual(snapshot, await op('extensionInputs', { media, ...inputs }));
+		await op('applyExtensionPatch', patch);
+		await until(() => !node(subject.uuid) && !node(clip));
+		assert.deepEqual(brief(), input);
+		const check = () => {
+			const rows = children(child(node(settings.uuid), 'objects'));
+			assert.equal(rows.length, 1);
+			assert.equal(child(rows[0], 'key').data.param.value.Str, proposal.objects[0].id);
+			const groups = layers();
+			assert.equal(groups.length, 2);
+			const action = items(groups[1], 'clip')[0];
+			const channels = children(child(child(action, 'extension_settings'), 'tracks'));
+			const target = child(channels[0], 'target').data.param.value.Str;
+			assert.equal(target, proposal.actions[0].target);
+			assert.equal(child(channels[0], 'property').data.param.value.Enum, 'Position');
+			assert.equal(child(channels[0], 'weight').node_type, 'animation_curve');
+			assert.equal(items(groups[0], 'clip').length, 3);
+			assert(node(depth.channel).meta.enabled);
+			return {
+				object: rows[0].uuid,
+				action: action.uuid,
+				track: channels[0].uuid,
+				target,
+				cameraBlocks: items(groups[0], 'clip').map((c) => c.uuid)
+			};
+		};
+		const generated = check();
+		const pose = initialPose(proposal, input);
 		proof.openingWarnings = pose.warnings;
 		assert.equal(pose.objects.length, 1);
 		assert.equal(pose.objects[0].shape.Int, 1);
-		await renderPose(pose, 'generated-opening', (rgb) => Math.max(...rgb) > 10);
+		await delay(350);
+		await sample(color, 'generated-opening', (rgb) => Math.max(...rgb) > 10);
+		await intent({ kind: 'undo' });
+		await until(() => node(subject.uuid) && node(clip) && node(track.uuid));
+		assert.deepEqual(brief(), input);
+		await sample(color, 'undo', orange);
+		await intent({ kind: 'redo' });
+		await until(() => node(generated.action));
+		assert.deepEqual(check(), generated);
+		assert((await post('project-save', { path: project })).ok);
+		await post('project-new', {});
+		await until(() => !node(media));
+		await post('project-load', { path: project });
+		await until(() => node(generated.action));
+		assert.deepEqual(check(), generated);
+		assert.deepEqual(brief(), input);
+		proof.replacement = { ...generated, undo: true, redo: true, reopened: true };
 	}
 	const object = (id, shape, position, size, color) => ({
 		id,

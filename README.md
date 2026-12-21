@@ -20,10 +20,11 @@ Run from the repository root with the pinned Node version and installed workspac
 ```powershell
 node --test extensions/previs/tests/generation.test.mjs
 node extensions/previs/tests/native.mjs .local-previs-offline
+node extensions/previs/tests/native.mjs .local-previs-replay --replay
 node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
 
-The first native run requires no model. The last two select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. The test maps the returned opening pose to a separate disposable media to measure subject visibility. No desktop capture is sent.
+The first two native runs require no model. Replay uses a previously recorded Gemma response. The last two select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
 
-Golden validates the wire schema. The package checks references and intervals, then checks the result against the original cue snapshot when available. `pose.ts` currently runs in the test harness. The app still needs a reusable staged edit operation to apply a whole proposal safely. See the [implementation record](../../docs/progress/previs.md#phase-4-evidence).
+Golden validates the wire schema. The package checks references and intervals, then checks the result against the original cue snapshot. The test harness calls `materialize.ts` and `pose.ts` to build editable camera shots and object actions. It validates and replaces settings and layers through the [media operations](../../docs/reference/media-extensions.md#preparing-a-media-replacement), then checks undo, redo and reopening. These helpers still need to be connected to an explicit app action. See the [implementation record](../../docs/progress/previs.md#phase-4-evidence).

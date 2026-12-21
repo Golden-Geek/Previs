@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepare, problems } from '../generation.ts';
 import { initialPose } from '../pose.ts';
+import { materialize } from '../materialize.ts';
 
 const first = { at: 0, scene: '  sunrise ', motion: '', camera: 'wide', cut: false };
 const brief = {
@@ -133,4 +134,42 @@ test('repair diagnostics are bounded and omit untrusted values', () => {
 	);
 	assert.equal(issues.length, 12);
 	assert(!issues.join('').includes('untrusted'));
+});
+
+test('build frame-aligned action blocks and hold the outgoing camera through a cut', () => {
+	const output = materialize(plan, brief, 24);
+	const [camera, motion] = output.layers;
+	assert.deepEqual(
+		camera.clips.map((c) => [c.startFrame, c.endFrame]),
+		[
+			[0, 144],
+			[144, 288]
+		]
+	);
+	const eye = (c) => c.fields.tracks.collection[0];
+	assert.deepEqual(eye(camera.clips[0]).to.parameter.Vec3, shot.eye);
+	assert.deepEqual(eye(camera.clips[1]).from.parameter.Vec3, plan.cameras[0].eye);
+	assert.deepEqual(motion.clips[0].fields.tracks.collection[0].target.parameter, { Str: 'ball' });
+	assert.equal(motion.clips[0].endFrame, 144);
+	assert(!('directions' in output.settings));
+	const smooth = materialize(
+		plan,
+		{ ...brief, cues: brief.cues.map((c) => ({ ...c, cut: false })) },
+		24
+	);
+	assert.deepEqual(eye(smooth.layers[0].clips[0]).to.parameter.Vec3, plan.cameras[0].eye);
+});
+
+test('an empty cue bar still has a camera, and zero-frame actions fail before writing', () => {
+	const draft = materialize(
+		{ ...plan, cameras: [shot] },
+		{ ...brief, cues: [], description: 'ball' },
+		60
+	);
+	assert.equal(draft.layers[0].clips.length, 1);
+	assert.equal(draft.layers[0].clips[0].endFrame, 720);
+	assert.throws(
+		() => materialize({ ...plan, actions: [{ ...action, end: 0.001 }] }, brief, 24),
+		/one frame/
+	);
 });
