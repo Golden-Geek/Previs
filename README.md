@@ -134,6 +134,16 @@ Choose **Show source clips** or double-click a grouped block to edit an individu
 
 ## Development checks
 
+The live checks below use LM Studio unless you explicitly select ChatGPT. Use **Preferences → AI Providers** to select a provider and model in the app. ChatGPT supports Model default, Low, Medium and High. LM Studio uses the model's sampling defaults unless **Custom sampling** is enabled. Its seed controls inference separately from the scene seed. **Retry invalid text once** allows one more local attempt after truncation or a malformed result. It never resends images. The timeout applies to each attempt.
+
+To reproduce the account comparisons, use the commands below with a linked ChatGPT account. These send the synthetic directions and, when available, the rendered contact sheet and proposal for review. Each run uses a fresh project and preferences profile. Substitute `--chatgpt-medium` or `--chatgpt-high` for Low. For the other two comparisons use `gpt-6.1-terra --chatgpt-default` or `gpt-6-luna --chatgpt-default` as the model and effort. Choose a new output directory each time.
+
+```powershell
+node extensions/previs/tests/custom-live.mjs .local-sol-kite gpt-6.2-sol --chatgpt-low
+node extensions/previs/tests/procedural.mjs .local-sol-traveler gpt-6.2-sol --chatgpt-low --follow
+node extensions/previs/tests/carriage.mjs .local-sol-carriage gpt-6.2-sol --chatgpt-low
+```
+
 Run from the repository root with the pinned Node version and installed workspace dependencies. The native check needs a built MapGyver executable and Golden's extension archive tool. Set `MAPGYVER_TEST_BINARY` and `GOLDEN_EXTENSION_ARCHIVE` to override the default debug binaries. Use a fresh directory per run.
 
 ```powershell

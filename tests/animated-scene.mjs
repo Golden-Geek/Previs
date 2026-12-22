@@ -4,7 +4,17 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
-export async function animatedScene() {
+export function accountEffort() {
+	const options = process.argv.slice(3).filter((arg) => arg.startsWith('--chatgpt-'));
+	if (!options.length) return null;
+	assert.equal(options.length, 1, 'Choose one ChatGPT effort');
+	const effort = options[0].slice('--chatgpt-'.length);
+	assert(['default', 'low', 'medium', 'high'].includes(effort), 'Invalid ChatGPT effort');
+	assert(!process.argv.includes('--skip-reasoning'));
+	return effort;
+}
+
+export async function animatedScene(linkedAccount = false) {
 	const {
 		native,
 		root,
@@ -19,10 +29,10 @@ export async function animatedScene() {
 		children,
 		child,
 		verifyHost
-	} = await openInstalledMedia([
-		{ name: 'previs', directory: 'extensions/previs' },
-		{ name: 'fold' }
-	]);
+	} = await openInstalledMedia(
+		[{ name: 'previs', directory: 'extensions/previs' }, { name: 'fold' }],
+		{ linkedAccount }
+	);
 	const { page, base } = native;
 	const operation = (operation, payload) =>
 		intent({ kind: 'invokeAppOperation', namespace: 'mapgyver.media', operation, payload });
@@ -195,4 +205,29 @@ export async function animatedScene() {
 		check,
 		measure
 	};
+}
+
+export async function selectModel(scene, providers, model) {
+	const { page, set, child, refresh, proof } = scene;
+	const effort = accountEffort();
+	if (!effort) {
+		await set(child(child(providers, 'lm_studio'), 'model'), { Str: model });
+		return;
+	}
+	const available = await page.evaluate(async () =>
+		(
+			await window.__TAURI_INTERNALS__.invoke('chatgpt_account', { request: { action: 'models' } })
+		).models.map((m) => m.slug)
+	);
+	assert(available.includes(model), 'Selected ChatGPT model unavailable');
+	const account = child(providers, 'chatgpt');
+	await set(child(account, 'model'), { Str: model });
+	await set(child(account, 'reasoning_effort'), { Enum: effort });
+	await set(child(providers, 'provider'), { Enum: 'chatgpt' });
+	await refresh();
+	assert.equal(child(providers, 'provider').data.param.value.Enum, 'chatgpt');
+	assert.equal(child(account, 'model').data.param.value.Str, model);
+	assert.equal(child(account, 'reasoning_effort').data.param.value.Enum, effort);
+	proof.provider = 'chatgpt';
+	proof.effort = effort;
 }

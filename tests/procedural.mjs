@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { timer, inspectMotion } from './live-metrics.mjs';
-import { animatedScene } from './animated-scene.mjs';
+import { accountEffort, animatedScene, selectModel } from './animated-scene.mjs';
 import { traveler, brief } from './traveler.mjs';
 import { composeGeneration, sampleGeneration } from '../materialize.ts';
 
@@ -34,6 +34,16 @@ const server = createServer(async (req, res) => {
 	let raw = '';
 	for await (const chunk of req) raw += chunk;
 	const payload = JSON.parse(raw);
+	const fields = payload.response_format.json_schema.schema.properties;
+	for (const vector of [
+		fields.objects.items.properties.position,
+		fields.cameras.items.properties.eye,
+		fields.actions.items.properties.to
+	]) {
+		assert.equal(vector.minItems, 3);
+		assert.equal(vector.maxItems, 3);
+	}
+	assert(!('maxItems' in fields.objects));
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) images.push(content[0].image_url.url);
 	calls.push(JSON.parse(Array.isArray(content) ? content[1].text : content));
@@ -49,7 +59,7 @@ const server = createServer(async (req, res) => {
 		})
 	);
 });
-const scene = await animatedScene();
+const scene = await animatedScene(!!accountEffort());
 const {
 	native,
 	root,
@@ -97,7 +107,7 @@ try {
 		await once(server, 'listening');
 		await set(child(local, 'port'), { Int: server.address().port });
 	}
-	await set(child(local, 'model'), { Str: model });
+	await selectModel(scene, providers, model);
 	const ref = await create('previs'),
 		{ media } = ref;
 	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
@@ -245,7 +255,14 @@ try {
 			Object.values(proof.samples).every((s) => s.red > 10),
 			'Check walker visibility in sampled frames'
 		);
-		proof.cases = ['local model', 'visual review', 'apply', 'groups', 'sunrise', 'playback'];
+		proof.cases = [
+			proof.provider || 'local model',
+			'visual review',
+			'apply',
+			'groups',
+			'sunrise',
+			'playback'
+		];
 	} else {
 		const draft = composeGeneration({ request: input, result: { proposal: traveler } });
 		assert.deepEqual(draft.issues, []);

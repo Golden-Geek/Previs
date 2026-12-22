@@ -5,12 +5,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
-import { animatedScene } from './animated-scene.mjs';
+import { accountEffort, animatedScene, selectModel } from './animated-scene.mjs';
 import { inspectMotion, timer } from './live-metrics.mjs';
 import { materialize } from '../materialize.ts';
 import { carriage, cues, description } from './carriage-scene.mjs';
 const model = process.argv.slice(3).find((a) => !a.startsWith('--'));
-const scene = await animatedScene();
+const scene = await animatedScene(!!accountEffort());
 const {
 	root,
 	proof,
@@ -44,7 +44,7 @@ try {
 		proof.skipReasoning = process.argv.includes('--skip-reasoning');
 		if (proof.skipReasoning)
 			await set(child(child(providers, 'lm_studio'), 'skip_reasoning'), { Bool: true });
-		await set(child(child(providers, 'lm_studio'), 'model'), { Str: model });
+		await selectModel(scene, providers, model);
 	}
 	const ref = await create('previs'),
 		{ media } = ref;

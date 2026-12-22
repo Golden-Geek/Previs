@@ -1,14 +1,14 @@
-// Optional Windows LM Studio trial with synthetic prompts, a fresh profile and explicit visual review.
+// Optional Windows trial with synthetic prompts, a fresh profile and explicit visual review.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { timer, inspectMotion } from './live-metrics.mjs';
-import { animatedScene } from './animated-scene.mjs';
+import { accountEffort, animatedScene, selectModel } from './animated-scene.mjs';
 
 const model = process.argv[3];
 const skipReasoning = process.argv.includes('--skip-reasoning');
-assert(model, 'Specify a local vision model from LM Studio');
-const scene = await animatedScene();
+assert(model, 'Specify a vision model ID');
+const scene = await animatedScene(!!accountEffort());
 const {
 	ballScene,
 	native,
@@ -66,7 +66,7 @@ try {
 	await refresh();
 	assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
 	const local = child(providers, 'lm_studio');
-	await set(child(local, 'model'), { Str: model });
+	await selectModel(scene, providers, model);
 	if (skipReasoning) await set(child(local, 'skip_reasoning'), { Bool: true });
 	const { ref, media } = await ballScene();
 	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
@@ -156,7 +156,7 @@ try {
 	assert(proof.rounds.at(-1).outputTokens > 0);
 	await verifyHost();
 	assert.deepEqual(errors, []);
-	proof.cases = ['LM Studio', 'visual review', 'mesh', 'motion', 'camera cut'];
+	proof.cases = [proof.provider || 'LM Studio', 'visual review', 'mesh', 'motion', 'camera cut'];
 } finally {
 	await writeFile(path.join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
 	await native.close();
