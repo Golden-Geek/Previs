@@ -1,4 +1,4 @@
-import { type Distribution, shapes } from './library.ts';
+import { type Distribution, shapeNames, lamps } from './library.ts';
 import type { Brief, Proposal } from './generation.ts';
 import { problems, floorWarnings } from './generation.ts';
 
@@ -18,12 +18,30 @@ export function initialPose(proposal: Proposal, brief: Brief, instances: Distrib
 		},
 		objects: proposal.objects.flatMap((obj, i) =>
 			instances[i].map((instance) => {
-				const shape = instance.shape === 'mesh' ? 11 : shapes.indexOf(instance.shape);
+				const shape = shapeNames.indexOf(instance.shape);
+				const lamp = lamps.includes(instance.shape);
+				const initial = (channel: 'power' | 'reach' | 'cone' | 'softness', fallback: number) => ({
+					Float:
+						obj[channel] ??
+						proposal.actions
+							.filter((a) => a.target === obj.id && a.channel === channel)
+							.sort((a, b) => a.start - b.start)[0]?.from[0] ??
+						fallback
+				});
 				if (shape < 0) throw Error('Unsupported primitive.');
 				return {
 					key: { Str: instance.id },
 					...(instance.group && { group: { Str: instance.group } }),
-					...(shape >= 5 && { variant: { Int: instance.variant } }),
+					...(lamp && {
+						group: { Str: 'lights' },
+						power: initial('power', instance.shape === 'directional' ? 1 : 18)
+					}),
+					...(lamp && instance.shape !== 'directional' && { reach: initial('reach', 12) }),
+					...(instance.shape === 'spot' && {
+						cone: initial('cone', 55),
+						softness: initial('softness', 0.28)
+					}),
+					...(!lamp && shape >= 5 && { variant: { Int: instance.variant } }),
 					...(instance.phase && { cycle: { Float: instance.phase } }),
 					...(proposal.actions.some((a) => a.target === obj.id && a.channel === 'passing') && {
 						passing: { Vec3: [0, 0, 0] }

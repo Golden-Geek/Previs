@@ -23,7 +23,26 @@ const sets = new Map<string, Recipe>([
 	['cloudbank', { shape: 'cloud', count: 5, spread: [4, 0.65, 3] }],
 	['ridge', { shape: 'terrain', count: 5, spread: [3, 0, 0.65] }]
 ]);
-export const vocabulary = [...shapes, ...sets.keys()];
+export const lamps = ['omni', 'spot', 'directional'];
+export const shapeNames = [...shapes, 'mesh', ...lamps];
+export const vocabulary = [...shapes, ...sets.keys(), ...lamps];
+export const photometry = ['power', 'reach', 'cone', 'softness'] as const;
+export function lightField(shape: string, field: string) {
+	if (field === 'power') return lamps.includes(shape);
+	if (field === 'reach') return shape === 'omni' || shape === 'spot';
+	return (field === 'cone' || field === 'softness') && shape === 'spot';
+}
+export function acceptsField(shape: string, field: string) {
+	if (photometry.some((k) => k === field)) return lightField(shape, field);
+	if (!lamps.includes(shape)) return true;
+	return (
+		field === 'color' ||
+		(field === 'position' && shape !== 'directional') ||
+		(field === 'rotation' && shape !== 'omni')
+	);
+}
+export const lightHelp =
+	'Lights use object shapes omni, spot or directional. Supply position, rotation, size [0.35,0.35,0.35] and linear RGB color. Aim local +Z, rotation [-90,0,0] points down. Scalar controls: power 0..1000 (brightness at 1 m or constant for directional), reach 0.1..1000 m (omni/spot), cone 1..175 full degrees and softness 0..1 (spot only).';
 export const surface = ['emission', 'roughness'];
 export const environment = ['sky', 'horizon', 'floor', 'tint', 'sun', 'intensity', 'grid'];
 export const channels = [
@@ -33,6 +52,7 @@ export const channels = [
 	'size',
 	'color',
 	...surface,
+	...photometry,
 	...environment,
 	'roll'
 ];
@@ -40,6 +60,10 @@ export const worldField = (channel: string) => (channel === 'tint' ? 'sun_tint' 
 export const colorFields = ['sky', 'horizon', 'floor', 'tint'];
 export const scalarLimits = new Map<string, [number, number]>([
 	['intensity', [0, 10]],
+	['power', [0, 1000]],
+	['reach', [0.1, 1000]],
+	['cone', [1, 175]],
+	['softness', [0, 1]],
 	['grid', [0, 1]],
 	['emission', [0, 10]],
 	['roughness', [0.04, 1]],

@@ -1,4 +1,12 @@
-import { type Distribution, colorFields, locomotion, worldField, surface } from './library.ts';
+import {
+	type Distribution,
+	colorFields,
+	locomotion,
+	worldField,
+	surface,
+	lamps,
+	photometry
+} from './library.ts';
 import type { Brief, Proposal } from './generation.ts';
 import {
 	problems,
@@ -448,7 +456,10 @@ function evaluatePose(draft: Draft, frame: number, settings: Draft['settings']) 
 					else if (property === 'Rotation') obj.rotation.parameter.Vec3 = value;
 					else if (property === 'Size') obj.size.parameter.Vec3 = value;
 					else if (property === 'Color') obj.color.parameter.Color = [...value, 1];
-					else if (['Emission', 'Roughness', 'Cycle'].includes(property))
+					else if (
+						['Emission', 'Roughness', 'Cycle'].includes(property) ||
+						photometry.some((n) => n === property.toLowerCase())
+					)
 						Object.assign(obj, params({ [property.toLowerCase()]: { Float: value[0] } }));
 					else throw Error('Unsupported object track.');
 				}
@@ -613,8 +624,13 @@ function screenDirection(request: Brief) {
 }
 
 // An explicit screen direction is useful evidence only for a single move.
+function movesSubject(proposal: Proposal, target: string) {
+	return !proposal.objects.some((o) => o.id === target && lamps.includes(o.shape));
+}
 function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Proposal) {
-	const moves = proposal.actions.filter((a) => a.channel === 'position');
+	const moves = proposal.actions.filter(
+		(a) => a.channel === 'position' && movesSubject(proposal, a.target)
+	);
 	if (moves.length !== 1 || request.follow?.trim() === moves[0].target) return [];
 	const direction = screenDirection(request);
 	if (!direction) return [];
@@ -760,7 +776,9 @@ function analyzeShots(
 	draft: Draft
 ) {
 	const movers = new Set(
-		proposal.actions.filter((a) => a.channel === 'position').map((a) => a.target)
+		proposal.actions
+			.filter((a) => a.channel === 'position' && movesSubject(proposal, a.target))
+			.map((a) => a.target)
 	);
 	const subject = request.follow?.trim() || (movers.size === 1 ? [...movers][0] : undefined);
 	const ids = [
@@ -768,7 +786,11 @@ function analyzeShots(
 			...(subject ? [subject] : []),
 			...proposal.objects.filter((o) => o.shape === 'traveler').map((o) => o.id),
 			...proposal.actions
-				.filter((a) => a.channel === 'position' || a.channel === 'passing')
+				.filter(
+					(a) =>
+						(a.channel === 'position' || a.channel === 'passing') &&
+						movesSubject(proposal, a.target)
+				)
 				.map((a) => a.target)
 		])
 	].slice(0, 8);

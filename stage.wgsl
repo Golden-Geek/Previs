@@ -8,6 +8,7 @@ struct Solid {
     surface: vec4f, // roughness, emission, active row count
     shade: vec4f, // projection per meter of height, sun elevation and contact radius
     mesh: array<vec4f,8>, // vertices and face indices, split over the row's two instances
+    lights: vec4u, // active light bitmap stored in the first record
 }
 @group(0) @binding(0) var<uniform> frame: array<vec4f,29>;
 @group(0) @binding(1) var<storage, read_write> pool: array<Solid>;
@@ -23,6 +24,23 @@ fn unit(v: vec3f, fallback: vec3f) -> vec3f {
 // Retiming a block or editing its keys still changes the motion.
 fn source_progress(value: f32) -> f32 {
     return 0.5-sin(asin(clamp(1.0-2.0*value,-1.0,1.0))/3.0);
+}
+
+// Package stages are loop-free. Build the bitmap once per dispatch. Empty
+// groups are skipped together in the fragment stage, including the no-light case.
+fn lightBit(i: i32) -> u32 {
+    if i>=i32(frame[6].y) { return 0u; }
+    return select(0u,1u,textureLoad(rows,vec2i(0,i),0).x>=12.0);
+}
+fn mask4(i: i32) -> u32 {
+    if i>=i32(frame[6].y) { return 0u; }
+    return lightBit(i)|(lightBit(i+1)<<1u)|(lightBit(i+2)<<2u)|(lightBit(i+3)<<3u);
+}
+fn mask16(i: i32) -> u32 {
+    return mask4(i)|(mask4(i+4)<<4u)|(mask4(i+8)<<8u)|(mask4(i+12)<<12u);
+}
+fn mask32(i: i32) -> u32 {
+    return mask16(i)|(mask16(i+16)<<16u);
 }
 
 @compute @workgroup_size(64)
@@ -54,13 +72,27 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
 
 
     }
+    let shape = textureLoad(rows,vec2i(0,i),0).x;
+    var bitmap = vec4u(0);
+    if id.x==0u { bitmap = vec4u(mask32(0),mask32(32),mask32(64),mask32(96)); }
+    var shading = vec4f(shadow, sun.y, min(size.x,size.z)*0.58);
+    var angles = textureLoad(rows,vec2i(2,i),0).xyz;
+    if shape>=12.0 {
+        // A light has no silhouette. Reuse its shadow register for photometry.
+        let half_angle = radians(textureLoad(rows,vec2i(28,i),0).x*0.5);
+        let feather = textureLoad(rows,vec2i(29,i),0).x;
+        let outer = cos(half_angle);
+        shading = vec4f(textureLoad(rows,vec2i(26,i),0).x,textureLoad(rows,vec2i(27,i),0).x,
+                        outer,max(outer+0.000001,cos(half_angle*(1.0-feather))));
+        angles = rotation(angles)*vec3f(0,0,1);
+    }
     pool[id.x] = Solid(
-        vec4f(at,textureLoad(rows,vec2i(0,i),0).x),
-        vec4f(textureLoad(rows,vec2i(2,i),0).xyz,textureLoad(rows,vec2i(7,i),0).x),
+        vec4f(at,shape),
+        vec4f(angles,textureLoad(rows,vec2i(7,i),0).x),
         vec4f(size.xyz,textureLoad(rows,vec2i(8,i),0).x),
         textureLoad(rows,vec2i(4,i),0),
         vec4f(textureLoad(rows,vec2i(5,i),0).x,textureLoad(rows,vec2i(6,i),0).x,frame[6].y,0),
-        vec4f(shadow, sun.y, min(size.x,size.z)*0.58),mesh
+        shading,mesh,bitmap
     );
 }
 
@@ -301,7 +333,7 @@ fn vertex(@builtin(vertex_index) v: u32, @builtin(instance_index) index: u32) ->
         return Output(project(cam,ground),ground,blank,blank,vec3f(1,0,0),blank);
     }
     let hidden = Output(vec4f(0,0,-1,1),blank,blank,blank,blank,blank);
-    if solid.surface.z<0.5 { return hidden; }
+    if solid.surface.z<0.5 || solid.center.w>=12.0 { return hidden; }
     let shape = u32(solid.center.w);
     let shadow = index%2u==1u;
     if shadow && (frame[6].x>0.5 || shape==5u || shape==8u || solid.shade.z<=0.0 || frame[18].x>1.5) {return hidden;}
@@ -353,6 +385,57 @@ fn vertex(@builtin(vertex_index) v: u32, @builtin(instance_index) index: u32) ->
     return Output(project(cam,pos),pos,n,c.tint,vec3f(0,solid.surface.xy),bary[v%3u]);
 }
 
+// Light rows never write depth. Power is irradiance at one metre for
+// local sources. Smooth range cutoff avoids a hard edge at the radius.
+fn direct(i: u32, p: vec3f, n: vec3f) -> vec3f {
+    let center = geometry[2u*i].center;
+    let axis = geometry[2u*i].angles.xyz;
+    let settings = geometry[2u*i].shade;
+    var intensity = settings.x;
+    var l = -axis;
+    if center.w < 14.0 {
+        let delta = center.xyz-p;
+        let d2 = max(dot(delta,delta),0.00001);
+        let t = d2 / max(0.0001,settings.y*settings.y);
+        let fade = max(0.0,1.0-t*t);
+        intensity *= fade*fade/max(0.04,d2);
+        l = delta*inverseSqrt(d2);
+        if center.w==13.0 { intensity *= smoothstep(settings.z,settings.w,dot(-l,axis)); }
+    }
+    return geometry[2u*i].paint.rgb * (intensity*max(dot(l,n),0.0));
+}
+fn light4(bits: u32, i: u32, p: vec3f, n: vec3f) -> vec3f {
+    var sum = vec3f(0);
+    if (bits&1u)!=0u { sum += direct(i,p,n); }
+    if (bits&2u)!=0u { sum += direct(i+1u,p,n); }
+    if (bits&4u)!=0u { sum += direct(i+2u,p,n); }
+    if (bits&8u)!=0u { sum += direct(i+3u,p,n); }
+    return sum;
+}
+fn light16(bits: u32, i: u32, p: vec3f, n: vec3f) -> vec3f {
+    var sum = vec3f(0);
+    if (bits&15u)!=0u { sum += light4(bits,i,p,n); }
+    if (bits&240u)!=0u { sum += light4(bits>>4u,i+4u,p,n); }
+    if (bits&3840u)!=0u { sum += light4(bits>>8u,i+8u,p,n); }
+    if (bits&61440u)!=0u { sum += light4(bits>>12u,i+12u,p,n); }
+    return sum;
+}
+fn light32(bits: u32, i: u32, p: vec3f, n: vec3f) -> vec3f {
+    var sum = vec3f(0);
+    if (bits&65535u)!=0u { sum += light16(bits,i,p,n); }
+    if (bits>>16u)!=0u { sum += light16(bits>>16u,i+16u,p,n); }
+    return sum;
+}
+fn sceneLights(p: vec3f, n: vec3f) -> vec3f {
+    let bits = geometry[0].lights;
+    var sum = vec3f(0);
+    if bits.x!=0u { sum += light32(bits.x,0u,p,n); }
+    if bits.y!=0u { sum += light32(bits.y,32u,p,n); }
+    if bits.z!=0u { sum += light32(bits.z,64u,p,n); }
+    if bits.w!=0u { sum += light32(bits.w,96u,p,n); }
+    return sum;
+}
+
 @fragment
 fn pixel(in: Output) -> @location(0) vec4f {
     let cam = camera();
@@ -376,12 +459,15 @@ fn pixel(in: Output) -> @location(0) vec4f {
         return vec4f(color+power*(0.14*pow(glow,12.0)+0.86*pow(glow,1600.0)),1);
     }
     let fog = 1.0-exp(-max(0.0,z-5.0)*0.027);
+    let normal = select(unit(in.normal,vec3f(0,1,0)),vec3f(0,1,0),ground);
+    var extra = vec3f(0);
+    if frame[18].x<0.5 { extra = sceneLights(in.world,normal); }
     if ground {
         let d = abs(fract(in.world.xz-0.5)-0.5)/grid_step;
         let grid = (1.0-smoothstep(0.0,1.25,min(d.x,d.y)))*(1.0-smoothstep(0.1,0.8,max(grid_step.x,grid_step.y)));
         let falloff = select(0.0,1.0-smoothstep(0.16,1.0,length(in.style.yz)),in.style.x>1.5);
         let ambient = vec3f(0.28) * mix(vec3f(1),vec3f(0.44,0.54,0.74),falloff);
-        let light = ambient + max(0.0,sun.y)*power*(1.0-0.9*falloff);
+        let light = ambient + max(0.0,sun.y)*power*(1.0-0.9*falloff) + extra;
         return vec4f(mix((frame[13].rgb+grid*frame[14].x*0.24)*light,mist,fog),1);
     }
     let n = normalize(in.normal);
@@ -391,7 +477,7 @@ fn pixel(in: Output) -> @location(0) vec4f {
     let spec = pow(max(0.0,dot(n,half_way)),mix(140.0,6.0,in.style.y))*0.22*(1.0-in.style.y);
     let ambient = mix(vec3f(0.16,0.115,0.085),vec3f(0.31,0.4,0.57),0.5+0.5*n.y);
     let rim = pow(1.0-clamp(dot(view,n),0.0,1.0),4.0);
-    var paint = in.color*(ambient+diffuse*power+in.style.z)+power*spec+rim*frame[11].rgb*0.46;
+    var paint = in.color*(ambient+diffuse*power+in.style.z+extra)+power*spec+rim*frame[11].rgb*0.46;
     if frame[18].x>0.5 { paint = in.color; }
     let wire_only = frame[18].x>1.5;
     if wire_only { paint = vec3f(0.016,0.024,0.045); }

@@ -1,5 +1,5 @@
 import { type Brief, type Proposal, stageRequests } from './generation.ts';
-import { channels, vocabulary } from './library.ts';
+import { channels, vocabulary, photometry, scalarLimits, lightField } from './library.ts';
 import { composeGeneration, planRequest, sampleGeneration, reframeMove } from './materialize.ts';
 
 type Bake = { bake(source: string, input: unknown): Promise<unknown> };
@@ -70,13 +70,35 @@ export function additions(value: unknown, base: Proposal, duration: number) {
 	record(value, 'objects actions', 'Script result');
 	const objects = list(value.objects, 64 - base.objects.length, 'script.objects').map((row, i) => {
 		const at = 'script.objects[' + i + ']';
-		record(row, 'id shape position rotation size color vertices faces', at);
+		record(
+			row,
+			'id shape position rotation size color vertices faces power reach cone softness',
+			at
+		);
 		const shape = id(row.shape, at + '.shape');
+		const settings: Partial<Record<(typeof photometry)[number], number>> = {};
+		for (const key of photometry) {
+			if (!(key in row)) continue;
+			const n = row[key],
+				[lo, hi] = scalarLimits.get(key)!;
+			if (
+				!lightField(shape, key) ||
+				typeof n !== 'number' ||
+				!Number.isFinite(n) ||
+				n < lo ||
+				n > hi
+			)
+				throw Error(
+					at + '.' + key + ' needs a compatible light and a value in ' + lo + '..' + hi + '.'
+				);
+			settings[key] = n;
+		}
 		if (shape !== 'mesh' && (!vocabulary.includes(shape) || 'vertices' in row || 'faces' in row))
 			throw Error(at + ' requires a supported shape. Only mesh accepts vertices and faces.');
 		return {
 			id: id(row.id, at + '.id'),
 			shape,
+			...settings,
 			position: vector(row.position, at + '.position'),
 			rotation: vector(row.rotation, at + '.rotation'),
 			size: vector(row.size, at + '.size'),

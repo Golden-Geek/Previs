@@ -32,6 +32,9 @@ const sceneObjects = schema.field(
 					'cloud',
 					'bird',
 					'traveler',
+					'omni',
+					'spot',
+					'directional',
 					'grove',
 					'flock',
 					'cloudbank',
@@ -75,6 +78,10 @@ const actions = schema.field(
 					'color',
 					'emission',
 					'roughness',
+					'power',
+					'reach',
+					'cone',
+					'softness',
 					'sky',
 					'horizon',
 					'floor',
@@ -102,6 +109,10 @@ const baked = schema.record([
 			schema.record([
 				schema.field('id', id),
 				schema.field('shape', id),
+				schema.field('power', schema.number(0, 1000), false),
+				schema.field('reach', schema.number(0.1, 1000), false),
+				schema.field('cone', schema.number(1, 175), false),
+				schema.field('softness', schema.number(0, 1), false),
 				schema.field('position', triple),
 				schema.field('rotation', triple),
 				schema.field('size', triple),
@@ -254,6 +265,34 @@ const trackVector = schema.record([
 	)
 ]);
 const objectValue = schema.record([
+	schema.field(
+		'power',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0, 1000))]))
+		]),
+		false
+	),
+	schema.field(
+		'reach',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0.1, 1000))]))
+		]),
+		false
+	),
+	schema.field(
+		'cone',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(1, 175))]))
+		]),
+		false
+	),
+	schema.field(
+		'softness',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0, 1))]))
+		]),
+		false
+	),
 	schema.field('passing', trackVector, false),
 	schema.field('mesh', meshValue, false),
 	schema.field('key', textValue),
@@ -261,7 +300,7 @@ const objectValue = schema.record([
 	schema.field(
 		'shape',
 		schema.record([
-			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 11))]))
+			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 14))]))
 		])
 	),
 	schema.field('position', vectorValue),
@@ -364,8 +403,32 @@ const composed = schema.record([
 	schema.field('clips', schema.list(clipValue, 161), false)
 ]);
 const focusKey = 'studio.previs.focus@1';
-const focusFields = ['position', 'rotation', 'size', 'color', 'roughness', 'emission'];
-const focusNames = ['position', 'rotation', 'size', 'color', 'roughness', 'emission', 'from', 'to'];
+const focusFields = [
+	'position',
+	'rotation',
+	'size',
+	'color',
+	'roughness',
+	'emission',
+	'power',
+	'reach',
+	'cone',
+	'softness'
+];
+const focusNames = [
+	'position',
+	'rotation',
+	'size',
+	'color',
+	'roughness',
+	'emission',
+	'power',
+	'reach',
+	'cone',
+	'softness',
+	'from',
+	'to'
+];
 const numbers = schema.list(schema.number(-1000000, 1000000), 4, 1);
 const focusInput = schema.record([
 	schema.field('references', references, false),
@@ -390,6 +453,10 @@ const focusInput = schema.record([
 						schema.field('color', numbers, false),
 						schema.field('roughness', numbers, false),
 						schema.field('emission', numbers, false),
+						schema.field('power', numbers, false),
+						schema.field('reach', numbers, false),
+						schema.field('cone', numbers, false),
+						schema.field('softness', numbers, false),
 						schema.field('from', numbers, false),
 						schema.field('to', numbers, false)
 					])
@@ -417,7 +484,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.18.0',
+	version: '0.19.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -571,7 +638,7 @@ export default defineExtension({
 			id: 'studio.previs:settings',
 			label: 'Previs',
 			help: '',
-			schema: 2,
+			schema: 3,
 			fields: [
 				{
 					id: 'directions',
@@ -1041,12 +1108,12 @@ export default defineExtension({
 							{
 								id: 'shape',
 								label: 'Shape',
-								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone, 4 Ring, 5 Terrain, 6 Pine, 7 Rock, 8 Cloud, 9 Bird, 10 Traveler, 11 Mesh.',
+								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone, 4 Ring, 5 Terrain, 6 Pine, 7 Rock, 8 Cloud, 9 Bird, 10 Traveler, 11 Mesh, 12 Omni light, 13 Spot light, 14 Directional light.',
 								required: true,
 								definition: {
 									kind: 'parameter',
 									default: { Int: 1 },
-									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 11 } }
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 14 } }
 								}
 							},
 							{
@@ -1091,6 +1158,50 @@ export default defineExtension({
 									kind: 'parameter',
 									default: { Color: [0.97, 0.19, 0.045, 1] },
 									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'power',
+								label: 'Light intensity',
+								help: 'Brightness at one metre for spot and omni lights. Directional intensity is constant.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 18 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 1000 } }
+								}
+							},
+							{
+								id: 'reach',
+								label: 'Light range (m)',
+								help: 'Spot and omni lights fade smoothly to zero at this distance.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 12 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.1, max: 1000 } }
+								}
+							},
+							{
+								id: 'cone',
+								label: 'Spot cone (degrees)',
+								help: 'Full angle of the spotlight beam. Local +Z points along the beam.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 55 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 1, max: 175 } }
+								}
+							},
+							{
+								id: 'softness',
+								label: 'Spot edge',
+								help: 'Fraction of the cone angle used to feather the edge.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0.28 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 1 } }
 								}
 							},
 							{
@@ -1455,7 +1566,7 @@ export default defineExtension({
 			id: 'studio.previs:clip',
 			label: 'Animation block',
 			help: '',
-			schema: 1,
+			schema: 2,
 			fields: [
 				{
 					id: 'tracks',
@@ -1516,6 +1627,10 @@ export default defineExtension({
 											{ variant_id: 'sun', label: 'Sun', value: { Enum: 'Sun' } },
 											{ variant_id: 'intensity', label: 'Intensity', value: { Enum: 'Intensity' } },
 											{ variant_id: 'emission', label: 'Emission', value: { Enum: 'Emission' } },
+											{ variant_id: 'power', label: 'Light intensity', value: { Enum: 'Power' } },
+											{ variant_id: 'reach', label: 'Light range (m)', value: { Enum: 'Reach' } },
+											{ variant_id: 'cone', label: 'Spot cone (degrees)', value: { Enum: 'Cone' } },
+											{ variant_id: 'softness', label: 'Spot edge', value: { Enum: 'Softness' } },
 											{ variant_id: 'roughness', label: 'Roughness', value: { Enum: 'Roughness' } }
 										]
 									}
@@ -1662,6 +1777,10 @@ export default defineExtension({
 							{ property: 'Size', path: ['size'], mode: 'linear' },
 							{ property: 'Color', path: ['color'], mode: 'linear' },
 							{ property: 'Emission', path: ['emission'], mode: 'linear' },
+							{ property: 'Power', path: ['power'], mode: 'linear' },
+							{ property: 'Reach', path: ['reach'], mode: 'linear' },
+							{ property: 'Cone', path: ['cone'], mode: 'linear' },
+							{ property: 'Softness', path: ['softness'], mode: 'linear' },
 							{ property: 'Roughness', path: ['roughness'], mode: 'linear' }
 						]
 					},
@@ -1721,7 +1840,11 @@ export default defineExtension({
 						['mesh', 'face_5'],
 						['mesh', 'face_6'],
 						['mesh', 'face_7'],
-						['passing']
+						['passing'],
+						['power'],
+						['reach'],
+						['cone'],
+						['softness']
 					],
 					instancesPerRow: 2,
 					spatial: {
@@ -1767,6 +1890,45 @@ export default defineExtension({
 									values: [
 										{ field: 'shape', value: { Int: 4 } },
 										{ field: 'group', value: { Str: 'props' } }
+									]
+								},
+								{
+									id: 'omni',
+									label: 'Omni light',
+									values: [
+										{ field: 'shape', value: { Int: 12 } },
+										{ field: 'group', value: { Str: 'lights' } },
+										{ field: 'position', value: { Vec3: [0, 4, -3] } },
+										{ field: 'rotation', value: { Vec3: [0, 0, 0] } },
+										{ field: 'size', value: { Vec3: [0.35, 0.35, 0.35] } },
+										{ field: 'color', value: { Color: [1, 0.9, 0.75, 1] } },
+										{ field: 'power', value: { Float: 24 } }
+									]
+								},
+								{
+									id: 'spot',
+									label: 'Spot light',
+									values: [
+										{ field: 'shape', value: { Int: 13 } },
+										{ field: 'group', value: { Str: 'lights' } },
+										{ field: 'position', value: { Vec3: [0, 4, -3] } },
+										{ field: 'rotation', value: { Vec3: [-53, 0, 0] } },
+										{ field: 'size', value: { Vec3: [0.35, 0.35, 0.35] } },
+										{ field: 'color', value: { Color: [1, 0.9, 0.75, 1] } },
+										{ field: 'power', value: { Float: 36 } }
+									]
+								},
+								{
+									id: 'directional',
+									label: 'Directional light',
+									values: [
+										{ field: 'shape', value: { Int: 14 } },
+										{ field: 'group', value: { Str: 'lights' } },
+										{ field: 'position', value: { Vec3: [0, 4, -3] } },
+										{ field: 'rotation', value: { Vec3: [-53, 0, 0] } },
+										{ field: 'size', value: { Vec3: [0.35, 0.35, 0.35] } },
+										{ field: 'color', value: { Color: [1, 0.9, 0.75, 1] } },
+										{ field: 'power', value: { Float: 1 } }
 									]
 								},
 								{

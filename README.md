@@ -1,8 +1,8 @@
-# Previs 0.18.0
+# Previs 0.19.0
 
-Install [Previs](dist/Previs-0.18.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.14` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.19.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.14`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
-This version uses scene schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
+This version uses scene schema 3 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -20,6 +20,18 @@ The outliner uses object IDs to label unnamed rows. Search for either the displa
 Use **Generate with AI → Edit selection** to change the selected cube or refer to its ID, such as `@cube1`. The selection list reflects added and removed objects. Selected objects include shape and enabled state as read-only context. You can edit a disabled object and enable it later. A full generation still replaces the scene and animation.
 
 In the Sequence Editor, default cue labels pick up a short title from your directions. Double-click the label to give the cue a name you want to keep. Generation preserves custom names.
+
+### Lighting a shot
+
+In the 3D Editor press **+** and choose **Omni light**, **Spot light** or **Directional light**. Select the light in the outliner. Set **Base color** and **Light intensity** in the Inspector. Lower the environment sun intensity to see the new light more clearly. Use the switch beside the name to compare the shot with and without that light.
+
+- An omni light shines in all directions from its position. Both omni and spot lights use inverse-square falloff with a smooth cutoff at **Light range (m)**.
+- A spot light aims along local +Z. Set rotation to `[-90, 0, 0]` to aim straight down. **Spot cone (degrees)** is the full beam width. Increase **Spot edge** toward 1 to soften the boundary.
+- A directional light shines along local +Z across the whole scene. Rotation controls direction. Position only moves its editor handle.
+
+Try “Put a warm spotlight over the door and fade it up from 6 to 10 seconds.” For a focused edit, select the light or mention its ID. Use `@group:lights` to adjust the group. Generated actions can animate intensity (`power`), range (`reach`), `cone` and `softness`, plus the applicable transform and color channels. Scalar actions use `[value, 0, 0]` endpoints. Scripted lights also accept these scalar fields directly.
+
+Lights illuminate shaded surfaces without drawing a visible emitter or changing Depth. Only the environment sun projects shadows. The Inspector shares one set of fields across objects. Settings that do not apply to a shape have no effect.
 
 ### Train carriage example
 
@@ -105,6 +117,9 @@ For a 12-second example, ask for a traveler in a red jacket walking across a mou
 | 9 | Bird | Set length, height and wingspan. **Motion cycle** controls the wings. |
 | 10 | Traveler | Try a size of 1.35 × 1.8 × 0.6 m with the center at y = 0.9 m. **Motion cycle** controls the gait. |
 | 11 | Mesh | Edit individual vertices and triangle indices in the **Mesh** folder. |
+| 12 | Omni light | Position, color, intensity and range. |
+| 13 | Spot light | Position, rotation, color, intensity, range, beam width and edge softness. |
+| 14 | Directional light | Rotation, color and intensity. |
 
 A **flock** creates seven birds, a **grove** nine pines, a **cloudbank** five clouds and a **ridge** five hills. Describe one member’s size and the center of the group. The package uses the object ID and scene seed to place the members. The first member keeps the original ID. Every member gets its own editable row, with the original ID as its group. Changing the seed affects the next generation. The generation limit is 64 objects and 96 actions after expansion.
 

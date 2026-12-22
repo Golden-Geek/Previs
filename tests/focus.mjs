@@ -363,6 +363,60 @@ try {
 	await button('Cancel').click();
 	await refresh();
 	await check();
+	if (!live) {
+		stage = 'generate-light';
+		await set(child(child(node(settings.uuid), 'directions'), 'description'), {
+			Str: 'Move a red ball under a warm spotlight, then cut closer.'
+		});
+		result = {
+			...proposal,
+			script: '',
+			objects: [
+				...proposal.objects,
+				{
+					id: 'keyLight',
+					shape: 'spot',
+					position: [0, 4, 0],
+					rotation: [-90, 0, 0],
+					size: [0.35, 0.35, 0.35],
+					color: [1, 0.8, 0.5]
+				}
+			],
+			actions: [
+				...proposal.actions,
+				{ target: 'keyLight', channel: 'power', from: [4, 0, 0], to: [18, 0, 0], start: 6, end: 18 }
+			]
+		};
+		await open(media);
+		await button('Generate').click();
+		await button('Apply changes').click({ timeout: 6000 });
+		await dialog.waitFor({ state: 'hidden', timeout: 3000 });
+		await refresh();
+		const keyLight = async () =>
+			(await snapshot(media)).focusRows.find((r) => !r.clip && r.name === 'keyLight');
+		assert.equal((await keyLight()).values.power.Float, 4);
+		stage = 'focus-light';
+		await mention();
+		await review(
+			'Set @group:lights to a cone angle of 25 degrees.',
+			[{ slot: 0, field: 'cone', value: [25] }],
+			['keyLight']
+		);
+		const [row] = calls.at(-1).input.rows;
+		assert.equal(row.shape, 'spot');
+		assert(!('size' in row.values));
+		assert.equal((await keyLight()).values.cone.Float, 25);
+		await undo();
+		assert.equal((await keyLight()).values.cone.Float, 55);
+		await undo();
+		await refresh();
+		await check();
+		proof.cases.push(
+			'generate a spotlight and power animation',
+			'edit beam by mention',
+			'undo beam edit and generation'
+		);
+	}
 	await verifyHost();
 	assert.deepEqual(errors, []);
 	await writeFile(path.join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');

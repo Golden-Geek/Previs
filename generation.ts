@@ -1,5 +1,9 @@
 import {
 	type Distribution,
+	lamps,
+	lightHelp,
+	photometry,
+	acceptsField,
 	vocabulary,
 	colorFields,
 	environment,
@@ -31,6 +35,10 @@ export type Proposal = {
 		rotation: Vector;
 		size: Vector;
 		color: Vector;
+		power?: number;
+		reach?: number;
+		cone?: number;
+		softness?: number;
 		vertices?: readonly Vector[];
 		faces?: readonly Vector[];
 	}[];
@@ -101,6 +109,17 @@ export function stageRequests(brief: Brief) {
 	);
 	const words = new Set(positive.match(/[a-z]+/g) ?? []);
 	return {
+		lighting:
+			/\b(lights?(?!\s+up\b)|lamps?|lit|lighting|spotlights?|omni|directional|illuminate|illuminated|headlights?|flashlights?)\b/.test(
+				positive
+			),
+		lightTypes: lamps.filter((name) =>
+			({
+				omni: /\b(?:omni(?:directional)?|point)[ -]?lights?\b/,
+				spot: /\bspot[ -]?lights?\b/,
+				directional: /\bdirectional[ -]?lights?\b/
+			})[name]?.test(positive)
+		),
 		passing:
 			/\b(background|landscape|scenery) speed\b/.test(positive) ||
 			positive
@@ -125,7 +144,12 @@ export function stageRequests(brief: Brief) {
 
 function stageAdvice(requested: ReturnType<typeof stageRequests>) {
 	return [
-		'Allowed shapes: ' + vocabulary.join(', ') + '.',
+		'Allowed shapes: ' +
+			vocabulary.filter((name) => requested.lighting || !lamps.includes(name)).join(', ') +
+			'.',
+		requested.lighting &&
+			lightHelp +
+				' Set these via action channels [value,0,0], matching from and to for constants. Only scripted objects accept them as fields.',
 		requested.passing &&
 			'For passing scenery use channel "passing" instead of position. Set initial X on each object. One action per outside landmark from [0,0,0] to [-80,0,0] for the whole shot. X is signed repeat length in metres centered at zero, negative for left. Use at least 7 times absolute Z, stagger X. Speed is controlled locally.',
 		requested.luggage &&
@@ -153,6 +177,9 @@ export function stageWarnings(brief: Brief, proposal: Proposal) {
 	const requested = stageRequests(brief);
 	const warnings: string[] = [];
 	const id = namedSubject(brief);
+	for (const name of requested.lightTypes)
+		if (!proposal.objects.some((o) => o.shape === name))
+			warnings.push('Missing requested ' + name + ' light. Add a named ' + name + ' light object.');
 	if (id && !proposal.objects.some((o) => o.id === id))
 		warnings.push('Use the requested object id "' + id + '" and update its action targets.');
 	if (requested.passing && !proposal.actions.some((a) => a.channel === 'passing'))
@@ -321,6 +348,23 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 			'No actions for the animation directions. Add the requested object motion or clear unused animation directions.'
 		);
 	for (const [index, obj] of plan.objects.entries()) {
+		for (const field of photometry) {
+			const n = obj[field];
+			if (n === undefined) continue;
+			const [lo, hi] = scalarLimits.get(field)!;
+			if (!acceptsField(obj.shape, field) || !Number.isFinite(n) || n < lo || n > hi)
+				report(
+					'objects[' +
+						index +
+						'].' +
+						field +
+						' requires a compatible light and a value in ' +
+						lo +
+						'..' +
+						hi +
+						'.'
+				);
+		}
 		if (
 			!/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(obj.id) ||
 			ids.has(obj.id) ||
@@ -352,6 +396,16 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 	for (const [i, a] of plan.actions.entries()) {
 		const label = 'actions[' + i + ']';
 		const expected = owner(a.channel);
+		const target = plan.objects.find((o) => o.id === a.target);
+		if (target && !acceptsField(target.shape, a.channel))
+			report(
+				label +
+					' cannot animate ' +
+					a.channel +
+					' on ' +
+					target.shape +
+					'. Use power to animate a light.'
+			);
 		if (!channels.includes(a.channel)) report(label + ' has an unsupported channel.');
 		else if (expected ? a.target !== expected && ids.has(a.target) : !ids.has(a.target))
 			report(
@@ -398,6 +452,7 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 export function floorWarnings(proposal: Proposal) {
 	const warnings: string[] = [];
 	for (const [index, obj] of proposal.objects.entries()) {
+		if (lamps.includes(obj.shape)) continue;
 		// Match the Y row of stage.wgsl's Euler rotation. Project each
 		// primitive's local half extents onto world Y.
 		const [x, y, z] = obj.rotation.map(
