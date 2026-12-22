@@ -5,6 +5,7 @@ import {
 	worldField,
 	surface,
 	lamps,
+	shapes,
 	photometry
 } from './library.ts';
 import { openingJumps, screenDirection } from './motion.ts';
@@ -547,15 +548,7 @@ function obstruction(
 
 // Match the camera basis in stage.wgsl. The horizontal displacement is in
 // half-heights, so its sign is independent of the media aspect ratio.
-function projectedX(
-	pose: ReturnType<typeof sampleGeneration>['settings'],
-	roll: number,
-	ids: string[],
-	report?: (id: string, message: string, center?: number[]) => void,
-	speed = 100,
-	aspect?: number,
-	subject?: string
-) {
+function projection(pose: StagePose, roll: number) {
 	const { eye, target, fov } = pose.camera.folder;
 	const origin = eye.parameter.Vec3;
 	const relative = (v: number[]) => v.map((x, i) => x - origin[i]);
@@ -572,6 +565,19 @@ function projectedX(
 	const right = side.map((s, i) => s * Math.cos(angle) + up[i] * Math.sin(angle));
 	const vertical = up.map((u, i) => u * Math.cos(angle) - side[i] * Math.sin(angle));
 	const slope = Math.tan((fov.parameter.Float * Math.PI) / 360);
+	return { origin, relative, dot, forward, right, vertical, slope };
+}
+
+function projectedX(
+	pose: ReturnType<typeof sampleGeneration>['settings'],
+	roll: number,
+	ids: string[],
+	report?: (id: string, message: string, center?: number[]) => void,
+	speed = 100,
+	aspect?: number,
+	subject?: string
+) {
+	const { origin, relative, dot, forward, right, vertical, slope } = projection(pose, roll);
 	return ids.map((id) => {
 		const obj = pose.objects.collection.find((o) => o.key.parameter.Str === id)!;
 		const point = relative(stagePosition(obj, speed));
@@ -692,6 +698,7 @@ export function reframeMove<P extends Proposal>(
 	if (
 		!request.previous ||
 		!direction ||
+		!directionWarnings(request, proposal).length ||
 		request.follow?.trim() ||
 		request.roll ||
 		proposal.objects.length !== 1 ||
@@ -726,6 +733,115 @@ export function reframeMove<P extends Proposal>(
 	return {
 		...proposal,
 		cameras: proposal.cameras.map((c) => (c.cue === 0 ? { ...c, eye, target } : c))
+	};
+}
+
+// Compare the projected scale of the *same* subject on the two sides of
+// each close cut, independent of which frames fit on the review sheet.
+function missedCloseCuts(request: Parameters<typeof prepare>[0], proposal: Proposal, draft: Draft) {
+	const fps = request.fps ?? 60;
+	const problems: { cue: number; message: string; center: number[]; radius: number }[] = [];
+	const subjects = proposal.objects.filter((o) => shapes.includes(o.shape) || o.shape === 'mesh');
+	let pose: Draft['settings'] | undefined;
+	for (const [i, cue] of request.cues.entries()) {
+		const at = Math.round(cue.at * fps);
+		if (
+			!cue.cut ||
+			at < 1 ||
+			at >= Math.round(request.duration * fps) ||
+			!/\b(?:close[ -]?up|closer? shot|tighter shot|near shot)\b/i.test(cue.camera) ||
+			/\b(?:no|never|avoid|without|not|don't|instead|wide)\b/i.test(cue.camera)
+		)
+			continue;
+		const words = new Set(cue.camera.toLowerCase().match(/[a-z][a-z0-9_-]*/g));
+		const named = subjects.filter((o) => words.has(o.id.toLowerCase()));
+		const id =
+			named.length === 1
+				? named[0].id
+				: named.length
+					? undefined
+					: request.follow?.trim() || (subjects.length === 1 ? subjects[0].id : undefined);
+		if (!id) continue;
+		pose ??= copySettings(draft);
+		const measure = (frame: number, settings: Draft['settings']) => {
+			const sample = evaluatePose(draft, frame, settings);
+			const subject = sample.objects.collection.find((o) => o.key.parameter.Str === id);
+			if (!subject) return;
+			const center = stagePosition(subject, request.background_speed ?? 100);
+			const { dot, relative, forward, slope } = projection(sample, request.roll ?? 0);
+			const depth = dot(relative(center), forward);
+			if (depth <= 0) return;
+			const size = subject.size.parameter.Vec3;
+			// A sphere fits inside its longest diameter. Using the box diagonal
+			// for it can put the corrected camera back in the wide shot.
+			const radius =
+				(subject.shape.parameter.Int === 1 ? Math.max(...size) : Math.hypot(...size)) / 2;
+			return { center, radius, scale: radius / (slope * depth) };
+		};
+		const before = measure(at - 1, pose),
+			after = measure(at, pose);
+		if (!before || !after) continue;
+		// 1.5 times the projected area is a modest, visible step in scale.
+		const ratio = after.scale / before.scale;
+		if (ratio < Math.sqrt(1.5))
+			problems.push({
+				cue: i,
+				center: after.center,
+				radius: after.radius,
+				message:
+					id +
+					' needs a closer shot across frames ' +
+					(at - 1) +
+					' and ' +
+					at +
+					'. Projected scale is ' +
+					Math.round(100 * ratio) +
+					'% of the previous shot. Move the incoming camera closer or narrow its FOV.'
+			});
+	}
+	return problems;
+}
+
+// Only move a free, final cut onto a single stationary subject. Preserve
+// the incoming viewing direction, lens, outgoing shot and every action.
+export function reframeClose<P extends Proposal>(
+	request: Parameters<typeof prepare>[0],
+	proposal: P
+) {
+	const index = request.cues.length - 1,
+		cue = request.cues[index];
+	if (
+		!request.previous ||
+		!cue?.cut ||
+		!/^\s*(?:close[ -]?up|closer? shot|near shot|tighter shot)\.?\s*$/i.test(cue.camera) ||
+		request.currentScene ||
+		request.follow?.trim() ||
+		request.roll ||
+		proposal.objects.length !== 1 ||
+		/\b(?:camera|eye|target|track|pan|orbit|dolly|overhead|angle|locked|fixed|fov|lens|distance|framing|zoom|mm|met(?:er|re)s?)\b|\d/i.test(
+			[request.description, ...request.cues.flatMap((c) => [c.scene, c.motion])].join(' ')
+		) ||
+		proposal.actions.some(
+			(a) => a.end > cue.at && ['position', 'size', 'passing', 'roll'].includes(a.channel)
+		)
+	)
+		return;
+	const draft = compiled(proposal, request, request.fps ?? 60);
+	const miss = missedCloseCuts(request, proposal, draft).find((m) => m.cue === index);
+	const shot = proposal.cameras.find((c) => c.cue === index);
+	if (!miss || !shot) return;
+	const { center: target, radius } = miss;
+	const offset = shot.eye.map((n, k) => n - shot.target[k]);
+	const aspect = request.frameSize ? request.frameSize.width / request.frameSize.height : 16 / 9;
+	// Fit the bounding sphere inside 70% of the shorter frame dimension.
+	const slope = 0.7 * Math.min(1, aspect) * Math.tan((shot.fov * Math.PI) / 360);
+	const distance = radius * Math.hypot(1, 1 / slope);
+	const scale = distance / Math.hypot(...offset);
+	const eye = target.map((n, k) => n + offset[k] * scale);
+	if ([...eye, ...target].some((n) => !Number.isFinite(n) || Math.abs(n) > 1000)) return;
+	return {
+		...proposal,
+		cameras: proposal.cameras.map((c) => (c === shot ? { ...c, eye, target } : c))
 	};
 }
 
@@ -842,6 +958,7 @@ function checkDraft(
 		...issues,
 		...directionWarnings(request, proposal),
 		...assessCues(request, proposal, draft),
+		...missedCloseCuts(request, proposal, draft).map((m) => m.message),
 		...stageWarnings(request, proposal),
 		...floorWarnings(proposal)
 	]

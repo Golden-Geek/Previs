@@ -1,7 +1,13 @@
 import { crossing, fillMove, openingJumps } from './motion.ts';
 import { type Brief, type Proposal, stageRequests, problems } from './generation.ts';
 import { channels, vocabulary, photometry, scalarLimits, lightField } from './library.ts';
-import { composeGeneration, planRequest, sampleGeneration, reframeMove } from './materialize.ts';
+import {
+	composeGeneration,
+	planRequest,
+	sampleGeneration,
+	reframeMove,
+	reframeClose
+} from './materialize.ts';
 
 type Bake = { bake(source: string, input: unknown): Promise<unknown> };
 type Additions = Pick<Proposal, 'objects' | 'actions'>;
@@ -282,13 +288,16 @@ function structured<P extends Draft>(request: Request, proposal: P) {
 				};
 		}
 	}
-	return fitDirection(request, proposal);
+	return fitCameras(request, proposal);
 }
 
-function fitDirection<P extends Draft>(request: Request, proposal: P) {
+function fitCameras<P extends Draft>(request: Request, proposal: P) {
 	const draft = composeGeneration({ request, result: { proposal } });
 	if (draft.issues.length || !draft.warnings.length || !request.previous) return draft;
-	const revised = reframeMove(request, proposal);
+	if (request.references?.length || request.currentScene) return draft;
+	const opening = reframeMove(request, proposal);
+	const close = reframeClose(request, opening ?? proposal);
+	const revised = close ?? opening;
 	if (!revised) return draft;
 	const checked = composeGeneration({ request, result: { proposal: revised } });
 	if (
@@ -299,7 +308,10 @@ function fitDirection<P extends Draft>(request: Request, proposal: P) {
 		return draft;
 	return {
 		...checked,
-		summary: checked.summary + ' Reframed the opening camera locally for screen direction.'
+		summary:
+			checked.summary +
+			(opening ? ' Reframed the opening camera locally for screen direction.' : '') +
+			(close ? ' Fitted the closer shot locally.' : '')
 	};
 }
 

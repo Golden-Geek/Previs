@@ -1,6 +1,6 @@
-# Previs 0.23.0
+# Previs 0.24.0
 
-Install [Previs](dist/Previs-0.23.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.24.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
@@ -79,7 +79,11 @@ Previs checks each object's starting position against its first position block. 
 
 For a simple crossing, specify a single subject, left-to-right or right-to-left travel, a wide opening cue with the starting side and a move by the next cue, then a closer cut with the ending side and a stop. Previs can match the starting pose to the first block. If the model still omits motion after a text repair, Previs can add a position block and fit both views. The review identifies local adjustments. This recovery requires structured generation with scripts off, no reference pictures or existing scene edits, and a clean check of the adjusted result. Ambiguous moves still need your direction.
 
-On a revision, Previs can reframe a simple wide shot locally when a single subject moves left to right or right to left. It fits the opening camera to the motion path and the frame ratio, then checks the result again. This leaves the object, track, timing and subsequent cut in place. The review identifies a local camera change. Explicit camera constraints, tracking and more complex moves still need model or manual corrections.
+On a revision, Previs can reframe a simple wide shot locally when a single subject moves left to right or right to left. It fits the opening camera to the motion path and the frame ratio, then checks the result again. This leaves the object, track and timing in place. The review identifies each local camera change.
+
+For a **Close-up** or **Closer shot** cut, Previs compares the subject's estimated size in the frame immediately before and after the cut. In a crowd, name the subject in the camera direction, for example `Close-up of @ruby`. A warning means the subject's estimated projected area grew by less than 50% or shrank. The estimate uses depth, vertical FOV and object dimensions, so inspect the rendered frames for occlusion and silhouette changes.
+
+On a revision, Previs can fit a final close-up to a single stationary subject while keeping the incoming lens and viewing direction. Automatic fitting aims to keep the object within 70% of the shorter frame dimension and checks the resulting shot again. Tracking, explicit camera constraints, reference pictures and more complex staging still need model or manual corrections.
 
 Previs samples framing and sightlines for travelers, a tracked subject or a single moving object. It checks for subjects outside the shot, very small subjects, vertical cropping of travelers and obstructions by unrotated terrain or boxes. The measurements are approximate. Inspect the sheet for partial occlusion, other shapes and complex choreography. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
 

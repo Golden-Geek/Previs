@@ -98,6 +98,7 @@ const server = createServer(async (req, res) => {
 	if (stage === 'repeat') output.objects.push({ ...output.objects[0], id: 'second' });
 	if (stage === 'opening-jump' && input.repair) output.objects[0].position = [0, 1, 0];
 	if (stage === 'auto-cancel' && input.repair) return;
+	if (stage === 'auto-close') output.cameras[1].eye[2] = -12;
 	if (stage === 'auto-direction') output.cameras[0].eye[2] = 8;
 	if (stage === 'auto-visual' && input.repair) output.cameras[1].fov = 62;
 	if (['auto-text', 'auto-limit', 'auto-worse', 'auto-cancel'].includes(stage)) {
@@ -581,11 +582,15 @@ try {
 			finalPixels[0].centerX < 198 && finalPixels[4].centerX < 400,
 			JSON.stringify(finalPixels)
 		);
+	if (automatic || !live)
+		assert(
+			finalPixels[5].redPixels > finalPixels[4].redPixels * 1.5,
+			'Expected a closer shot after the cut. ' + JSON.stringify(finalPixels)
+		);
 	if (!live) {
 		assert.deepEqual(images, [before]);
 		assert.equal(initialPixels[0].redPixels, 0);
 		assert.equal(initialPixels[5].redPixels, 0);
-		assert(finalPixels[5].redPixels > finalPixels[4].redPixels * 1.5);
 		assert(calls.at(-1).screenX.ball[0] < 0);
 		assert.equal(await button('Review frames').count(), 0);
 		assert.notEqual(before, after);
@@ -761,6 +766,24 @@ try {
 			await button('Cancel').click();
 			await closed();
 		}
+		const wider = await startAuto('auto-close', 1);
+		await dialog.getByText(/Fitted the closer shot locally/).waitFor();
+		await review();
+		assert.equal(calls.length, wider + 2);
+		const closeDiagnostics = calls.at(-1).repair.diagnostics;
+		assert.match(closeDiagnostics.join(' '), /ball.*1079.*1080/);
+		const closer = await pixels();
+		assert(closer[5].redPixels > 1.5 * closer[4].redPixels);
+		assert.equal(closer[0].centerX, closer[2].centerX);
+		assert(closer[2].centerX < closer[3].centerX && closer[3].centerX < closer[4].centerX);
+		proof.automatic.close = {
+			pixels: closer,
+			diagnostics: closeDiagnostics,
+			status: await dialog.innerText()
+		};
+		await save('closer');
+		await button('Cancel').click();
+		await closed();
 		const wrongWay = await startAuto('auto-direction', 1);
 		await until(() => calls.length > wrongWay);
 		assert.equal(calls[wrongWay].cues[0].camera, 'Wide shot');
