@@ -13,6 +13,7 @@ import type { Brief, Proposal } from './generation.ts';
 import {
 	problems,
 	floorWarnings,
+	extentAlong,
 	stageWarnings,
 	prepare,
 	routed,
@@ -568,6 +569,32 @@ function projection(pose: StagePose, roll: number) {
 	return { origin, relative, dot, forward, right, vertical, slope };
 }
 
+// A center inside the frame does not guarantee a visible silhouette.
+// Test the support of the oriented solid against each frustum plane.
+function cropAxis(
+	view: ReturnType<typeof projection>,
+	point: number[],
+	obj: StageObject,
+	aspect?: number
+) {
+	const { forward, right, vertical, dot, slope } = view;
+	const shape = shapes[obj.shape.parameter.Int];
+	if (!['sphere', 'box', 'cone', 'cylinder'].includes(shape)) return;
+	const clips = (axis: number[], limit: number) =>
+		[-1, 1].some((sign) => {
+			const normal = axis.map((v, i) => sign * v - limit * forward[i]);
+			const extent = extentAlong(
+				shape,
+				obj.size.parameter.Vec3,
+				obj.rotation.parameter.Vec3,
+				normal
+			)!;
+			return dot(point, normal) + extent > 1e-6;
+		});
+	if (clips(vertical, slope)) return 'vertically';
+	if (aspect !== undefined && clips(right, slope * aspect)) return 'horizontally';
+}
+
 function projectedX(
 	pose: ReturnType<typeof sampleGeneration>['settings'],
 	roll: number,
@@ -577,7 +604,8 @@ function projectedX(
 	aspect?: number,
 	subject?: string
 ) {
-	const { origin, relative, dot, forward, right, vertical, slope } = projection(pose, roll);
+	const view = projection(pose, roll);
+	const { origin, relative, dot, forward, right, vertical, slope } = view;
 	return ids.map((id) => {
 		const obj = pose.objects.collection.find((o) => o.key.parameter.Str === id)!;
 		const point = relative(stagePosition(obj, speed));
@@ -585,22 +613,14 @@ function projectedX(
 		if (report && (obj.shape.parameter.Int === 10 || id === subject)) {
 			const y = dot(point, vertical);
 			const height = obj.size.parameter.Vec3[1];
+			const crop = id === subject ? cropAxis(view, point, obj, aspect) : undefined;
 			if (
 				depth <= 0 ||
 				Math.abs(y) > slope * depth + height / 2 ||
 				Math.abs(dot(point, right)) > slope * depth * (aspect ?? 16 / 9) + height / 2
 			)
 				report(id, 'may be outside the shot.', obj.position.parameter.Vec3);
-			// Distance to the sloping left and right frustum planes, in world units.
-			else if (
-				aspect !== undefined &&
-				obj.shape.parameter.Int === 1 &&
-				id === subject &&
-				Math.abs(dot(point, right)) +
-					Math.min(...obj.size.parameter.Vec3) * 0.5 * Math.hypot(1, slope * aspect) >
-					slope * depth * aspect
-			)
-				report(id, 'may be cropped horizontally.', obj.position.parameter.Vec3);
+			else if (crop) report(id, 'may be cropped ' + crop + '.', obj.position.parameter.Vec3);
 			else if (
 				obj.shape.parameter.Int === 10 &&
 				Math.abs(y) + height * 0.5 > slope * depth &&
@@ -768,7 +788,8 @@ function missedCloseCuts(request: Parameters<typeof prepare>[0], proposal: Propo
 			const subject = sample.objects.collection.find((o) => o.key.parameter.Str === id);
 			if (!subject) return;
 			const center = stagePosition(subject, request.background_speed ?? 100);
-			const { dot, relative, forward, slope } = projection(sample, request.roll ?? 0);
+			const view = projection(sample, request.roll ?? 0);
+			const { dot, relative, forward, slope } = view;
 			const depth = dot(relative(center), forward);
 			if (depth <= 0) return;
 			const size = subject.size.parameter.Vec3;
@@ -776,27 +797,42 @@ function missedCloseCuts(request: Parameters<typeof prepare>[0], proposal: Propo
 			// for it can put the corrected camera back in the wide shot.
 			const radius =
 				(subject.shape.parameter.Int === 1 ? Math.max(...size) : Math.hypot(...size)) / 2;
-			return { center, radius, scale: radius / (slope * depth) };
+			const aspect = request.frameSize
+				? request.frameSize.width / request.frameSize.height
+				: undefined;
+			const crop = cropAxis(view, relative(center), subject, aspect);
+			const scale = radius / (slope * depth);
+			return { center, radius, scale, crop, coverage: scale / Math.min(1, aspect ?? 1) };
 		};
 		const before = measure(at - 1, pose),
 			after = measure(at, pose);
 		if (!before || !after) continue;
 		// 1.5 times the projected area is a modest, visible step in scale.
 		const ratio = after.scale / before.scale;
-		if (ratio < Math.sqrt(1.5))
+		// A tiny subject may grow substantially yet still read as a wide shot.
+		// Relative cues ("closer shot") need only the change in scale.
+		const loose = /\bclose[ -]?up\b/i.test(cue.camera) && after.coverage < 0.2;
+		if (after.crop || loose || ratio < Math.sqrt(1.5))
 			problems.push({
 				cue: i,
 				center: after.center,
 				radius: after.radius,
 				message:
 					id +
-					' needs a closer shot across frames ' +
+					(after.crop
+						? ' is cropped ' + after.crop + ' at the cut across frames '
+						: ' needs a closer shot across frames ') +
 					(at - 1) +
 					' and ' +
 					at +
 					'. Projected scale is ' +
 					Math.round(100 * ratio) +
-					'% of the previous shot. Move the incoming camera closer or narrow its FOV.'
+					'% of the previous shot. ' +
+					(after.crop
+						? 'Keep the full subject inside the shot.'
+						: loose
+							? 'Subject is under 20% of the short frame dimension. Move closer.'
+							: 'Move the incoming camera closer or narrow its FOV.')
 			});
 	}
 	return problems;

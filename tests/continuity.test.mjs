@@ -176,3 +176,73 @@ test('no invented action for ambiguous, constrained, scripted or previously vali
 	const forbidden = await compose({ ...empty, script: 'return {};' }, { previous: empty });
 	assert.match(forbidden.issues[0], /JavaScript is off/);
 });
+
+const only = 'Only one red sphere named ruby moves from left to right. No other objects.';
+const extraProp = { ...object, shape: 'box', id: 'platform', position: [0, 2, 7] };
+const sunken = {
+	...plan,
+	objects: [{ ...object, position: [-3, 0.5, 0] }, extraProp],
+	actions: [{ ...move, from: [-3, 0.5, 0], to: [3, 0.5, 0] }],
+	cameras: [plan.cameras[0], { ...plan.cameras[1], eye: [3, 0.5, -1.4], target: [3, 0.5, 0] }]
+};
+
+test('a revision can isolate the named primitive, lift the whole path and refit the cut together', async () => {
+	const before = structuredClone(sunken);
+	const req = { ...request, description: only, frameSize: { width: 1920, height: 1080 } };
+	const first = await compose(sunken, req);
+	assert.match(first.warnings.join(' '), /exactly 1 object.*found 2/i);
+	assert.match(first.warnings.join(' '), /below the ground/);
+	const feedback = JSON.parse(prepareScript({ ...req, previous: sunken }).input);
+	assert.deepEqual(feedback.repair.diagnostics, first.warnings);
+	const fixed = await compose(sunken, { ...req, previous: sunken });
+	assert.deepEqual(fixed.issues, []);
+	assert.deepEqual(fixed.warnings, []);
+	assert.match(fixed.summary, /extra|unrequested/i);
+	assert.match(fixed.summary, /ground/i);
+	assert.match(fixed.summary, /closer shot/i);
+	assert.deepEqual(fixed.proposal.objects, [object]);
+	assert.deepEqual(fixed.proposal.actions, [move]);
+	assert.deepEqual(position(fixed.proposal, 0), move.from);
+	assert.deepEqual(position(fixed.proposal, 1080), move.to);
+	assert.deepEqual(sunken, before);
+});
+
+test('preserve constrained poses, intentional burial, referenced shots and animated extra objects', async () => {
+	const buried = { ...sunken, objects: [sunken.objects[0]], cameras: plan.cameras };
+	for (const change of [
+		{ description: only + ' Half buried in the floor.' },
+		{ description: only + ' Keep it underground.' },
+		{ description: only + ' At height 0.5 m.' },
+		{ references: [{ caption: 'locked' }] },
+		{ currentScene: { rows: [], added: [], disabled: [], removed: [] } }
+	]) {
+		const result = await compose(buried, { previous: buried, description: only, ...change });
+		assert.deepEqual(result.proposal, buried);
+		assert.match(result.warnings.join(' '), /below the ground/);
+	}
+	const animated = {
+		...sunken,
+		actions: [...sunken.actions, { ...move, target: 'platform', from: extraProp.position }]
+	};
+	const unchanged = await compose(animated, { description: only, previous: animated });
+	assert.deepEqual(unchanged.proposal, animated);
+	assert.match(unchanged.warnings.join(' '), /exactly 1 object/i);
+});
+
+test('count scene objects after expansion without treating actions, lights or negated counts as props', async () => {
+	const group = {
+		...plan,
+		objects: [object, { ...extraProp, shape: 'flock' }, { ...extraProp, id: 'lamp', shape: 'omni' }]
+	};
+	const warnings = async (description) =>
+		(await compose(group, { description })).warnings.join(' ');
+	assert.match(await warnings('Exactly two objects.'), /exactly 2 objects.*found 8/i);
+	for (const text of [
+		'Exactly 8 objects.',
+		'Only one position action.',
+		'Not exactly two objects.',
+		'Only one sphere moves. A flock stays in the distance.',
+		'Only one sphere and one bird. No other objects.'
+	])
+		assert.doesNotMatch(await warnings(text), /exactly .*object/i);
+});

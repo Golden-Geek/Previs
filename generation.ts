@@ -1,6 +1,7 @@
 import { crossing } from './motion.ts';
 import {
 	type Distribution,
+	instanceCount,
 	lamps,
 	shapeNames,
 	lightHelp,
@@ -216,6 +217,39 @@ function stageAdvice(requested: ReturnType<typeof stageRequests>) {
 		.join(' ');
 }
 
+// Distinguish an explicit total from "only one object moves", per-shape
+// limits and other local quantities. Light nodes do not count as geometry.
+export function requestedCount(brief: Brief) {
+	const text = brief.description;
+	if (
+		/\b(?:never|avoid|not|don't|instead|except|unless)\b[^.!?]*\b(?:only|exactly|no other)\b/i.test(
+			text
+		)
+	)
+		return;
+	const counts = [
+		...text.matchAll(
+			/\b(?:exactly|only)\s+([1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten)\s+objects?\b(?=\s*(?:[.!?,]|$|in (?:the )?scene\b|total\b))/gi
+		)
+	];
+	if (counts.length === 1) {
+		const word = counts[0][1].toLowerCase();
+		return (
+			Number(word) ||
+			'one two three four five six seven eight nine ten'.split(' ').indexOf(word) + 1
+		);
+	}
+	if (
+		!counts.length &&
+		/\bno other objects\s*(?:[.!?]|$)/i.test(text) &&
+		/^\s*(?:only|exactly) (?:one|1|a single) (?:[a-z]+ ){0,3}(?:sphere|ball|box|cube|cone|cylinder|object)\b/i.test(
+			text
+		) &&
+		!/\b(?:and|with a|plus|beside|behind|another|second|or)\b/i.test(text)
+	)
+		return 1;
+}
+
 export function stageWarnings(brief: Brief, proposal: Proposal) {
 	const requested = stageRequests(brief);
 	const warnings: string[] = [];
@@ -233,6 +267,23 @@ export function stageWarnings(brief: Brief, proposal: Proposal) {
 		if (restored.length)
 			warnings.push(
 				'Omit disabled or removed IDs unless explicitly requested: ' + restored.join(', ')
+			);
+	}
+	const count = requestedCount(brief);
+	if (count !== undefined) {
+		const actual = proposal.objects.reduce(
+			(n, o) => n + (lamps.includes(o.shape) ? 0 : instanceCount(o.shape)),
+			0
+		);
+		if (actual !== count)
+			warnings.push(
+				'Expected exactly ' +
+					count +
+					' object' +
+					(count === 1 ? '' : 's') +
+					', found ' +
+					actual +
+					' after expansion. Exclude lights from this count. The floor and sky are built in.'
 			);
 	}
 	const id = namedSubject(brief);
@@ -273,7 +324,7 @@ export function stageWarnings(brief: Brief, proposal: Proposal) {
 }
 
 // An explicit ID on one named subject makes later selection and editing predictable.
-function namedSubject(brief: Brief) {
+export function namedSubject(brief: Brief) {
 	const ids = [
 		...brief.description.matchAll(
 			/\b(?:named|with id)\s+["']?([a-z][a-z0-9_-]{0,31})["']?(?=\s|[.,!]|$)/gi
@@ -371,6 +422,7 @@ export function prepare(
 			description: brief.description.trim(),
 			...(brief.currentScene && { currentScene: compactScene(brief.currentScene) }),
 			requestedObjectId: namedSubject(brief),
+			requestedObjectCount: requestedCount(brief),
 			...(adjustable && { adjustable }),
 			...(brief.frameSize && {
 				frameSize: brief.frameSize,
@@ -521,35 +573,42 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 	return issues.length ? issues : expansionIssues(routed(plan), brief?.seed ?? 0, instances);
 }
 
-// A floor intersection can be deliberate (for example a buried rock).
-// Report it for review without silently moving the subject or its keyframes.
+// Farthest point along a plane normal, relative to the center. Transform
+// the normal into local space using the transpose of stage.wgsl rotation.
+export function extentAlong(shape: string, size: Vector, rotation: Vector, normal: Vector) {
+	const [x, y, z] = rotation.map((v, i) => ((v * Math.PI) / 180) * (i === 2 ? 1 : -1));
+	const [u, v, w] = normal;
+	const a = u * Math.cos(z) + v * Math.sin(z),
+		b = v * Math.cos(z) - u * Math.sin(z);
+	const c = a * Math.sin(y) + w * Math.cos(y);
+	const dx = size[0] * 0.5 * (a * Math.cos(y) - w * Math.sin(y));
+	const dy = size[1] * 0.5 * (b * Math.cos(x) + c * Math.sin(x));
+	const dz = size[2] * 0.5 * (c * Math.cos(x) - b * Math.sin(x));
+	const radius = Math.hypot(dx, dz);
+	switch (shape) {
+		case 'box':
+			return Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+		case 'sphere':
+			return Math.hypot(radius, dy);
+		case 'cylinder':
+			return radius + Math.abs(dy);
+		case 'cone':
+			return Math.max(dy, -dy + radius);
+	}
+}
+
+export function floorHeight(obj: Proposal['objects'][number]) {
+	const extent = extentAlong(obj.shape, obj.size, obj.rotation, [0, -1, 0]);
+	if (extent !== undefined) return extent;
+	if (!['traveler', 'pine', 'terrain', 'grove', 'ridge'].includes(obj.shape)) return 0;
+	return extentAlong('box', [0, obj.size[1], 0], obj.rotation, [0, -1, 0])!;
+}
+
 export function floorWarnings(proposal: Proposal) {
 	const warnings: string[] = [];
 	for (const [index, obj] of proposal.objects.entries()) {
 		if (lamps.includes(obj.shape)) continue;
-		// Match the Y row of stage.wgsl's Euler rotation. Project each
-		// primitive's local half extents onto world Y.
-		const [x, y, z] = obj.rotation.map(
-			(degrees, i) => ((degrees * Math.PI) / 180) * (i === 2 ? 1 : -1)
-		);
-		const [width, height, depth] = obj.size;
-		const dx = width * 0.5 * Math.cos(y) * Math.sin(z);
-		const dy = height * 0.5 * (Math.sin(x) * Math.sin(y) * Math.sin(z) + Math.cos(x) * Math.cos(z));
-		const dz = depth * 0.5 * (Math.cos(x) * Math.sin(y) * Math.sin(z) - Math.sin(x) * Math.cos(z));
-		const radius = Math.hypot(dx, dz);
-		const bottom =
-			obj.position[1] +
-			({
-				box: -Math.abs(dx) - Math.abs(dy) - Math.abs(dz),
-				sphere: -Math.hypot(radius, dy),
-				cylinder: -radius - Math.abs(dy),
-				cone: Math.min(dy, -dy - radius),
-				traveler: -Math.abs(dy),
-				pine: -Math.abs(dy),
-				terrain: -Math.abs(dy),
-				grove: -Math.abs(dy),
-				ridge: -Math.abs(dy)
-			}[obj.shape] ?? 0);
+		const bottom = obj.position[1] - floorHeight(obj);
 		if (bottom < -0.001)
 			warnings.push(
 				'objects[' +

@@ -1,6 +1,14 @@
 import { crossing, fillMove, openingJumps } from './motion.ts';
-import { type Brief, type Proposal, stageRequests, problems } from './generation.ts';
-import { channels, vocabulary, photometry, scalarLimits, lightField } from './library.ts';
+import {
+	type Brief,
+	type Proposal,
+	stageRequests,
+	problems,
+	requestedCount,
+	namedSubject,
+	floorHeight
+} from './generation.ts';
+import { lamps, channels, vocabulary, photometry, scalarLimits, lightField } from './library.ts';
 import {
 	composeGeneration,
 	planRequest,
@@ -291,13 +299,68 @@ function structured<P extends Draft>(request: Request, proposal: P) {
 	return fitCameras(request, proposal);
 }
 
+// Only a new, unambiguous single-subject draft may shed unused props.
+// Never discard actions, lights or existing project content. Keep a level
+// translation continuous by raising both endpoints with the initial pose.
+function adjustSubject<P extends Draft>(request: Request, proposal: P) {
+	const id = namedSubject(request);
+	const [move] = proposal.actions;
+	if (
+		!id ||
+		request.allow_script ||
+		request.follow?.trim() ||
+		proposal.actions.length !== 1 ||
+		move.channel !== 'position' ||
+		move.target !== id ||
+		proposal.objects.some((o) => lamps.includes(o.shape))
+	)
+		return;
+	const obj = proposal.objects.find((o) => o.id === id);
+	if (
+		!obj ||
+		!['sphere', 'box', 'cylinder', 'cone'].includes(obj.shape) ||
+		obj.position.some((n, k) => Math.abs(n - move.from[k]) > 1e-5)
+	)
+		return;
+	const isolate = proposal.objects.length > 1;
+	if (
+		isolate &&
+		(requestedCount(request) !== 1 || !/\bno other objects\b/i.test(request.description))
+	)
+		return;
+	const single = { ...proposal, objects: [obj] };
+	const path = crossing(request, single);
+	if (!path || path.start !== move.start || path.end !== move.end) return;
+	const text = [request.description, ...request.cues.flatMap((c) => [c.scene, c.motion])].join(' ');
+	const y = floorHeight(obj);
+	const lift =
+		y > obj.position[1] + 0.001 &&
+		move.from[1] === move.to[1] &&
+		!/\b(?:bur\w*|sink\w*|submerg\w*|half|partially|below|underground|under|through|penetrat\w*|height|floor|ground|float\w*|hover\w*|lower\w*|deep|embed\w*|intersect\w*)\b/i.test(
+			text
+		);
+	if (!isolate && !lift) return;
+	const from = [move.from[0], y, move.from[2]],
+		to = [move.to[0], y, move.to[2]];
+	return {
+		proposal: lift
+			? { ...single, objects: [{ ...obj, position: from }], actions: [{ ...move, from, to }] }
+			: single,
+		note:
+			(isolate ? ' Removed unrequested static props from the draft.' : '') +
+			(lift ? ' Raised the subject and both motion endpoints to ground level.' : '')
+	};
+}
+
 function fitCameras<P extends Draft>(request: Request, proposal: P) {
 	const draft = composeGeneration({ request, result: { proposal } });
 	if (draft.issues.length || !draft.warnings.length || !request.previous) return draft;
 	if (request.references?.length || request.currentScene) return draft;
-	const opening = reframeMove(request, proposal);
-	const close = reframeClose(request, opening ?? proposal);
-	const revised = close ?? opening;
+	const subject = adjustSubject(request, proposal);
+	const candidate = subject?.proposal ?? proposal;
+	const opening = reframeMove(request, candidate);
+	const close = reframeClose(request, opening ?? candidate);
+	const revised = close ?? opening ?? subject?.proposal;
 	if (!revised) return draft;
 	const checked = composeGeneration({ request, result: { proposal: revised } });
 	if (
@@ -310,6 +373,7 @@ function fitCameras<P extends Draft>(request: Request, proposal: P) {
 		...checked,
 		summary:
 			checked.summary +
+			(subject?.note ?? '') +
 			(opening ? ' Reframed the opening camera locally for screen direction.' : '') +
 			(close ? ' Fitted the closer shot locally.' : '')
 	};

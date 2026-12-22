@@ -107,6 +107,20 @@ const server = createServer(async (req, res) => {
 	if (stage === 'repeat') output.objects.push({ ...output.objects[0], id: 'second' });
 	if (stage === 'opening-jump' && input.repair) output.objects[0].position = [0, 1, 0];
 	if (stage === 'auto-cancel' && input.repair) return;
+	if (stage === 'auto-bounds') {
+		assert.equal(input.requestedObjectCount, 1);
+		output.objects.push({
+			...output.objects[0],
+			id: 'ground',
+			shape: 'box',
+			position: [0, 1, 6],
+			color: [0, 1, 0]
+		});
+		output.objects[0].position[1] = 0.5;
+		output.actions[0].from[1] = output.actions[0].to[1] = 0.5;
+		output.cameras[1].eye = [1, 0.5, -1.7];
+		output.cameras[1].target = [1, 0.5, 0];
+	}
 	if (stage === 'auto-close') output.cameras[1].eye[2] = -12;
 	if (stage === 'auto-direction') output.cameras[0].eye[2] = 8;
 	if (stage === 'auto-visual' && input.repair) output.cameras[1].fov = 62;
@@ -137,7 +151,16 @@ const server = createServer(async (req, res) => {
 		output.cameras[1].fov = 62;
 	}
 	if (stage === 'repair' && input.repair) {
-		// Occlude the first view and pan the second away from the action.
+		// Use an animated occluder so local pruning cannot solve the visual
+		// review fixture. Keep the second view panned away from the action.
+		output.actions.push({
+			target: 'screen',
+			channel: 'color',
+			start: 6,
+			end: 18,
+			from: [0, 0, 1],
+			to: [0, 1, 1]
+		});
 		output.objects.push({
 			id: 'screen',
 			shape: 'box',
@@ -543,14 +566,29 @@ try {
 				ctx.drawImage(img, -(i % 2) * width, -Math.floor(i / 2) * (height + 24));
 				const { data } = ctx.getImageData(0, 0, width, height);
 				let x = 0,
-					n = 0;
+					n = 0,
+					top = height,
+					bottom = -1,
+					left = width,
+					right = -1;
 				for (let j = 0; j < data.length; j += 4) {
 					if (data[j] > 95 && data[j] > data[j + 1] + 45 && data[j] > data[j + 2] + 45) {
-						x += (j / 4) % width;
+						const px = (j / 4) % width,
+							py = Math.floor(j / 4 / width);
+						x += px;
+						top = Math.min(top, py);
+						bottom = Math.max(bottom, py);
+						left = Math.min(left, px);
+						right = Math.max(right, px);
 						n++;
 					}
 				}
-				rows.push({ redPixels: n, centerX: n ? Math.round(x / n) : null });
+				rows.push({
+					redPixels: n,
+					centerX: n ? Math.round(x / n) : null,
+					margin: n ? Math.min(top, left, height - 1 - bottom, width - 1 - right) : null,
+					subjectHeight: n ? (bottom - top + 1) / height : 0
+				});
 			}
 			return rows;
 		});
@@ -566,6 +604,10 @@ try {
 		const consent = dialog.getByRole('checkbox', { name: /Allow Review frames/ });
 		if (await consent.count()) await consent.check();
 	}
+	assert(
+		await button('Review frames').count(),
+		'No visual review round remains. ' + (await dialog.innerText())
+	);
 	await clock.click(button('Review frames'));
 	if (progress) {
 		await dialog.getByAltText('Previous draft').waitFor({ timeout: 2000 });
@@ -596,10 +638,18 @@ try {
 			finalPixels[5].redPixels > finalPixels[4].redPixels * 1.5,
 			'Expected a closer shot after the cut. ' + JSON.stringify(finalPixels)
 		);
+	if (automatic || !live) {
+		assert(
+			finalPixels.every((p, i) => p.margin > 0 && (i < 5 || p.subjectHeight >= 0.2)),
+			'Expected a complete crossing and a fully visible close-up. ' + JSON.stringify(finalPixels)
+		);
+	}
 	if (!live) {
 		assert.deepEqual(images, [before]);
 		assert.equal(initialPixels[0].redPixels, 0);
-		assert.equal(initialPixels[5].redPixels, 0);
+		const cutIndex = calls.at(-1).frames.indexOf(18 * calls.at(-1).fps);
+		assert(cutIndex > 0);
+		assert.equal(initialPixels[cutIndex].redPixels, 0);
 		assert(calls.at(-1).screenX.ball[0] < 0);
 		assert.equal(await button('Review frames').count(), 0);
 		assert.notEqual(before, after);
@@ -613,7 +663,7 @@ try {
 	assert.equal(objects()[0].uuid, original);
 	const reviewText = await dialog.innerText();
 	if (live && reviewText.includes('previous valid proposal')) {
-		assert.match(reviewText, /jumps between frames/);
+		assert.match(reviewText, /jumps between frames|repair failed validation\. No actions/i);
 		assert.equal(before, after);
 	} else assert.match(reviewText, /model (revised|returned)/i);
 	const usage = await tokenReadout();
@@ -645,6 +695,11 @@ try {
 	const from = child(track, 'from').data.param.value.Vec3;
 	const to = child(track, 'to').data.param.value.Vec3;
 	assert.notDeepEqual(to, from);
+	if (automatic)
+		assert(
+			Math.min(from[1], to[1]) >= proof.controlValues.size[1] / 2 - 0.001,
+			'Ball intersects ground.'
+		);
 	assert.deepEqual(
 		cues().map((n) => n.uuid),
 		cueIds
@@ -791,6 +846,23 @@ try {
 			status: await dialog.innerText()
 		};
 		await save('closer');
+		await button('Cancel').click();
+		await closed();
+		const boundsStart = await startAuto('auto-bounds', 1);
+		await dialog.getByText(/Raised the subject/).waitFor();
+		await review();
+		assert.equal(calls.length, boundsStart + 2);
+		const diagnostics = calls.at(-1).repair.diagnostics;
+		for (const issue of [/found 2/, /below the ground/, /cropped vertically/])
+			assert.match(diagnostics.join(' '), issue);
+		const adjusted = await pixels();
+		assert(adjusted.every((p) => p.margin > 0 && p.redPixels > 30));
+		assert(adjusted.slice(5).every((p) => p.subjectHeight > 0.6 && p.subjectHeight < 0.8));
+		const message = await dialog.innerText();
+		assert.match(message, /No reported issues/);
+		assert.match(message, /1 object, 2 layers and 4 blocks/);
+		proof.automatic.bounds = { diagnostics, pixels: adjusted, message };
+		await save('bounds');
 		await button('Cancel').click();
 		await closed();
 		const wrongWay = await startAuto('auto-direction', 1);

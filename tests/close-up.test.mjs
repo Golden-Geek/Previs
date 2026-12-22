@@ -115,3 +115,43 @@ test('sample animated size at the cut even when the subject has no position bloc
 	assert.deepEqual((await compose(growing)).warnings, []);
 	assert.match((await compose({ ...growing, actions: [] })).warnings.join(' '), /143.*144/);
 });
+
+test('detect and refit loose and clipped shots even when the subject grew across the cut', async () => {
+	for (const [eye, target, frameSize, issue] of [
+		[[2, 1, -5.8], end, { width: 1920, height: 1080 }, /under 20%/],
+		[[2, 1, -0.9], end, { width: 1920, height: 720 }, /cropped vertically/],
+		[[2, 1, -1.6], end, { width: 880, height: 1280 }, /cropped horizontally/],
+		[[2, 1.5, -2], [2, 1.5, 0], { width: 1920, height: 1080 }, /cropped vertically/]
+	]) {
+		const proposal = { ...plan, cameras: [wide, { ...far, eye, target }] };
+		const before = await compose(proposal, { frameSize });
+		assert.match(before.warnings.join(' '), issue);
+		const after = await compose(proposal, { frameSize, previous: proposal });
+		assert.deepEqual(after.warnings, []);
+		assert.match(after.summary, /closer shot locally/);
+		assert.deepEqual(after.proposal.actions, plan.actions);
+		assert.deepEqual(after.proposal.cameras[0], wide);
+		assert.deepEqual(after.proposal.cameras[1].target, end);
+	}
+});
+
+test('frustum checks use the rotated primitive and respect constrained composition', async () => {
+	const shape = { ...ruby, shape: 'box', size: [2, 0.4, 0.2] };
+	const shot = { ...far, eye: [2, 1, -2] };
+	const proposal = { ...plan, objects: [shape], cameras: [wide, shot] };
+	const extra = { frameSize: { width: 1600, height: 900 } };
+	assert.deepEqual((await compose(proposal, extra)).warnings, []);
+	const rotated = { ...proposal, objects: [{ ...shape, rotation: [0, 0, 90] }] };
+	const result = await compose(rotated, {
+		...extra,
+		previous: rotated,
+		references: [{ caption: 'locked angle' }]
+	});
+	assert.match(result.warnings.join(' '), /cropped vertically/);
+	assert.deepEqual(result.proposal, rotated);
+	const loose = { ...plan, cameras: [wide, { ...far, eye: [2, 1, -5.8] }] };
+	assert.deepEqual(
+		(await compose(loose, { cues: [first, { ...cut, camera: 'Tighter shot' }] })).warnings,
+		[]
+	);
+});

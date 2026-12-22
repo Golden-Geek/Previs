@@ -1,6 +1,6 @@
-# Previs 0.25.0
+# Previs 0.26.0
 
-Install [Previs](dist/Previs-0.25.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](../../golden/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.26.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](../../golden/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
@@ -79,9 +79,11 @@ Previs checks each object's starting position against its first position block. 
 
 For a simple crossing, specify a single subject, left-to-right or right-to-left travel, a wide opening cue with the starting side and a move by the next cue, then a closer cut with the ending side and a stop. Previs can match the starting pose to the first block. If the model still omits motion after a text repair, Previs can add a position block and fit both views. The review identifies local adjustments. This recovery requires structured generation with scripts off, no reference pictures or existing scene edits, and a clean check of the adjusted result. Ambiguous moves still need your direction.
 
+An explicit total such as `Exactly two objects.` counts visible scene objects after procedural groups expand. Lights are separate. For a single crossing, try `Only one red sphere named ruby moves from left to right. No other objects.` On a revision, Previs can remove unrequested static props from this new draft and lift a level path out of the floor. It moves the initial pose and both endpoints together. The review reports these changes before you apply them. It leaves ambiguous cases, existing scenes and reference-guided poses for review.
+
 On a revision, Previs can reframe a simple wide shot locally when a single subject moves left to right or right to left. It fits the opening camera to the motion path and the frame ratio, then checks the result again. This leaves the object, track and timing in place. The review identifies each local camera change.
 
-For a **Close-up** or **Closer shot** cut, Previs compares the subject's estimated size in the frame immediately before and after the cut. In a crowd, name the subject in the camera direction, for example `Close-up of @ruby`. A warning means the subject's estimated projected area grew by less than 50% or shrank. The estimate uses depth, vertical FOV and object dimensions, so inspect the rendered frames for occlusion and silhouette changes.
+For a **Close-up** or **Closer shot** cut, Previs compares the subject's estimated size in the frame immediately before and after the cut. In a crowd, name the subject in the camera direction, for example `Close-up of @ruby`. Previs warns when the estimated projected area grows by less than 50%. For a **Close-up**, it also warns when the estimated diameter stays below 20% of the shorter frame dimension. The edge checks for spheres, boxes, cones and cylinders account for object rotation and the frame ratio. The estimate uses depth, vertical FOV and object dimensions, so inspect the rendered frames for occlusion and silhouette changes.
 
 On a revision, Previs can fit a final close-up to a single stationary subject while keeping the incoming lens and viewing direction. Automatic fitting aims to keep the object within 70% of the shorter frame dimension and checks the resulting shot again. Tracking, explicit camera constraints, reference pictures and more complex staging still need model or manual corrections.
 
