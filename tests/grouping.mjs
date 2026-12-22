@@ -22,7 +22,11 @@ const {
 	child,
 	verifyHost
 } = await openInstalledMedia([
-	{ name: 'previs', directory: 'extensions/previs' },
+	{
+		name: 'previs',
+		directory: 'extensions/previs',
+		archive: process.env.MAPGYVER_TEST_PREVIS_ARCHIVE
+	},
 	{ name: 'fold' }
 ]);
 const { page } = native;

@@ -288,7 +288,8 @@ try {
 	await refresh();
 	await open(example, 'Open Sequence Editor');
 	const lane = page.locator('[aria-label="Cue bar"]').filter({ visible: true }).last();
-	await lane.locator('.marker').first().waitFor({ timeout: 4000 });
+	// The previous project has two cues. Wait for the loaded timeline to replace it.
+	await lane.locator('.marker').nth(2).waitFor({ timeout: 5000 });
 	const titles = (await lane.locator('.marker').allTextContents()).map((s) => s.trim());
 	console.log('carriage', titles);
 	assert.deepEqual(titles, [
@@ -299,6 +300,7 @@ try {
 	await lane.screenshot({ path: path.join(root, 'cues.png') });
 	await open(example);
 	const tree = panel.getByRole('tree', { name: 'Scene objects' });
+	await tree.getByText('Left rack', { exact: true }).waitFor({ timeout: 5000 });
 	const labels = () => tree.locator('.outliner-item-label').allTextContents();
 	const names = await tree
 		.locator('[data-scene-kind]:not([data-scene-kind="folder"]) .outliner-item-label')

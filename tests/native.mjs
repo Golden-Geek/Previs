@@ -24,7 +24,13 @@ const {
 	children,
 	child,
 	verifyHost
-} = await openInstalledMedia([{ name: 'previs', directory: 'extensions/previs' }]);
+} = await openInstalledMedia([
+	{
+		name: 'previs',
+		directory: 'extensions/previs',
+		archive: process.env.MAPGYVER_TEST_PREVIS_ARCHIVE
+	}
+]);
 const { page, base } = native;
 const project = path.join(root, 'Shot.mapgyver');
 const extent = { width: 640, height: 360 };
