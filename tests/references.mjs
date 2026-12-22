@@ -89,7 +89,7 @@ const open = async (media, name = 'Generate with AI') => {
 const snapshot = (media) => operation('mediaGenerationInputs', { media, focus: true });
 const begin = async (media) => {
 	await open(media);
-	await button('Edit selection').click({ timeout: 5000 });
+	await button('Revise scene').click({ timeout: 5000 });
 	await dialog.getByLabel('Requested changes').waitFor({ timeout: 3000 });
 };
 const draw = async (tool, points, label) => {
@@ -222,7 +222,7 @@ try {
 	result = { changes: [{ slot: 0, field: 'color', value: [0, 0, 1, 1] }] };
 	const start = performance.now();
 	await button('Send with 1 image').click();
-	await button('Apply selection')
+	await button('Apply changes')
 		.or(dialog.locator('.gc-confirmation-error'))
 		.waitFor({ timeout: live ? 180000 : 7000 });
 	proof.focus = {
@@ -253,7 +253,7 @@ try {
 			['ball']
 		);
 	}
-	await button('Apply selection').click();
+	await button('Apply changes').click();
 	await dialog.waitFor({ state: 'hidden' });
 	await refresh();
 	const after = await snapshot(media);
