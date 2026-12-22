@@ -5,14 +5,23 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { openInitialScreenDesktop } from '../../../apps/mapgyver/tests/headless/initial-screen-host.mjs';
+import {
+	openInitialScreenDesktop,
+	openInitialScreenHeadless
+} from '../../../apps/mapgyver/tests/headless/initial-screen-host.mjs';
 import { verify } from './recorder-analysis.mjs';
 
-const [output, mode, ...extra] = process.argv.slice(2);
+const [output, ...options] = process.argv.slice(2);
 assert(
-	output && (!mode || mode === '--smoke') && !extra.length,
-	'Pass a fresh folder and optionally --smoke'
+	output &&
+		options.every((option) => ['--smoke', '--headless'].includes(option)) &&
+		new Set(options).size === options.length,
+	'Pass a fresh folder and optionally --smoke or --headless'
 );
+const smoke = options.includes('--smoke');
+const openHost = options.includes('--headless')
+	? openInitialScreenHeadless
+	: openInitialScreenDesktop;
 const root = path.resolve(output);
 await mkdir(root);
 const binary = path.resolve(process.env.MAPGYVER_TEST_BINARY);
@@ -26,7 +35,7 @@ const digest = async (file) =>
 		.update(await readFile(file))
 		.digest('hex');
 const fold = process.env.MAPGYVER_TEST_FOLD;
-const seconds = mode ? 1 : 18;
+const seconds = smoke ? 1 : 18;
 const fps = 60;
 // A 1:1 copy lets us demand exact decoded pixels in every atlas slot.
 const extent = [1920, 720];
@@ -42,7 +51,7 @@ const report = {
 };
 const save = (name, object) =>
 	writeFile(path.join(root, name + '.json'), JSON.stringify(object, null, 2) + '\n');
-const host = await openInitialScreenDesktop(root, {
+const host = await openHost(root, {
 	executable: binary,
 	watchdogMs: 1200000,
 	launchArgs: [
@@ -201,7 +210,7 @@ try {
 	await run(
 		'carriage',
 		[color, depth].map((n) => ({ media, channel: n.uuid })),
-		{ seconds, fps, extent, completeLoop: !mode }
+		{ seconds, fps, extent, completeLoop: !smoke }
 	);
 	assert.equal(await state(), report.pausedMs);
 	report.playheadUnchanged = true;
