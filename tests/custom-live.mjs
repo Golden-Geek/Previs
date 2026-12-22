@@ -99,7 +99,7 @@ try {
 	await review('review');
 	const result = await dialog.innerText();
 	assert.match(result, /Includes baked JavaScript/);
-	assert.match(result, /The model (revised|returned)/);
+	assert.match(result, /The proposal (changed during review|is unchanged)/);
 	await button('Apply changes').click();
 	await dialog.waitFor({ state: 'hidden', timeout: 30000 });
 	await refresh();

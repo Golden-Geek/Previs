@@ -491,7 +491,9 @@ try {
 			await review();
 			await button('Request repair').click();
 			await dialog
-				.getByText(attempt === 'repeat' ? /same diagnostics/ : /previous valid proposal/)
+				.getByText(
+					attempt === 'repeat' ? /Checks found the same issues/ : /previous valid proposal/
+				)
 				.waitFor();
 			assert.equal(await button('Request repair').count(), 0);
 			assert.equal(await button('Apply changes').count(), attempt === 'repeat' ? 0 : 1);
@@ -728,7 +730,7 @@ try {
 		// Demand an explicit reason, identical frames and all edit checks below.
 		assert.match(reviewText, /repair failed validation\. [^\n]{8,}/i);
 		assert.equal(before, after);
-	} else assert.match(reviewText, /model (revised|returned)/i);
+	} else assert.match(reviewText, /The proposal (changed during review|is unchanged)/);
 	const usage = await tokenReadout();
 	await page.screenshot({ path: path.join(root, 'review.png') });
 	stage = 'apply';
@@ -822,7 +824,7 @@ try {
 		await review();
 		assert.equal(images.at(-1), originalSheet);
 		assert.notEqual(await save('reframed'), originalSheet);
-		assert.match(await dialog.innerText(), /model revised/);
+		assert.match(await dialog.innerText(), /The proposal changed during review/);
 		const changed = await pixels();
 		assert(changed.every((sample) => sample.redPixels > 30));
 		proof.cases[0].cameraRevision = true;
@@ -1125,6 +1127,8 @@ try {
 			assert.equal(calls.length, start + 1);
 			assert.equal(await button('Apply changes').count(), 1);
 			if (name === 'review-fit' || name === 'review-retained') {
+				assert.match(status, /The proposal changed during review\. Inspect the new frames/);
+				assert.doesNotMatch(status, /The model revised/);
 				if (name === 'review-retained') {
 					assert.match(calls.at(-1).repair.diagnostics.join(' '), /Expected left to right/);
 					assert(samples[5].subjectHeight > 0.6);

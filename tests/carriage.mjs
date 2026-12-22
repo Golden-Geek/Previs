@@ -325,7 +325,7 @@ try {
 			assert(!('textFields' in request));
 		}
 		proof.providerInput = sent[0];
-		assert.match(proof.rounds.at(-1), /The model returned the same proposal/);
+		assert.match(proof.rounds.at(-1), /The proposal is unchanged/);
 		assert.equal(proof.objects.length, 64);
 		assert.equal(proof.authored.layers, result.layers.length);
 		assert.equal(proof.authored.blocks, result.clips.length);

@@ -236,7 +236,7 @@ try {
 			};
 		}
 		await checkpoint();
-		assert.match(rounds.at(-1), /The model (revised|returned)/);
+		assert.match(rounds.at(-1), /The proposal (changed during review|is unchanged)/);
 		assert(birds.length >= 7, 'Expected a flock');
 		assert(actors.filter((a) => a.shape === 6).length >= 9, 'Expected a grove');
 		assert(actors.filter((a) => a.shape === 5).length >= 5, 'Expected a ridge');
@@ -298,7 +298,7 @@ try {
 		const reviewed = await dialog.innerText();
 		assert.match(reviewed, /Routed actions\[\d+\] \(sun\) to world/);
 		assert.match(reviewed, /Further repairs have stopped/);
-		assert.match(reviewed, /The model revised the proposal/);
+		assert.match(reviewed, /The proposal changed during review/);
 		assert.equal(await button('Request repair').count(), 0);
 		assert.equal(await button('Review frames').count(), 0);
 		assert.deepEqual(calls.at(-1).frames, frames);
