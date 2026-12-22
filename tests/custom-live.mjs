@@ -5,6 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { animatedScene } from './animated-scene.mjs';
 
 const model = process.argv[3];
+const skipReasoning = process.argv.includes('--skip-reasoning');
 assert(model, 'Specify a local vision model from LM Studio');
 const {
 	ballScene,
@@ -31,6 +32,7 @@ const dialog = page
 const button = (name) => dialog.getByRole('button', { name, exact: true });
 proof.model = model;
 proof.rounds = [];
+proof.skipReasoning = skipReasoning;
 async function review(stage) {
 	await button('Apply changes')
 		.or(dialog.getByText('The scene needs corrections.', { exact: true }))
@@ -38,7 +40,12 @@ async function review(stage) {
 		.first()
 		.waitFor({ timeout: 240000 });
 	const text = await dialog.innerText();
-	proof.rounds.push({ stage, text });
+	const usage = /(\d+) input tokens\s*·\s*(\d+) output tokens/.exec(text);
+	proof.rounds.push({
+		stage,
+		text,
+		...(usage && { inputTokens: Number(usage[1]), outputTokens: Number(usage[2]) })
+	});
 	console.log(stage, text.slice(-540));
 	if (await button('Apply changes').count()) {
 		const url = await dialog
@@ -53,13 +60,16 @@ try {
 	const graph = await post('snapshot', { scope: 'wholeGraph' });
 	const providers = graph.nodes.find((n) => n.decl_id === 'ai_providers');
 	await refresh();
-	await set(child(child(providers, 'lm_studio'), 'model'), { Str: model });
+	assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
+	const local = child(providers, 'lm_studio');
+	await set(child(local, 'model'), { Str: model });
+	if (skipReasoning) await set(child(local, 'skip_reasoning'), { Bool: true });
 	const { ref, media } = await ballScene();
 	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
 	const direction = (k) => child(child(settings(), 'directions'), k);
 	await set(direction('allow_script'), { Bool: true });
-	// Reserve the last round for the image even after two text repairs.
-	await set(direction('review_rounds'), { Int: 3 });
+	proof.reviewLimit = direction('review_rounds').data.param.value.Int;
+	assert.equal(proof.reviewLimit, 2);
 	await set(direction('visual_review'), { Bool: true });
 	await set(direction('description'), {
 		Str: 'Use JavaScript. One bright red kite. Top-level objects and actions empty. In script return one mesh (id kite, a diamond in XY made of two triangles, size [2,2,1]) and one position action from [-2,1.5,0] to [2,1.5,0] between 6 and 18 seconds. Wide camera [0,2,-7], then cut to [2,2,-4]. Keep it simple.'
@@ -74,7 +84,7 @@ try {
 		.click();
 	await button('Generate').click();
 	await review('first');
-	for (let i = 0; i < 2 && !(await button('Apply changes').count()); i++) {
+	for (let i = 0; i < proof.reviewLimit - 1 && !(await button('Apply changes').count()); i++) {
 		assert(await button('Request repair').count());
 		await button('Request repair').click();
 		await review('repair' + i);
@@ -95,14 +105,43 @@ try {
 	proof.geometry = Object.fromEntries(
 		children(mesh).map((n) => [n.decl_id, n.data.param.value.Vec3])
 	);
+	const faces = Object.entries(proof.geometry)
+		.filter(([id, face]) => id.startsWith('face_') && new Set(face).size === 3)
+		.map(([, face]) => face);
+	assert.equal(faces.length, 2, 'Expected two active triangles');
+	const vertices = [...new Set(faces.flat())].map((i) => proof.geometry['vertex_' + i]);
+	assert.equal(vertices.length, 4);
+	for (const [u, v] of [
+		[0, 0.5],
+		[0.5, 0],
+		[0, -0.5],
+		[-0.5, 0]
+	]) {
+		assert(
+			vertices.some(([x, y, z]) => Math.hypot(x - u, y - v, z) < 0.06),
+			'Expected a diamond in XY'
+		);
+	}
+	const [a, b] = faces[0]
+		.filter((i) => faces[1].includes(i))
+		.map((i) => proof.geometry['vertex_' + i]);
+	assert(Math.hypot(a[0] + b[0], a[1] + b[1]) < 0.12, 'Expected a shared diagonal');
 	const layers = items(seq(ref), 'clips');
 	proof.blockCounts = layers.map((l) => items(l, 'clip').length);
 	assert(layers.length > 1);
-	for (const frame of [360, 720, 1079, 1080]) {
+	for (const frame of [0, 359, 360, 720, 1079, 1080]) {
 		await seek(ref, frame);
 		await check(ref, 'frame-' + frame, (v) => v.red > 120);
 	}
-	assert(proof.samples['frame-1079'].x - proof.samples['frame-360'].x > 36);
+	const sample = (frame) => proof.samples['frame-' + frame];
+	assert(
+		Math.hypot(sample(359).x - sample(360).x, sample(359).y - sample(360).y) < 1.5,
+		'Jump at motion start'
+	);
+	assert(sample(1079).x - sample(360).x > 36);
+	assert(sample(720).x > sample(360).x && sample(720).x < sample(1079).x);
+	assert(sample(1080).red > sample(1079).red * 1.3, 'Expected a closer shot after the cut');
+	assert(proof.rounds.at(-1).outputTokens > 0);
 	await verifyHost();
 	assert.deepEqual(errors, []);
 	proof.cases = ['LM Studio', 'visual review', 'mesh', 'motion', 'camera cut'];

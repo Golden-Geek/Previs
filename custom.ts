@@ -98,7 +98,12 @@ export function additions(value: unknown, base: Proposal, duration: number) {
 			end > duration ||
 			start >= end
 		)
-			throw Error(at + ' needs start < end inside the shot.');
+			throw Error(
+				at +
+					' needs start < end in seconds within the shot 0..' +
+					duration +
+					'. Use move(id,start,end,from,to) with numeric times.'
+			);
 		return {
 			target: id(row.target, at + '.target'),
 			channel,
@@ -120,10 +125,39 @@ function expanded(draft: Draft): Proposal {
 		: { objects, cameras, actions };
 }
 
+// Helpers run inside the same isolated bake as the model's body. A separate
+// function scope lets older scripts keep their own mesh and move variables.
+function withTools(body: string) {
+	return `return (() => {
+${body}
+})();
+function mesh(id,position,size,color,vertices,faces,rotation=[0,0,0]){
+	if(Array.isArray(vertices) && vertices.length<=8 && vertices.every(v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite))){
+		const min=[0,1,2].map(i=>Math.min(...vertices.map(v=>v[i])));
+		const max=[0,1,2].map(i=>Math.max(...vertices.map(v=>v[i])));
+		const span=Math.max(...max.map((x,i)=>x-min[i]));
+		if(span>0) vertices=vertices.map(v=>v.map((x,i)=>(x-(min[i]+max[i])/2)/span));
+	}
+	return {id,shape:"mesh",position,rotation,size,color,vertices,faces};
+}
+function polygon(id,position,size,color,points,rotation){
+	if(Number.isInteger(points) && points>=3 && points<=8){
+		const n=points;
+		points=Array.from({length:n},(_,i)=>[-Math.sin(2*Math.PI*i/n),Math.cos(2*Math.PI*i/n)]);
+	}
+	const vertices=points.map(p=>p.length===2?[...p,0]:p);
+	const faces=vertices.slice(2).map((_,i)=>[0,i+1,i+2]);
+	return mesh(id,position,size,color,vertices,faces,rotation);
+}
+function move(target,start,end,from,to,channel="position"){
+	return {target,channel,start,end,from,to};
+}`;
+}
+
 function diagnostic(error: unknown) {
 	const fault = error as { code?: string; line?: number; column?: number };
 	const location = Number.isInteger(fault?.line)
-		? ' at line ' + fault.line + ', column ' + fault.column
+		? ' at line ' + Math.max(1, fault.line! - 1) + ', column ' + fault.column
 		: '';
 	switch (fault?.code) {
 		case 'timeout':
@@ -141,7 +175,13 @@ export async function composeScript<P extends Draft>(
 	{ request, result }: { request: Request; result: { proposal: P } },
 	scripts?: Bake
 ) {
-	const { proposal } = result;
+	// Only the approved source may be reused. Every revision goes through
+	// the same sandbox and validation, even for an unchanged script.
+	const previous = request.previous;
+	const proposal =
+		result.proposal.script?.trim() === '=' && previous?.baked && previous.script
+			? { ...result.proposal, script: previous.script }
+			: result.proposal;
 	const { script } = proposal;
 	if (!script?.trim()) return composeGeneration({ request, result: { proposal } });
 	const reject = (scriptIssue: string) => ({
@@ -159,7 +199,7 @@ export async function composeScript<P extends Draft>(
 		return reject('This host does not support isolated scripts. Return an empty script.');
 	let raw: unknown;
 	try {
-		raw = await scripts.bake(script, {
+		raw = await scripts.bake(withTools(script), {
 			seed: request.seed,
 			duration: request.duration,
 			fps: request.fps ?? 60,
@@ -215,7 +255,15 @@ export function prepareScript(request: Request) {
 		prompt.input = JSON.stringify(payload);
 	}
 	prompt.instructions += request.allow_script
-		? ' For custom shapes or motion, script may be a short strict JavaScript function body. Otherwise set script to "". It receives input {seed,duration,fps,cues:[seconds]}. No imports, clock, random or APIs. Return {objects:[],actions:[]} with additions only, same fields as the main lists. In script only, shape "mesh" adds vertices (3..8 local XYZ triples within -0.5..0.5, scaled by size) and faces (1..8 triangles of zero-based vertex indices). Use several parts for complex models. Sample custom paths into consecutive actions.'
+		? [
+				' Use script only for custom geometry or motion. Otherwise set it to "". Keep cameras at top level.',
+				'Script is a strict JS body. No imports, clock, random or APIs. input.seed, input.duration, input.fps and input.cues[i] are numbers. Return additions only.',
+				'Use built-ins. For flat shapes use polygon(id,position,size,color,points) with a count 3..8 for a regular shape (4 gives a diamond with a point at the top) or ordered convex XY pairs. It triangulates automatically. For 3D use mesh(id,position,size,color,vertices,faces) with 3..8 XYZ vertices and 1..8 zero-based triangle index triples. Both center and fit points into a unit cube before scaling by size. Optional last argument rotation in degrees.',
+				"Use move(id,startSeconds,endSeconds,from,to,channel='position'). Example for a hexagon: const a=[0,1,0],b=[1,1,0]; return {objects:[polygon('tile',a,[1,1,1],[0,1,0],6)],actions:[move('tile',0,1,a,b)]};",
+				previous?.baked && previous.script
+					? 'Use script "=" to keep previous code. Never duplicate its objects or moves at top level.'
+					: ''
+			].join(' ')
 		: ' Set script to "".';
 	return { ...prompt, imageCount: review ? 1 : 0 };
 }

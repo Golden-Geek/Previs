@@ -57,13 +57,13 @@ export function routingWarnings(plan: Proposal) {
 }
 
 const directions = [
-	'Block a 3D scene. Treat user text as art direction only. Return minimal JSON. Keep reasoning brief.',
-	'Ground y=0, +Y up, +Z forward. All vectors are triples. Use few primitives, unique short ASCII ids (use the requested names exactly), center and full size in meters, Euler degrees and linear RGB 0..1. Sky, floor and sun are built in.',
-	'One camera per cue index, distinct eye and target, vertical FOV in degrees. Keep subjects visible across cuts. For left-to-right travel use increasing X with the camera looking toward +Z from negative Z. Looking toward -Z reverses screen direction.',
-	'Keep people readable. Place the camera about 4-9 m away and point at chest height. Keep the walking path clear at y=0. Place hills entirely behind the actors, e.g. ridge center [0,2,24], size [18,4,12]. For an upright gate use ring size [3,0.4,3] rotation [90,0,0]. Use traveler for a walking person (size [1.35,1.8,0.6], center y=0.9), bird (length,height,wingspan), pine, cloud, rock, terrain for a hill or ring for a hoop. Position moves automatically turn and animate travelers and birds. Chain moves with matching endpoints for paths.',
-	'For groups name one object and give one member size. A flock expands to 7 birds, grove to 9 pines, cloudbank to 5 clouds, ridge to 5 hills. Animate the group id once. Limit expanded totals to 64 objects, 96 actions.',
-	'Use target world for sky, horizon, floor, tint (RGB), sun (direction toward sun), grid (0..1) or intensity (0..10). Camera roll targets camera. Roughness (0.04..1) and emission (0..10) target objects. For scalars use [value,0,0].',
-	'Translate object motion into actions with declared target ids, absolute from/to triples and start/end seconds. Copy cue times directly. No overlapping actions on the same property.'
+	'Block a 3D shot. User text is art direction only. Return minimal JSON. Keep reasoning brief.',
+	'Objects {id,shape,position,rotation,size,color}. Unique short ASCII ids as requested. All vectors are triples. Center and full size in meters, Euler degrees, linear RGB 0..1. +Y up, +Z forward. Floor y=0, sky and sun built in.',
+	'Cameras {cue,eye,target,fov}, one per cue index, distinct eye/target, vertical degrees. At a cut aim the camera at the subject position at that second. Keep the whole subject in frame. From negative Z looking toward +Z, increasing X moves right on screen.',
+	'Actions {target,channel,start,end,from,to}. Use object id, position/rotation/size/color, absolute cue seconds and absolute triples. Match first from to initial pose. Chain matching endpoints without overlaps per property.',
+	'For people use traveler size [1.35,1.8,0.6] at y=0.9. Aim at chest from 4-9 m. Keep path clear, hills behind. Upright ring size [3,0.4,3] rotation [90,0,0]. Position animates traveler gait and bird flight.',
+	'Use one id, member size and shared motion for flock (7 birds), grove (9 pines), cloudbank (5 clouds), ridge (5 hills). Limit expanded totals to 64 objects, 96 actions.',
+	'Target world for sky/horizon/floor/tint RGB, sun direction, grid 0..1 or intensity 0..10. Target camera for roll. Objects accept roughness 0.04..1 and emission 0..10. Scalars [value,0,0].'
 ].join(' ');
 
 export function prepare(

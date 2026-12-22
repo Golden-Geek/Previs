@@ -138,6 +138,47 @@ try {
 	assert.deepEqual(first.issues, []);
 	assert.deepEqual(first.proposal.baked, baked);
 	assert.deepEqual(await generate(), first);
+	// Exercise the package helpers in the real isolated QuickJS environment.
+	body = script.replace('-.28', '-.18');
+	const centered = await generate();
+	assert.deepEqual(centered.issues, []);
+	body =
+		body.slice(0, body.indexOf('const objects=')) +
+		`return {
+		objects:[mesh('kite',points[0],[1.7,2,1.2],colors[input.seed%2],vertices,faces)],
+		actions:[move('kite',start,middle,points[0],points[1]),move('kite',middle,end,points[1],points[2])]
+	};`;
+	const compact = await generate();
+	assert.deepEqual(compact.proposal.baked, centered.proposal.baked);
+	assert.deepEqual(compact.clips, centered.clips);
+	proof.helperEquivalence = true;
+	for (const outline of ['4', '[[1,2],[0,1],[1,0],[2,1]]']) {
+		body = `const a=[-2,1.5,0]; return {
+			objects:[polygon('kite',a,[2,2,1],[1,0,0],${outline})],
+			actions:[move('kite',6,18,a,[2,1.5,0])]
+		};`;
+		const poly = await generate();
+		assert.deepEqual(poly.issues, []);
+		const { vertices, faces } = poly.proposal.baked.objects[0];
+		assert.deepEqual(faces, [
+			[0, 1, 2],
+			[0, 2, 3]
+		]);
+		assert.deepEqual(
+			vertices.map((row) => row.map((n) => (Math.abs(n) < 1e-8 ? 0 : n))),
+			[
+				[0, 0.5, 0],
+				[-0.5, 0, 0],
+				[0, -0.5, 0],
+				[0.5, 0, 0]
+			]
+		);
+	}
+	proof.polygonEquivalence = true;
+	await fault(
+		"return {objects:[],actions:[move('kite',6,18,[0,0,0],[1,1,1],'bad')]}",
+		/unknown animation channel/
+	);
 	const { guard } = await source();
 	const frames = first.reviewFrames;
 	const preview = await invoke('plugin:mapgyver-media-preview|stage_frames', {
@@ -169,6 +210,7 @@ try {
 		.getByRole('img', { name: 'Draft frames in timeline order' })
 		.getAttribute('src');
 	await writeFile(path.join(root, 'contact.jpg'), Buffer.from(url.split(',')[1], 'base64'));
+	body = '=';
 	await button('Review frames').click();
 	await wait('Apply changes');
 	assert.deepEqual(images, [url]);

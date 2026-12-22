@@ -85,6 +85,8 @@ try {
 	const providers = graph.nodes.find((n) => n.decl_id === 'ai_providers');
 	await refresh();
 	const local = child(providers, 'lm_studio');
+	const skipReasoning = !!live && process.argv.includes('--skip-reasoning');
+	if (skipReasoning) await set(child(local, 'skip_reasoning'), { Bool: true });
 	if (!live) {
 		server.listen(0, '127.0.0.1');
 		await once(server, 'listening');
@@ -184,7 +186,7 @@ try {
 				])
 			)
 		);
-		proof.live = { model, rounds, actors, tracks };
+		proof.live = { model, skipReasoning, rounds, actors, tracks };
 		await writeFile(path.join(root, 'live.json'), JSON.stringify(proof.live, null, 2) + '\n');
 		assert(actors.some((a) => a.shape === 10));
 		assert(actors.filter((a) => a.shape === 9).length >= 7);

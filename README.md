@@ -1,6 +1,6 @@
-# Previs 0.8.0
+# Previs 0.9.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.8.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.9.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -14,6 +14,8 @@ This development preview supports manual blocking and scene generation from time
 ## Generate from the timeline
 
 Choose a provider and model under **Preferences → AI Providers**. For local generation, start LM Studio's server and select an installed language model. Enter a scene description in the Direction folder or give at least one cue a direction. For example, describe a red ball on the left, ask it to move right by the next cue and mark a close-up at the second cue.
+
+For short, structured requests, you can try **Preferences → AI Providers → LM Studio → Skip Reasoning**. This optional setting applies to all extensions using LM Studio. The model picker indicates whether the selected model supports it. For custom scripts, leave it off. In three Gemma 12B trials with reasoning disabled, the model failed to produce a valid mesh in time for visual review. Check framing and motion in the preview when comparing settings.
 
 Select **Generate with AI** on the media row. Check the destination and inputs, then select **Generate**. Editing directions alone sends nothing. The first request uses text and structured data only.
 
@@ -51,6 +53,25 @@ Give a traveler or bird a path with consecutive position actions. Previs adds mo
 Turn on **Direction → Custom JavaScript** to let the model add parts and motion with a short script. This is off by default. Try asking for a folded red diamond kite with six vertices and eight triangular faces. Add a cue for takeoff, then a later cue for a closer view. Ask the model to use JavaScript to fly the kite between the cues. [Preview the test shot](../../docs/progress/evidence/previs-kite-2026-12-22.jpg).
 
 The script has access to the seed, duration in seconds, frame rate and cue times. Golden runs the script twice in isolated runtimes and compares the results. Previs checks the additions against the structured scene. If a script times out, throws an error or refers to a missing vertex, use **Request repair** to send the previous proposal and diagnostics. Review the rendered result before applying. Only the original compact proposal goes back to the model for revision, along with diagnostics, directions and any explicitly requested visual feedback.
+
+Three helpers work inside the sandbox. Each returns an ordinary record. The model can also write the records directly.
+
+- `polygon(id, position, size, color, points, rotation)` accepts a convex outline of three to eight XY pairs or a side count. A regular polygon starts at the top. Four sides make a diamond.
+- `mesh(id, position, size, color, vertices, faces, rotation)` uses XYZ vertices and zero-based triangle indices. Both shape helpers center the geometry and fit its longest axis into a unit cube before applying the object's size. Rotation defaults to zero.
+- `move(id, start, end, from, to, channel)` creates an action in seconds. The default channel is `position`.
+
+This example flies a triangular part between two cues.
+
+```js
+const [start, end] = input.cues;
+const a = [-2, 1.5, 0], b = [2, 1.5, 0];
+return {
+  objects: [polygon('sail', a, [2, 2, 1], [1, .1, 0], 3)],
+  actions: [move('sail', start, end, a, b)]
+};
+```
+
+For a revision, the model can return `"="` in the script field to keep a previously baked script. Previs reruns the source in isolation and validates its output with the revised scene.
 
 After Apply, select a mesh in **Objects**. Each part supports up to eight local vertices and eight triangle faces. Vertex coordinates range from −0.5 to 0.5 along each axis and scale with **Size**. Each face is a triple of vertex indices starting at zero. Repeat a vertex in a face to hide it. Split more complex models into parts. Each part has its own transform and material.
 
@@ -118,9 +139,9 @@ node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qa
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
 
-The custom check uses a simulated provider with the installed package and real QuickJS runtime. It covers invalid scripts, deterministic baking, visual review, playback and edits to mesh vertices and motion curves. The live variant sends synthetic directions and a rendered review sheet to the selected LM Studio model.
+The custom check uses a simulated provider with the installed package and real QuickJS runtime. It covers invalid scripts, deterministic baking, visual review, playback and edits to mesh vertices and motion curves. The live variant sends synthetic directions and a rendered review sheet to the selected LM Studio model. It uses the model's usual settings. Append `--skip-reasoning` to compare with the same directions in a separate test profile.
 
-The procedural check exercises the full generation dialog with a controlled model reply, then checks the applied motion against review frames. Its optional model argument runs a separate live test that sends the synthetic traveler directions and a rendered review sheet to LM Studio. Use an optimized QuickJS build for large scenes.
+The procedural check exercises the full generation dialog with a controlled model reply, then checks the applied motion against review frames. Its optional model argument runs a separate live test that sends the synthetic traveler directions and a rendered review sheet to LM Studio. Append `--skip-reasoning` to the live traveler command to test this preference. Use an optimized QuickJS build for large scenes.
 
 The offline playback check compares staged frames with applied media and tests cue movement, curves, fades, nesting and reopening. The workbench checks drive the desktop dialog against a simulated service and a live local model respectively. The live workbench test opts into sending one synthetic contact sheet to LM Studio. The first two `native.mjs` runs require no model. Replay uses a previously recorded Gemma response. The last two runs select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
 

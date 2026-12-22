@@ -35,7 +35,7 @@ test('baked mesh vertices and timed motion sample without script evaluation', as
 	const reply = await compose(input, scene, {
 		bake(source, request) {
 			runs++;
-			assert.equal(source, scene.script);
+			assert(source.includes('\n' + scene.script + '\n'));
 			assert.deepEqual(request, { duration: 24, seed: 1, fps: 60, cues: [6, 18] });
 			return baked;
 		}
@@ -67,6 +67,29 @@ test('baked mesh vertices and timed motion sample without script evaluation', as
 	assert.deepEqual(payload.repair.previous, scene);
 	assert.equal(payload.screenX.kite.length, reply.reviewFrames.length);
 	assert.equal(runs, 1);
+});
+test('a camera-only revision reuses the script source and validates the fresh bake', async () => {
+	const previous = { ...scene, baked };
+	const cameras = scene.cameras.map((camera) => ({ ...camera, fov: 55 }));
+	const revision = { ...scene, cameras, script: '=' };
+	const request = { ...input, previous };
+	assert.match(prepareScript(request).instructions, /script "="/);
+	const updated = await compose(request, revision, {
+		bake(source) {
+			assert(source.includes(scene.script));
+			return baked;
+		}
+	});
+	assert.deepEqual(updated.issues, []);
+	assert.deepEqual(updated.proposal, { ...previous, cameras });
+	const invalid = await compose(request, revision, { bake: () => ({ objects: [], actions: [] }) });
+	assert.match(invalid.issues[0], /must add/);
+	const off = await compose({ ...request, allow_script: false }, revision, {
+		bake() {
+			throw Error('disabled');
+		}
+	});
+	assert.match(off.issues[0], /is off/);
 });
 test('only an opted-in visual follow-up can include an image', () => {
 	const followup = { ...brief, previous: traveler, reviewFrames: [0, 30] };
@@ -114,7 +137,7 @@ test('baked output is validated before any mutation and diagnostics stay compact
 test('script runtime failures return a safe line reference without raw exception messages', async () => {
 	const reply = await compose(input, scene, {
 		bake() {
-			throw { code: 'script', line: 2, column: 5, message: 'secret' };
+			throw { code: 'script', line: 3, column: 5, message: 'secret' };
 		}
 	});
 	assert.match(reply.issues[0], /line 2, column 5/);
