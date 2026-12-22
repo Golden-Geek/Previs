@@ -189,6 +189,15 @@ try {
 		await seek(ref, frame);
 		await check(ref, 'frame-' + frame, like(frame));
 	}
+	// Regrouping must leave playback unchanged, including simultaneous tracks.
+	const directions = child(node(settings.uuid), 'directions');
+	await set(child(directions, 'layers'), { Enum: 'Combined' });
+	await set(child(directions, 'blocks'), { Enum: 'Whole animation' });
+	await seek(ref, 900);
+	await check(ref, 'combined-motion', like(900));
+	await set(child(directions, 'blocks'), { Enum: 'Actions' });
+	await seek(ref, 1080);
+	await check(ref, 'combined-cut', like(1080));
 	await set(child(node(cut), 'time_ms'), { Float: 22000 });
 	await refresh();
 	await seek(ref, 840);

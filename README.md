@@ -1,6 +1,6 @@
-# Previs 0.4.0
+# Previs 0.5.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.4.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.7` and `golden.video.triangles@1`. The renderer uses the media resolution.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.5.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.8` and `golden.video.triangles@1`. The renderer uses the media resolution.
 
 ![Example scene rendered with the four primitives](assets/primitives.jpg)
 
@@ -38,7 +38,24 @@ Edit a track's **From**, **To** and **Progress** curve to change the move. The d
 
 Use degrees for angles and linear RGB for color. Scalar properties read the first component. Drop the media into another Sequence to play it at the parent block's local time, including the source offset. This leaves the original playhead alone.
 
-The current generator creates camera shots and object position, rotation, size and color actions. Other bindings can be authored by hand. Granularity settings currently store intent. Animated 3D offsets and keyframe editing in the viewport remain in development. During a move the track overrides the corresponding base value.
+The current generator creates camera shots and object position, rotation, size and color actions. Other bindings can be authored by hand. Animated 3D offsets and keyframe editing in the viewport remain in development. During a move the track overrides the corresponding base value.
+
+## Regroup without generating again
+
+Use the granularity controls above the layers in the Sequence Editor. They also appear in the Direction folder. The choices save with the media and work offline.
+
+| Layer granularity | What appears |
+| --- | --- |
+| Combined | One animation layer |
+| Camera and scene | A separate camera layer with the other objects together |
+| Groups | Objects sharing a **Group** name on their 3D object rows appear together |
+| Objects | One layer per animated target |
+
+**Block granularity** combines actions across the whole animation, between shots marked by Camera cut, or between cues. **Actions** shows each source block. Simultaneous actions stack within the layer so you can select each one.
+
+Click a grouped block to select its clips together. Drag to move all of them, resize to scale their timing, or use the enable control to toggle them together. A fade handle affects clips touching that edge. Undo reverses the gesture in one step.
+
+Choose **Show source clips** or double-click a grouped block to edit an individual action. **Return to grouping** restores the saved view. The editor keeps the underlying tracks, curves and clip identities intact. A warning explains when a merge would hide conflicting states or a block crosses a grouping boundary. Resolve the difference in the source clips or leave them separate.
 
 ## Development checks
 
@@ -47,6 +64,7 @@ Run from the repository root with the pinned Node version and installed workspac
 ```powershell
 node --test extensions/previs/tests/generation.test.mjs
 node extensions/previs/tests/playback.mjs .local-previs-playback
+node extensions/previs/tests/grouping.mjs .local-previs-grouping
 node extensions/previs/tests/workbench.mjs .local-previs-dialog
 node extensions/previs/tests/workbench.mjs .local-previs-live google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-offline

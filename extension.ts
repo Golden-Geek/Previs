@@ -174,7 +174,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.4.0',
+	version: '0.5.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -204,7 +204,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 7 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 8 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -932,6 +932,25 @@ export default defineExtension({
 						['camera', 'roll']
 					],
 					cueFields: [['scene'], ['motion'], ['camera'], ['cut']]
+				},
+				clipLayout: {
+					layers: ['directions', 'layers'],
+					blocks: ['directions', 'blocks'],
+					target: ['target'],
+					lookup: { collection: ['objects'], key: ['key'], group: ['group'] },
+					marker: ['cut'],
+					layerModes: [
+						{ value: 'Combined', by: 'all', label: 'Animation' },
+						{ value: 'Camera and scene', by: 'partition', separate: 'camera', label: 'Scene' },
+						{ value: 'Groups', by: 'lookup' },
+						{ value: 'Objects', by: 'target' }
+					],
+					blockModes: [
+						{ value: 'Whole animation', by: 'all' },
+						{ value: 'Shots', by: 'markers' },
+						{ value: 'Cues', by: 'cues' },
+						{ value: 'Actions', by: 'source' }
+					]
 				},
 				timeline: {
 					cue: 'studio.previs:cue',
