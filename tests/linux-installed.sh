@@ -43,10 +43,9 @@ cd /workspace
 status=0
 headless_display=()
 if [[ $architecture != "$(dpkg --print-architecture)" ]]; then
-    # The emulated test has no GPU. Software Vulkan crashes on this ARMv7
-    # runner even for built-in media, so exercise software OpenGL via Xvfb.
-    export VK_DRIVER_FILES="$qa/runtime/no-vulkan.json"
-    export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
+    # Provide an X connection for software OpenGL without hiding Vulkan.
+    # This exercises the same adapter selection as a regular installation.
+    export LP_NUM_THREADS=2
     headless_display=(xvfb-run -a)
     # Keep separate headless evidence even when the emulated WebKit shell fails
     # to connect. Both checks are required for an installed pass.
