@@ -80,6 +80,7 @@ const open = async (media, name = 'Generate with AI') => {
 const snapshot = (media) => operation('mediaGenerationInputs', { media, focus: true });
 const begin = async (media) => {
 	await open(media);
+	if (!live && stage === 'selection') await dialog.getByLabel('Use current scene').check();
 	await button('Edit selection').click({ timeout: 5000 });
 	await dialog.getByLabel('Requested changes').waitFor({ timeout: 3000 });
 };
@@ -359,6 +360,7 @@ try {
 	});
 	if (!live) {
 		assert.equal(calls.length, 5);
+		assert(!Object.hasOwn(calls.at(-1).input, 'currentScene'));
 		assert(proof.runs.slice(0, 3).every((r) => r.bytes < calls.at(-1).bytes));
 	}
 	await button('Cancel').click();
@@ -396,6 +398,7 @@ try {
 		const keyLight = async () =>
 			(await snapshot(media)).focusRows.find((r) => !r.clip && r.name === 'keyLight');
 		assert.equal((await keyLight()).values.power.Float, 4);
+		const litScene = result;
 		stage = 'focus-light';
 		await mention();
 		await review(
@@ -417,6 +420,116 @@ try {
 			'edit beam by mention',
 			'undo beam edit and generation'
 		);
+		stage = 'current-scene';
+		result = litScene;
+		await intent({ kind: 'redo' });
+		await refresh();
+		const item = async (item) => {
+			await operation('applyExtensionPatch', {
+				media,
+				guard: (await snapshot(media)).guard,
+				settings: {},
+				item
+			});
+			await refresh();
+		};
+		const objects = async () => (await rows()).filter((r) => !r.clip);
+		const byName = async (name) => node((await objects()).find((r) => r.name === name).id);
+		const baseline = (await snapshot(media)).sceneBaseline;
+		assert.deepEqual([...baseline].sort(), ['ball', 'east', 'keyLight', 'west']);
+		await item({ add: 'cube' });
+		await set(child(await byName('cube1'), 'position'), { Vec3: [3, 2, 1] });
+		await enabled(await byName('east'), false);
+		await item({ remove: (await byName('west')).uuid });
+		await undo();
+		await refresh();
+		assert(await byName('west'));
+		await intent({ kind: 'redo' });
+		await refresh();
+		const saved = path.join(root, 'context.mapgyver');
+		assert((await post('project-save', { path: saved })).ok);
+		await post('project-new', {});
+		await post('project-load', { path: saved });
+		await refresh();
+		const before = await objects();
+		assert.deepEqual((await snapshot(media)).sceneBaseline, baseline);
+		const share = dialog.getByLabel('Use current scene');
+		await open(media);
+		await share.waitFor({ timeout: 4000 });
+		assert(!(await share.isChecked()));
+		await share.check();
+		const summary = await dialog.locator('.scene-context').innerText();
+		assert.match(summary, /3 visible .*1 added .*1 disabled .*1 removed/);
+		await dialog.screenshot({ path: path.join(root, 'context.png') });
+		await button('Generate').click();
+		await button('Request repair').waitFor({ timeout: 6000 });
+		const scene = calls.at(-1).input.currentScene;
+		assert.deepEqual(scene.added, ['cube1']);
+		assert.deepEqual(scene.disabled, ['east']);
+		assert.deepEqual(scene.removed, ['west']);
+		assert.deepEqual(scene.objects.map((o) => o.id).sort(), ['ball', 'cube1', 'keyLight']);
+		const cube = scene.objects.find((o) => o.id === 'cube1');
+		assert.deepEqual(cube.position, [3, 2, 1]);
+		assert.equal(cube.shape, 'box');
+		assert(!('power' in cube));
+		const light = scene.objects.find((o) => o.id === 'keyLight');
+		assert.equal(light.shape, 'spot');
+		assert.equal(light.power, 4);
+		assert(!('roughness' in light));
+		for (const row of before) assert(!JSON.stringify(scene).includes(row.id));
+		assert.match(await dialog.innerText(), /Keep manually added IDs/);
+		assert.match(await dialog.innerText(), /Omit disabled or removed IDs/);
+		result = {
+			...result,
+			objects: [
+				...result.objects.filter((o) => !['west', 'east'].includes(o.id)),
+				{ ...proposal.objects[1], id: 'cube1', position: [3, 2, 1] }
+			]
+		};
+		await button('Request repair').click();
+		await button('Apply changes').waitFor({ timeout: 6000 });
+		const repaired = calls.at(-1).input;
+		assert.deepEqual(repaired.currentScene, scene);
+		assert.match(repaired.repair.diagnostics.join(' '), /cube1/);
+		await button('Apply changes').click();
+		await dialog.waitFor({ state: 'hidden', timeout: 3000 });
+		await refresh();
+		assert.deepEqual((await snapshot(media)).sceneBaseline.sort(), ['ball', 'cube1', 'keyLight']);
+		await undo();
+		await refresh();
+		assert.deepEqual((await snapshot(media)).sceneBaseline, baseline);
+		assert.deepEqual(await objects(), before);
+		proof.context = {
+			scene,
+			diagnostics: repaired.repair.diagnostics,
+			defaultOff: true,
+			reopen: true,
+			repair: true,
+			undo: true
+		};
+		stage = 'enamel-context';
+		const other = await create('enamel');
+		result = { fov: 48 };
+		await open(other.media);
+		await share.check({ timeout: 5000 });
+		await button('Generate').click();
+		await button('Apply changes').waitFor({ timeout: 6000 });
+		const tiles = calls.at(-1).input.currentScene;
+		assert(Array.isArray(tiles.rows[0].context.turn));
+		assert(!('id' in tiles.rows[0]));
+		proof.enamelScene = tiles;
+		await button('Cancel').click();
+		stage = 'stale-scene';
+		await open(media);
+		await share.check({ timeout: 5000 });
+		const sent = calls.length;
+		await set(child(await byName('cube1'), 'position'), { Vec3: [4, 2, 1] });
+		await button('Generate').click();
+		await button('Close').waitFor({ timeout: 5000 });
+		assert.match(await dialog.innerText(), /changed. Open generation again/);
+		assert.equal(calls.length, sent);
+		proof.context.staleRejectedBeforeSend = true;
+		await button('Close').click();
 	}
 	await verifyHost();
 	assert.deepEqual(errors, []);

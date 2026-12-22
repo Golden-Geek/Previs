@@ -158,7 +158,41 @@ const references = schema.list(
 	8,
 	1
 );
+const numbers = schema.list(schema.number(-1000000, 1000000), 4, 1);
+const objectRow = schema.record([
+	schema.field('name', schema.string(1024)),
+	schema.field('group', schema.string(1024), false),
+	schema.field('enabled', schema.boolean(), false),
+	schema.field('context', schema.record([schema.field('shape', numbers)]), false),
+	schema.field('property', schema.string(128), false),
+	schema.field('start', schema.number(0, 86400), false),
+	schema.field('duration', schema.number(0, 86400), false),
+	schema.field(
+		'values',
+		schema.record([
+			schema.field('position', numbers, false),
+			schema.field('rotation', numbers, false),
+			schema.field('size', numbers, false),
+			schema.field('color', numbers, false),
+			schema.field('roughness', numbers, false),
+			schema.field('emission', numbers, false),
+			schema.field('power', numbers, false),
+			schema.field('reach', numbers, false),
+			schema.field('cone', numbers, false),
+			schema.field('softness', numbers, false),
+			schema.field('from', numbers, false),
+			schema.field('to', numbers, false)
+		])
+	)
+]);
+const currentScene = schema.record([
+	schema.field('rows', schema.list(objectRow, 128, 0)),
+	schema.field('added', schema.list(schema.string(1024), 128, 0)),
+	schema.field('disabled', schema.list(schema.string(1024), 128, 0)),
+	schema.field('removed', schema.list(schema.string(1024), 128, 0))
+]);
 const brief = schema.record([
+	schema.field('currentScene', currentScene, false),
 	schema.field('references', references, false),
 	schema.field(
 		'frameSize',
@@ -384,6 +418,16 @@ const layerValue = schema.record([
 	schema.field('fields', schema.record([schema.field('group', textValue)]))
 ]);
 const pose = schema.record([
+	schema.field(
+		'baseline',
+		schema.record([
+			schema.field(
+				'collection',
+				schema.list(schema.record([schema.field('identity', textValue)]), 64)
+			)
+		]),
+		false
+	),
 	schema.field('world', schema.record([schema.field('folder', worldFields)]), false),
 	schema.field('camera', schema.record([schema.field('folder', cameraFields)])),
 	schema.field(
@@ -442,43 +486,10 @@ const focusNames = [
 	'from',
 	'to'
 ];
-const numbers = schema.list(schema.number(-1000000, 1000000), 4, 1);
 const focusInput = schema.record([
 	schema.field('references', references, false),
 	schema.field('prompt', schema.string(8192)),
-	schema.field(
-		'rows',
-		schema.list(
-			schema.record([
-				schema.field('name', schema.string(1024)),
-				schema.field('group', schema.string(1024), false),
-				schema.field('enabled', schema.boolean(), false),
-				schema.field('context', schema.record([schema.field('shape', numbers)]), false),
-				schema.field('property', schema.string(128), false),
-				schema.field('start', schema.number(0, 86400), false),
-				schema.field('duration', schema.number(0, 86400), false),
-				schema.field(
-					'values',
-					schema.record([
-						schema.field('position', numbers, false),
-						schema.field('rotation', numbers, false),
-						schema.field('size', numbers, false),
-						schema.field('color', numbers, false),
-						schema.field('roughness', numbers, false),
-						schema.field('emission', numbers, false),
-						schema.field('power', numbers, false),
-						schema.field('reach', numbers, false),
-						schema.field('cone', numbers, false),
-						schema.field('softness', numbers, false),
-						schema.field('from', numbers, false),
-						schema.field('to', numbers, false)
-					])
-				)
-			]),
-			256,
-			1
-		)
-	)
+	schema.field('rows', schema.list(objectRow, 256, 1))
 ]);
 const updates = schema.record([
 	schema.field(
@@ -497,7 +508,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.20.0',
+	version: '0.21.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -532,7 +543,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 15 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 16 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -651,7 +662,7 @@ export default defineExtension({
 			id: 'studio.previs:settings',
 			label: 'Previs',
 			help: '',
-			schema: 4,
+			schema: 5,
 			fields: [
 				{
 					id: 'directions',
@@ -1078,6 +1089,31 @@ export default defineExtension({
 								definition: {
 									kind: 'parameter',
 									default: { Bool: false },
+									constraints: { policy: 'Reject' }
+								}
+							}
+						]
+					}
+				},
+				{
+					id: 'baseline',
+					label: 'Generation baseline',
+					help: 'IDs from the last applied generation. Used to compare additions and removals.',
+					required: true,
+					definition: {
+						kind: 'collection',
+						minRows: 0,
+						initialRows: 1,
+						maxRows: 128,
+						fields: [
+							{
+								id: 'identity',
+								label: 'Original ID',
+								required: true,
+								help: 'Object name at generation time.',
+								definition: {
+									kind: 'parameter',
+									default: { Str: 'subject' },
 									constraints: { policy: 'Reject' }
 								}
 							}
@@ -1704,6 +1740,7 @@ export default defineExtension({
 					cueTitles: true,
 					focus: {
 						service: focusKey,
+						baseline: { collection: ['baseline'], key: 'identity' },
 						collection: ['objects'],
 						key: 'key',
 						group: 'group',
@@ -2049,7 +2086,16 @@ export default defineExtension({
 			const draft = await composeScript(input, scripts);
 			const allowImageReview = input.request.visual_review === true;
 			if ('settings' in draft && draft.settings)
-				return { ...draft, settings: organize(draft.settings), allowImageReview };
+				return {
+					...draft,
+					settings: {
+						...organize(draft.settings),
+						baseline: {
+							collection: draft.settings.objects.collection.map((row) => ({ identity: row.key }))
+						}
+					},
+					allowImageReview
+				};
 			return { ...draft, settings: undefined, allowImageReview };
 		});
 	}

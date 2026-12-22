@@ -35,6 +35,47 @@ const plan = {
 	actions: [action]
 };
 
+test('scene context shares compact base poses and repeats omissions in repair feedback', () => {
+	const request = {
+		...brief,
+		currentScene: {
+			rows: [
+				{
+					name: 'orb',
+					group: 'props',
+					context: { shape: [1] },
+					values: {
+						position: [1 / 3, 1, 1],
+						color: [1, 0, 0, 1],
+						power: [3],
+						vertices: [2],
+						from: [0]
+					}
+				}
+			],
+			added: ['orb', 'hidden'],
+			removed: ['ball'],
+			disabled: ['hidden']
+		}
+	};
+	const prompt = JSON.parse(prepare(request).input);
+	assert.deepEqual(prompt.currentScene.objects, [
+		{ id: 'orb', shape: 'sphere', group: 'props', position: [0.33333, 1, 1], color: [1, 0, 0] }
+	]);
+	assert(!('currentScene' in JSON.parse(prepare(brief).input)));
+	const draft = composeGeneration({ request, result: { proposal: plan } });
+	assert.deepEqual(
+		draft.warnings.filter((w) => /IDs/.test(w)),
+		[
+			'Keep manually added IDs unless directed to replace them: orb',
+			'Omit disabled or removed IDs unless explicitly requested: ball'
+		]
+	);
+	const retry = JSON.parse(planRequest({ ...request, previous: plan }).input);
+	assert.deepEqual(retry.currentScene, prompt.currentScene);
+	assert.deepEqual(retry.repair.diagnostics, draft.warnings);
+});
+
 test('a single explicitly named object has a stable requested ID through repair', () => {
 	const request = { ...brief, description: 'A red sphere named ball.' };
 	assert.equal(JSON.parse(prepare(request).input).requestedObjectId, 'ball');
