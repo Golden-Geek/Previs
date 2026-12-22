@@ -1,6 +1,6 @@
-# Previs 0.6.0
+# Previs 0.7.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.6.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.8` and `golden.video.triangles@1`. The renderer uses the media resolution.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.7.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.8` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -26,6 +26,8 @@ Previs checks sampled shots for a traveler who is extremely small, outside the s
 - **Review rounds** limits both kinds of requests together. It defaults to two. Set it to zero for local preview only after generation. The dialog reports cumulative token use.
 - **Apply changes** replaces the camera pose, objects and clip layers in one undo step. Directions, cues and render settings remain in place. **Cancel** discards the proposal.
 
+In this preview the separate **Visual review** checkbox does not block the **Review frames** action. Leave **Review frames** unused to keep rendered images local. Setting **Review rounds** to zero disables both review and repair requests.
+
 ## Procedural models
 
 For a 12-second example, ask for a traveler in a red jacket walking across a mountain pass toward a glowing ring. Add a cue at 0 seconds for a wide tracking shot. At 4 seconds bring the sun up behind a ridge and have a flock fly overhead. At 8 seconds turn on **Camera cut** and ask for a closer view of the traveler and gate. [See the eight review frames](../../docs/progress/evidence/previs-traveler-2026-12-22.jpg).
@@ -38,10 +40,21 @@ For a 12-second example, ask for a traveler in a red jacket walking across a mou
 | 6–8 | Pine, rock, cloud | Change **Variation** for different crowns, stone contours or cloud lobes. |
 | 9 | Bird | Set length, height and wingspan. **Motion cycle** controls the wings. |
 | 10 | Traveler | Try a size of 1.35 × 1.8 × 0.6 m with the center at y = 0.9 m. **Motion cycle** controls the gait. |
+| 11 | Mesh | Edit individual vertices and triangle indices in the **Mesh** folder. |
 
 A **flock** creates seven birds, a **grove** nine pines, a **cloudbank** five clouds and a **ridge** five hills. Describe one member’s size and the center of the group. The package uses the object ID and scene seed to place the members. The first member keeps the original ID. Every member gets its own editable row, with the original ID as its group. Changing the seed affects the next generation. The generation limit is 64 objects and 96 actions after expansion.
 
 Give a traveler or bird a path with consecutive position actions. Previs adds motion cycle and heading tracks to the same block. Each leg eases to a stop at its endpoint. The heading follows the path unless the proposal includes a rotation action. Moving a cue retimes all the tracks. If you change the travel distance by hand, adjust the cycle endpoints too. A full walking stride covers 0.72 times the nominal height. A wing beat covers 1.6 times the wingspan.
+
+## Custom objects and motion
+
+Turn on **Direction → Custom JavaScript** to let the model add parts and motion with a short script. This is off by default. Try asking for a folded red diamond kite with six vertices and eight triangular faces. Add a cue for takeoff, then a later cue for a closer view. Ask the model to use JavaScript to fly the kite between the cues. [Preview the test shot](../../docs/progress/evidence/previs-kite-2026-12-22.jpg).
+
+The script has access to the seed, duration in seconds, frame rate and cue times. Golden runs the script twice in isolated runtimes and compares the results. Previs checks the additions against the structured scene. If a script times out, throws an error or refers to a missing vertex, use **Request repair** to send the previous proposal and diagnostics. Review the rendered result before applying. Only the original compact proposal goes back to the model for revision, along with diagnostics, directions and any explicitly requested visual feedback.
+
+After Apply, select a mesh in **Objects**. Each part supports up to eight local vertices and eight triangle faces. Vertex coordinates range from −0.5 to 0.5 along each axis and scale with **Size**. Each face is a triple of vertex indices starting at zero. Repeat a vertex in a face to hide it. Split more complex models into parts. Each part has its own transform and material.
+
+The script can also animate existing objects. Each timed segment becomes a block with editable endpoints and a **Progress** curve. Only the resulting objects and animation are saved. The script runs during generation. Review sampling, editing and playback use the baked values.
 
 ## Edit playback offline
 
@@ -89,7 +102,9 @@ Choose **Show source clips** or double-click a grouped block to edit an individu
 Run from the repository root with the pinned Node version and installed workspace dependencies. The native check needs a built MapGyver executable and Golden's extension archive tool. Set `MAPGYVER_TEST_BINARY` and `GOLDEN_EXTENSION_ARCHIVE` to override the default debug binaries. Use a fresh directory per run.
 
 ```powershell
-node --test extensions/previs/tests/generation.test.mjs extensions/previs/tests/library.test.mjs
+node --test extensions/previs/tests/*.test.mjs
+node extensions/previs/tests/custom.mjs .local-previs-kite
+node extensions/previs/tests/custom-live.mjs .local-previs-kite-live google/gemma-4-12b-qat
 node extensions/previs/tests/procedural.mjs .local-previs-traveler
 node extensions/previs/tests/procedural.mjs .local-previs-traveler-live google/gemma-4-12b-qat
 node extensions/previs/tests/playback.mjs .local-previs-playback
@@ -102,6 +117,8 @@ node extensions/previs/tests/native.mjs .local-previs-replay --replay
 node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
+
+The custom check uses a simulated provider with the installed package and real QuickJS runtime. It covers invalid scripts, deterministic baking, visual review, playback and edits to mesh vertices and motion curves. The live variant sends synthetic directions and a rendered review sheet to the selected LM Studio model.
 
 The procedural check exercises the full generation dialog with a controlled model reply, then checks the applied motion against review frames. Its optional model argument runs a separate live test that sends the synthetic traveler directions and a rendered review sheet to LM Studio. Use an optimized QuickJS build for large scenes.
 

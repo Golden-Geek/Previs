@@ -1,7 +1,7 @@
 {
 	"shader": "stage.wgsl",
 	"capacity": 256,
-	"stride": 96,
+	"stride": 224,
 	"vertices": 1536,
 	"parameters": 23,
 	"inputs": 1

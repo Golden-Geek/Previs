@@ -16,6 +16,7 @@ const move = (target, channel, from, to, start = 0, end = 12) => ({
 	end
 });
 export const traveler = {
+	script: '',
 	objects: [
 		object('walker', 'traveler', [-4, 0.9, 0], [1.35, 1.8, 0.6], [1, 0.065, 0.016]),
 		object('swifts', 'flock', [5, 3.8, 5], [0.55, 0.47, 1.15], [0.035, 0.059, 0.095]),

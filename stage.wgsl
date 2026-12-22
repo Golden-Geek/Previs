@@ -7,6 +7,7 @@ struct Solid {
     paint: vec4f,
     surface: vec4f, // roughness, emission, visible
     shade: vec4f, // projection per meter of height, sun elevation and contact radius
+    mesh: array<vec4f,8>, // vertices and face indices, split over the row's two instances
 }
 @group(0) @binding(0) var<uniform> frame: array<vec4f,25>;
 @group(0) @binding(1) var<storage, read_write> pool: array<Solid>;
@@ -26,13 +27,27 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
     let size = max(textureLoad(rows, vec2i(4,i), 0), vec4f(0.01));
     let sun = unit(frame[15].xyz, vec3f(0,1,0));
     let shadow = -sun.xz/max(0.23,sun.y);
+    let col = 10 + i32(id.x%2u)*8;
+    var mesh: array<vec4f,8>;
+    if textureLoad(rows,vec2i(1,i),0).x==11.0 {
+        mesh[0] = textureLoad(rows,vec2i(col+0,i),0);
+        mesh[1] = textureLoad(rows,vec2i(col+1,i),0);
+        mesh[2] = textureLoad(rows,vec2i(col+2,i),0);
+        mesh[3] = textureLoad(rows,vec2i(col+3,i),0);
+        mesh[4] = textureLoad(rows,vec2i(col+4,i),0);
+        mesh[5] = textureLoad(rows,vec2i(col+5,i),0);
+        mesh[6] = textureLoad(rows,vec2i(col+6,i),0);
+        mesh[7] = textureLoad(rows,vec2i(col+7,i),0);
+
+
+    }
     pool[id.x] = Solid(
         vec4f(at,textureLoad(rows,vec2i(1,i),0).x),
         vec4f(textureLoad(rows,vec2i(3,i),0).xyz,textureLoad(rows,vec2i(8,i),0).x),
         vec4f(size.xyz,textureLoad(rows,vec2i(9,i),0).x),
         textureLoad(rows,vec2i(5,i),0),
         vec4f(textureLoad(rows,vec2i(6,i),0).x,textureLoad(rows,vec2i(7,i),0).x,textureLoad(rows,vec2i(0,i),0).x,0),
-        vec4f(shadow, sun.y, min(size.x,size.z)*0.58)
+        vec4f(shadow, sun.y, min(size.x,size.z)*0.58),mesh
     );
 }
 
@@ -270,10 +285,20 @@ fn vertex(@builtin(vertex_index) v: u32, @builtin(instance_index) index: u32) ->
         clip.z -= 0.000004*clip.w;
         return Output(clip,p,blank,blank,vec3f(2,q),blank);
     }
-    let count = array<u32,11>(36u,1440u,288u,216u,1440u,1350u,936u,1440u,1344u,840u,1344u);
-    if v>=count[min(shape,10u)] { return hidden; }
+    let count = array<u32,12>(36u,1440u,288u,216u,1440u,1350u,936u,1440u,1344u,840u,1344u,24u);
+    if v>=count[min(shape,11u)] { return hidden; }
     var c: Part;
-    if shape==10u {
+    if shape==11u {
+        let base = (index/2u)*2u;
+        let face = v/3u;
+        let ids = min(vec3u(round(geometry[base+1u].mesh[face].xyz)),vec3u(7u));
+        let a = geometry[base].mesh[ids.x].xyz;
+        let b = geometry[base].mesh[ids.y].xyz;
+        let d = geometry[base].mesh[ids.z].xyz;
+        let n = cross(b-a,d-a);
+        if length(n)<0.0000001 {return hidden;}
+        c = Part(geometry[base].mesh[ids[v%3u]].xyz,normalize(n),solid.paint.xyz);
+    } else if shape==10u {
         c = traveler(v,uv,solid.angles.w,solid.paint.xyz);
         // Model the skeleton in units of height, then fit the declared bounds.
         let extent = vec3f(0.75,1,0.33333);

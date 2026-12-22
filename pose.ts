@@ -18,7 +18,7 @@ export function initialPose(proposal: Proposal, brief: Brief, instances: Distrib
 		},
 		objects: proposal.objects.flatMap((obj, i) =>
 			instances[i].map((instance) => {
-				const shape = shapes.indexOf(instance.shape);
+				const shape = instance.shape === 'mesh' ? 11 : shapes.indexOf(instance.shape);
 				if (shape < 0) throw Error('Unsupported primitive.');
 				return {
 					key: { Str: instance.id },

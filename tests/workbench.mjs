@@ -46,6 +46,7 @@ const server = createServer(async (req, res) => {
 		'lens' in input
 			? { fov: 64 }
 			: {
+					script: '',
 					objects: [
 						{
 							id: 'ball',

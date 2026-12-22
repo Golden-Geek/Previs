@@ -115,15 +115,19 @@ async function drag(handle, dx) {
 	await page.mouse.move(x + dx, y, { steps: 10 });
 	await page.mouse.up();
 }
-async function undo() {
-	// A snapshot can contain the final parameter edits while the viewport
-	// is still awaiting the group's endEdit acknowledgement.
+async function waitForEditEnd() {
+	// A snapshot can contain a parameter change while its editor is
+	// awaiting endEdit. Keep the next independent change out of that undo step.
 	for (let i = 0; i < 80; i++) {
 		const { history } = await post('snapshot', { scope: 'wholeGraph' });
-		if (!history.active_edit_session) return intent({ kind: 'undo' });
+		if (!history.active_edit_session) return;
 		await delay(60);
 	}
 	throw Error('Edit session did not finish during ' + stage);
+}
+async function undo() {
+	await waitForEditEnd();
+	return intent({ kind: 'undo' });
 }
 const enable = (n, enabled) => intent({ kind: 'patchMeta', node: n.node_id, patch: { enabled } });
 try {
@@ -199,6 +203,7 @@ try {
 			.locator('[data-clip-layout="' + field + '"] select')
 			.selectOption({ label: value });
 		await wait(() => child(controls(media), field).data.param.value.Enum === value);
+		await waitForEditEnd();
 	};
 	const modes = (proof.modes = []);
 	for (const [mode, counts] of [

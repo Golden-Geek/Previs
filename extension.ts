@@ -1,6 +1,6 @@
 import { defineExtension, schema } from '@golden/sdk';
 import { problems } from './generation';
-import { composeGeneration, sampleGeneration, planRequest } from './materialize';
+import { composeScript, sampleScript, prepareScript } from './custom';
 
 const owner = 'studio.previs';
 const settings = 'studio.previs:settings';
@@ -12,52 +12,103 @@ const text = schema.string(1024);
 const triple = schema.list(schema.number(-1000, 1000), 3, 3);
 const id = schema.string(32);
 const seconds = schema.number(0, 86400);
-const proposal = schema.record([
+const sceneObjects = schema.field(
+	'objects',
+	schema.list(
+		schema.record([
+			schema.field('id', id),
+			schema.field(
+				'shape',
+				schema.enum([
+					'box',
+					'sphere',
+					'cylinder',
+					'cone',
+					'ring',
+					'terrain',
+					'pine',
+					'rock',
+					'cloud',
+					'bird',
+					'traveler',
+					'grove',
+					'flock',
+					'cloudbank',
+					'ridge'
+				])
+			),
+			schema.field('position', triple),
+			schema.field('rotation', triple),
+			schema.field('size', triple),
+			schema.field('color', triple)
+		]),
+		64,
+		0
+	)
+);
+const cameras = schema.field(
+	'cameras',
+	schema.list(
+		schema.record([
+			schema.field('cue', schema.integer(0, 63)),
+			schema.field('eye', triple),
+			schema.field('target', triple),
+			schema.field('fov', schema.number(10, 130))
+		]),
+		64,
+		1
+	)
+);
+const actions = schema.field(
+	'actions',
+	schema.list(
+		schema.record([
+			schema.field('target', id),
+			schema.field(
+				'channel',
+				schema.enum([
+					'position',
+					'rotation',
+					'size',
+					'color',
+					'emission',
+					'roughness',
+					'sky',
+					'horizon',
+					'floor',
+					'tint',
+					'sun',
+					'intensity',
+					'grid',
+					'roll'
+				])
+			),
+			schema.field('start', seconds),
+			schema.field('end', seconds),
+			schema.field('from', triple),
+			schema.field('to', triple)
+		]),
+		96
+	)
+);
+const script = schema.string(8192);
+const modelScene = schema.record([sceneObjects, cameras, actions, schema.field('script', script)]);
+const baked = schema.record([
 	schema.field(
 		'objects',
 		schema.list(
 			schema.record([
 				schema.field('id', id),
-				schema.field(
-					'shape',
-					schema.enum([
-						'box',
-						'sphere',
-						'cylinder',
-						'cone',
-						'ring',
-						'terrain',
-						'pine',
-						'rock',
-						'cloud',
-						'bird',
-						'traveler',
-						'grove',
-						'flock',
-						'cloudbank',
-						'ridge'
-					])
-				),
+				schema.field('shape', id),
 				schema.field('position', triple),
 				schema.field('rotation', triple),
 				schema.field('size', triple),
-				schema.field('color', triple)
+				schema.field('color', triple),
+				schema.field('vertices', schema.list(triple, 8, 3), false),
+				schema.field('faces', schema.list(triple, 8, 1), false)
 			]),
 			64,
-			1
-		)
-	),
-	schema.field(
-		'cameras',
-		schema.list(
-			schema.record([
-				schema.field('cue', schema.integer(0, 63)),
-				schema.field('eye', triple),
-				schema.field('target', triple),
-				schema.field('fov', schema.number(10, 130))
-			]),
-			64,
-			1
+			0
 		)
 	),
 	schema.field(
@@ -65,25 +116,7 @@ const proposal = schema.record([
 		schema.list(
 			schema.record([
 				schema.field('target', id),
-				schema.field(
-					'channel',
-					schema.enum([
-						'position',
-						'rotation',
-						'size',
-						'color',
-						'emission',
-						'roughness',
-						'sky',
-						'horizon',
-						'floor',
-						'tint',
-						'sun',
-						'intensity',
-						'grid',
-						'roll'
-					])
-				),
+				schema.field('channel', id),
 				schema.field('start', seconds),
 				schema.field('end', seconds),
 				schema.field('from', triple),
@@ -93,10 +126,18 @@ const proposal = schema.record([
 		)
 	)
 ]);
-
+const proposal = schema.record([
+	sceneObjects,
+	cameras,
+	actions,
+	schema.field('script', script, false),
+	schema.field('baked', baked, false),
+	schema.field('scriptIssue', schema.string(200), false)
+]);
 const frame = schema.integer(0, 86400000);
 const reviewFrames = schema.list(frame, 8, 1);
 const brief = schema.record([
+	schema.field('allow_script', schema.boolean(), false),
 	schema.field('fps', schema.integer(1, 1000), false),
 	schema.field('roll', schema.number(-360, 360), false),
 	schema.field('review_rounds', schema.integer(0, 5), false),
@@ -122,7 +163,7 @@ const brief = schema.record([
 ]);
 const issues = schema.list(schema.string(200), 12);
 const finished = schema.record([
-	schema.field('proposal', proposal),
+	schema.field('proposal', modelScene),
 	schema.field('issues', issues)
 ]);
 const vectorValue = schema.record([
@@ -158,13 +199,37 @@ const worldFields = schema.record([
 		false
 	)
 ]);
+const meshValue = schema.record([
+	schema.field(
+		'folder',
+		schema.record([
+			schema.field('vertex_0', vectorValue),
+			schema.field('vertex_1', vectorValue),
+			schema.field('vertex_2', vectorValue),
+			schema.field('vertex_3', vectorValue),
+			schema.field('vertex_4', vectorValue),
+			schema.field('vertex_5', vectorValue),
+			schema.field('vertex_6', vectorValue),
+			schema.field('vertex_7', vectorValue),
+			schema.field('face_0', vectorValue),
+			schema.field('face_1', vectorValue),
+			schema.field('face_2', vectorValue),
+			schema.field('face_3', vectorValue),
+			schema.field('face_4', vectorValue),
+			schema.field('face_5', vectorValue),
+			schema.field('face_6', vectorValue),
+			schema.field('face_7', vectorValue)
+		])
+	)
+]);
 const objectValue = schema.record([
+	schema.field('mesh', meshValue, false),
 	schema.field('key', textValue),
 	schema.field('group', textValue, false),
 	schema.field(
 		'shape',
 		schema.record([
-			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 10))]))
+			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 11))]))
 		])
 	),
 	schema.field('position', vectorValue),
@@ -267,7 +332,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.6.0',
+	version: '0.7.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -343,7 +408,7 @@ export default defineExtension({
 					handler: 'finish',
 					scope,
 					budget,
-					input: schema.document(proposal),
+					input: schema.document(modelScene),
 					output: schema.document(finished)
 				},
 				{
@@ -458,6 +523,17 @@ export default defineExtension({
 											{ variant_id: 'actions', label: 'Actions', value: { Enum: 'Actions' } }
 										]
 									}
+								}
+							},
+							{
+								id: 'allow_script',
+								label: 'Custom JavaScript',
+								help: 'Allow one generated script to build editable objects and motion in an isolated runtime. Playback uses only baked data.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Bool: false },
+									constraints: { policy: 'Reject' }
 								}
 							},
 							{
@@ -780,12 +856,12 @@ export default defineExtension({
 							{
 								id: 'shape',
 								label: 'Shape',
-								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone, 4 Ring, 5 Terrain, 6 Pine, 7 Rock, 8 Cloud, 9 Bird, 10 Traveler.',
+								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone, 4 Ring, 5 Terrain, 6 Pine, 7 Rock, 8 Cloud, 9 Bird, 10 Traveler, 11 Mesh.',
 								required: true,
 								definition: {
 									kind: 'parameter',
 									default: { Int: 1 },
-									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 10 } }
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 11 } }
 								}
 							},
 							{
@@ -855,6 +931,242 @@ export default defineExtension({
 										policy: 'Reject',
 										range: { kind: 'uniform', min: -1000, max: 1000 }
 									}
+								}
+							},
+							{
+								id: 'mesh',
+								label: 'Mesh',
+								help: 'Local vertices and triangle indices for Shape 11.',
+								required: true,
+								definition: {
+									kind: 'folder',
+									canBeDisabled: false,
+									fields: [
+										{
+											id: 'vertex_0',
+											label: 'Vertex 0',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_1',
+											label: 'Vertex 1',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_2',
+											label: 'Vertex 2',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_3',
+											label: 'Vertex 3',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_4',
+											label: 'Vertex 4',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_5',
+											label: 'Vertex 5',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_6',
+											label: 'Vertex 6',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'vertex_7',
+											label: 'Vertex 7',
+											help: 'Local XYZ, scaled by the object size.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: -0.5, max: 0.5 }
+												}
+											}
+										},
+										{
+											id: 'face_0',
+											label: 'Face 0',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_1',
+											label: 'Face 1',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_2',
+											label: 'Face 2',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_3',
+											label: 'Face 3',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_4',
+											label: 'Face 4',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_5',
+											label: 'Face 5',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_6',
+											label: 'Face 6',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										},
+										{
+											id: 'face_7',
+											label: 'Face 7',
+											help: 'Three vertex indices starting at zero. Repeat a vertex to hide the face.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Vec3: [0, 0, 0] },
+												constraints: {
+													policy: 'Reject',
+													range: { kind: 'uniform', min: 0, max: 7 }
+												}
+											}
+										}
+									]
 								}
 							},
 							{
@@ -1058,6 +1370,7 @@ export default defineExtension({
 						['directions', 'description'],
 						['directions', 'seed'],
 						['directions', 'review_rounds'],
+						['directions', 'allow_script'],
 						['camera', 'roll']
 					],
 					cueFields: [['scene'], ['motion'], ['camera'], ['cut']]
@@ -1156,7 +1469,23 @@ export default defineExtension({
 						['roughness'],
 						['emission'],
 						['cycle'],
-						['variant']
+						['variant'],
+						['mesh', 'vertex_0'],
+						['mesh', 'vertex_1'],
+						['mesh', 'vertex_2'],
+						['mesh', 'vertex_3'],
+						['mesh', 'vertex_4'],
+						['mesh', 'vertex_5'],
+						['mesh', 'vertex_6'],
+						['mesh', 'vertex_7'],
+						['mesh', 'face_0'],
+						['mesh', 'face_1'],
+						['mesh', 'face_2'],
+						['mesh', 'face_3'],
+						['mesh', 'face_4'],
+						['mesh', 'face_5'],
+						['mesh', 'face_6'],
+						['mesh', 'face_7']
 					],
 					instancesPerRow: 2,
 					spatial: {
@@ -1185,9 +1514,12 @@ export default defineExtension({
 		}
 	],
 	activate(ctx) {
-		ctx.services.bind('prepare', (brief) => planRequest(brief));
-		ctx.services.bind('finish', (proposal) => ({ proposal, issues: problems(proposal) }));
-		ctx.services.bind('sample-generation', sampleGeneration);
-		ctx.services.bind('compose-generation', (input) => composeGeneration(input));
+		ctx.services.bind('prepare', (brief) => prepareScript(brief));
+		ctx.services.bind('finish', (proposal) => ({
+			proposal,
+			issues: proposal.script ? [] : problems(proposal)
+		}));
+		ctx.services.bind('sample-generation', sampleScript);
+		ctx.services.bind('compose-generation', (input, { scripts }) => composeScript(input, scripts));
 	}
 });

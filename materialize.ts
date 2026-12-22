@@ -79,7 +79,19 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 	if (!Number.isSafeInteger(end) || end <= 0) throw Error('The sequence needs at least one frame.');
 	const instances: Distribution = [];
 	const pose = initialPose(proposal, brief, instances);
-	const objects = pose.objects.map((obj) => params(obj));
+	const objects = pose.objects.map((obj) => {
+		const fields = params(obj);
+		if (obj.shape.Int === 11) {
+			const part = proposal.objects.find((o) => o.id === obj.key.Str);
+			if (!part?.vertices || !part.faces) throw Error('Missing custom mesh.');
+			const mesh: Record<string, { Vec3: number[] }> = {};
+			for (let i = 0; i < 8; i++)
+				mesh['vertex_' + i] = { Vec3: [...(part.vertices[i] ?? [0, 0, 0])] };
+			for (let i = 0; i < 8; i++) mesh['face_' + i] = { Vec3: [...(part.faces[i] ?? [0, 0, 0])] };
+			Object.assign(fields, { mesh: { folder: params(mesh) } });
+		}
+		return fields;
+	});
 	const world: Record<string, WorldParam> = {};
 	const normalized = routed(proposal);
 	const actions = (id: string) =>

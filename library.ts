@@ -116,7 +116,7 @@ export function expansionIssues(plan: Proposal, seed: number, output?: Distribut
 	let count = plan.actions.filter((a) => a.target === 'world' || a.target === 'camera').length;
 	for (const [index, obj] of plan.objects.entries()) {
 		const actions = plan.actions.filter((a) => a.target === obj.id);
-		if (!vocabulary.includes(obj.shape))
+		if (!vocabulary.includes(obj.shape) && !(obj.shape === 'mesh' && obj.vertices && obj.faces))
 			return ['objects[' + index + '] has an unsupported shape.'];
 		const copies = instanceCount(obj.shape);
 		count += copies * actions.length;

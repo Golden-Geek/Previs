@@ -19,6 +19,8 @@ export type Proposal = {
 		rotation: Vector;
 		size: Vector;
 		color: Vector;
+		vertices?: readonly Vector[];
+		faces?: readonly Vector[];
 	}[];
 	cameras: readonly { cue: number; eye: Vector; target: Vector; fov: number }[];
 	actions: readonly {
@@ -140,6 +142,7 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 		if (issues.length < 12) issues.push(message);
 	};
 	const ids = new Set<string>();
+	if (!plan.objects.length) report('Add at least one object to the scene.');
 	if (brief?.cues.some((c) => c.motion.trim()) && !plan.actions.length)
 		report(
 			'No actions for the animation directions. Add the requested object motion or clear unused animation directions.'
