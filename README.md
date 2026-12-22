@@ -38,7 +38,15 @@ Edit a track's **From**, **To** and **Progress** curve to change the move. The d
 
 Use degrees for angles and linear RGB for color. Scalar properties read the first component. Drop the media into another Sequence to play it at the parent block's local time, including the source offset. This leaves the original playhead alone.
 
-The current generator creates camera shots and object position, rotation, size and color actions. Other bindings can be authored by hand. Animated 3D offsets and keyframe editing in the viewport remain in development. During a move the track overrides the corresponding base value.
+The current generator creates camera shots and object position, rotation, size and color actions. Other bindings can be authored by hand.
+
+## Edit motion in 3D
+
+Open **3D Editor** on the media row. Scrub or play the same timeline at the bottom of the viewport. Pause at the frame you want to edit. Select an object to highlight its blocks in the Sequence Editor, or select a block to work on its subject in 3D.
+
+- **Offset** moves the whole path. Drag a handle to adjust the base pose and both ends of each matching move, including disabled blocks.
+- Click **Offset** to switch to **Keyframe**. Drag a handle over an enabled move for that property. This creates a local correction with a key on each axis. Dragging again at that frame updates those keys. If there is no move for the handle, use Offset or add the track first. Use a frame at full weight for rotations.
+- Select the block in the Sequence Editor to edit its X, Y and Z curves. Their timing follows the block when you move a cue or stretch the block. The original **From**, **To** and **Progress** remain editable.
 
 ## Regroup without generating again
 
@@ -65,6 +73,7 @@ Run from the repository root with the pinned Node version and installed workspac
 node --test extensions/previs/tests/generation.test.mjs
 node extensions/previs/tests/playback.mjs .local-previs-playback
 node extensions/previs/tests/grouping.mjs .local-previs-grouping
+node extensions/previs/tests/viewport.mjs .local-previs-viewport
 node extensions/previs/tests/workbench.mjs .local-previs-dialog
 node extensions/previs/tests/workbench.mjs .local-previs-live google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-offline
