@@ -6,6 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { animatedScene } from './animated-scene.mjs';
+import { organize } from '../folders.ts';
 import { materialize } from '../materialize.ts';
 
 const live = process.argv[3];
@@ -81,7 +82,7 @@ const snapshot = (media) => operation('mediaGenerationInputs', { media, focus: t
 const begin = async (media) => {
 	await open(media);
 	if (!live && stage === 'selection') await dialog.getByLabel('Use current scene').check();
-	await button('Edit selection').click({ timeout: 5000 });
+	await button('Revise scene').click({ timeout: 5000 });
 	await dialog.getByLabel('Requested changes').waitFor({ timeout: 3000 });
 };
 proof.runs = [];
@@ -90,7 +91,7 @@ async function review(prompt, changes, names) {
 	await dialog.getByLabel('Requested changes').fill(prompt);
 	const start = performance.now();
 	await button('Suggest changes').click({ timeout: 3000 });
-	await button('Apply selection').waitFor({ timeout: live ? 180000 : 5000 });
+	await button('Apply changes').waitFor({ timeout: live ? 180000 : 5000 });
 	const ms = Math.round(performance.now() - start);
 	const usage = await dialog.locator('small').filter({ hasText: 'input tokens' }).innerText();
 	const run = { stage, ms, usage };
@@ -122,7 +123,7 @@ async function review(prompt, changes, names) {
 	proof.runs.push(run);
 	console.log(run);
 	await dialog.screenshot({ path: path.join(root, stage + '.png') });
-	await button('Apply selection').click();
+	await button('Apply changes').click();
 	await dialog.waitFor({ state: 'hidden', timeout: 3000 });
 	await refresh();
 }
@@ -153,7 +154,12 @@ try {
 	const draft = materialize(proposal, input, input.fps);
 	for (const object of draft.settings.objects.collection.slice(1))
 		object.group = { parameter: { Str: 'pair' } };
-	await operation('applyExtensionPatch', { media, guard, ...draft });
+	await operation('applyExtensionPatch', {
+		media,
+		guard,
+		...draft,
+		settings: organize(draft.settings)
+	});
 	await refresh();
 	const subject = collectionRows(children, child(node(settings.uuid), 'objects'))[0];
 	const position = child(subject, 'position');
@@ -222,9 +228,14 @@ try {
 		)
 		.click();
 	await begin(media);
-	const picked = dialog.locator('.targets input:checked');
+	const picked = dialog.locator('.targets .target-row:not(:has(.folder-toggle)) input:checked');
 	assert.equal(await picked.count(), 1);
-	assert.match(await dialog.locator('.targets label:has(input:checked)').innerText(), /ball/);
+	assert.match(
+		await dialog
+			.locator('.targets .target-row:not(:has(.folder-toggle)) label:has(input:checked)')
+			.innerText(),
+		/ball/i
+	);
 	await dialog.screenshot({ path: path.join(root, 'selection-input.png') });
 	await review(
 		'Change only the selected object color to pure green RGBA [0,1,0,1].',
@@ -243,6 +254,20 @@ try {
 		await begin(media);
 		while (await picked.count()) await picked.first().uncheck();
 	};
+	if (!live) {
+		stage = 'whole-scene';
+		await mention();
+		await dialog.getByText('Whole scene', { exact: true }).waitFor();
+		await review(
+			'Let the ball glow with emission 1.',
+			[{ slot: 0, field: 'emission', value: [1] }],
+			['ball', 'west', 'east']
+		);
+		assert.equal((await rows())[0].values.emission.Float, 1);
+		await undo();
+		await refresh();
+		await check();
+	}
 	stage = 'group';
 	await mention();
 	const request = dialog.getByLabel('Requested changes');
@@ -250,6 +275,13 @@ try {
 	assert(await button('Suggest changes').isDisabled());
 	await request.fill('Adjust @track:camera.Eye');
 	assert(await button('Suggest changes').isDisabled());
+	await request.fill('');
+	assert.deepEqual(
+		original.find((row) => row.name === 'west').folders.map((folder) => folder.label),
+		['Props', 'Pair']
+	);
+	await dialog.getByRole('checkbox', { name: 'Pair', exact: true }).check();
+	assert.equal(await picked.count(), 2);
 	await review(
 		'Set emission to 2 on both objects in @group:pair. Change nothing else.',
 		[0, 1].map((slot) => ({ slot, field: 'emission', value: [2] })),

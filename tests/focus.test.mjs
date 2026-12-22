@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	focusedChanges,
 	focusedInput,
+	focusTree,
 	resolveFocus,
 	selection
 } from '../../../apps/mapgyver/ui/src/lib/media/focus.ts';
@@ -55,6 +56,60 @@ test('selection follows parameter parents and clips, skipping unrelated rows', (
 		graph: { state: { parentById: new Map([[2, 1]]) } }
 	};
 	assert.deepEqual(selection(session, rows), ['a', 'c']);
+});
+test('a scene revision without targets shares the objects and keeps motion tracks opt-in', () => {
+	const scope = resolveFocus(rows, [], 'Brighten the scene');
+	assert.equal(scope.wholeScene, true);
+	assert.deepEqual(scope.targets, rows.slice(0, 2));
+	assert.equal(focusedInput('Brighten the scene', scope.targets).rows.length, 2);
+	assert.deepEqual(resolveFocus(rows, [], 'Brighten @missing').targets, []);
+	assert.equal(resolveFocus(rows, [], 'Brighten @missing').wholeScene, false);
+});
+test('the revision picker keeps authored folders, selection and filtering in scene order', () => {
+	const carriage = { id: 'carriage', label: 'Carriage' };
+	const seats = { id: 'seats', label: 'Seats' };
+	const other = { id: 'other', label: 'Seats' };
+	const nested = [
+		{ ...object, id: 'front', name: 'frontSeat', folders: [carriage, seats] },
+		{ ...object, id: 'rear', name: 'rearSeat', folders: [carriage, seats] },
+		{ ...object, id: 'spare', name: 'spareSeat', folders: [other] },
+		track
+	];
+	const entries = focusTree(nested, '', new Set());
+	assert.deepEqual(
+		entries.map(({ id, depth }) => [id, depth]),
+		[
+			['carriage', 0],
+			['seats', 1],
+			['front', 2],
+			['rear', 2],
+			['other', 0],
+			['spare', 1],
+			['c', 0]
+		]
+	);
+	assert.equal(entries[2].label, 'Front Seat');
+	assert.deepEqual(entries[1].members, ['front', 'rear']);
+	assert.deepEqual(
+		focusTree(nested, '', new Set(['carriage'])).map((row) => row.id),
+		['carriage', 'other', 'spare', 'c']
+	);
+	const filtered = focusTree(nested, 'front', new Set(['carriage']));
+	assert.deepEqual(
+		filtered.map((row) => row.id),
+		['carriage', 'seats', 'front']
+	);
+	assert.deepEqual(filtered[1].members, ['front', 'rear']);
+	const session = {
+		selectedNodesIds: [1],
+		getNodeData: () => ({ uuid: 'seats' }),
+		graph: { state: { parentById: new Map() } }
+	};
+	assert.deepEqual(selection(session, nested), ['front', 'rear']);
+	assert.deepEqual(
+		resolveFocus(nested, [], 'Recolor @group:"Carriage/Seats"').targets.map((row) => row.id),
+		['front', 'rear']
+	);
 });
 test('provider sees only selected values, while local patch retains UUID, kind and before value', () => {
 	const request = focusedInput('  adjust  ', [track]);
