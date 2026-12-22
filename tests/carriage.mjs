@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence directory. Pass a model ID to test LM Studio.
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -296,7 +297,7 @@ try {
 	}
 	await refresh();
 	const project = path.join(root, 'Carriage.mapgyver');
-	const objects = () => children(child(settings(), 'objects'));
+	const objects = () => collectionRows(children, child(settings(), 'objects'));
 	proof.objects = objects().map((o) => ({
 		id: child(o, 'key').data.param.value.Str,
 		shape: child(o, 'shape').data.param.value.Int

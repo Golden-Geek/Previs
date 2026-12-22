@@ -1,3 +1,4 @@
+import { organize } from './folders';
 import { defineExtension, schema } from '@golden/sdk';
 import { focusPrompt, validateFocus } from './focus';
 import { problems } from './generation';
@@ -387,7 +388,19 @@ const pose = schema.record([
 	schema.field('camera', schema.record([schema.field('folder', cameraFields)])),
 	schema.field(
 		'objects',
-		schema.record([schema.field('collection', schema.list(objectValue, 64, 1))])
+		schema.record([
+			schema.field(
+				'grouped',
+				schema.list(
+					schema.record([
+						schema.field('path', schema.list(schema.string(128), 2)),
+						schema.field('fields', objectValue)
+					]),
+					64,
+					1
+				)
+			)
+		])
 	)
 ]);
 const composed = schema.record([
@@ -484,7 +497,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.19.0',
+	version: '0.20.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -519,7 +532,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 14 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 15 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -638,7 +651,7 @@ export default defineExtension({
 			id: 'studio.previs:settings',
 			label: 'Previs',
 			help: '',
-			schema: 3,
+			schema: 4,
 			fields: [
 				{
 					id: 'directions',
@@ -1080,6 +1093,7 @@ export default defineExtension({
 						kind: 'collection',
 						minRows: 0,
 						initialRows: 1,
+						folderDepth: 2,
 						rowCanBeDisabled: true,
 						maxRows: 128,
 						fields: [
@@ -1855,6 +1869,7 @@ export default defineExtension({
 								{
 									id: 'cube',
 									label: 'Cube',
+									folders: ['Props', 'Primitives'],
 									values: [
 										{ field: 'shape', value: { Int: 0 } },
 										{ field: 'group', value: { Str: 'props' } }
@@ -1863,6 +1878,7 @@ export default defineExtension({
 								{
 									id: 'sphere',
 									label: 'Sphere',
+									folders: ['Props', 'Primitives'],
 									values: [
 										{ field: 'shape', value: { Int: 1 } },
 										{ field: 'group', value: { Str: 'props' } }
@@ -1871,6 +1887,7 @@ export default defineExtension({
 								{
 									id: 'cylinder',
 									label: 'Cylinder',
+									folders: ['Props', 'Primitives'],
 									values: [
 										{ field: 'shape', value: { Int: 2 } },
 										{ field: 'group', value: { Str: 'props' } }
@@ -1879,6 +1896,7 @@ export default defineExtension({
 								{
 									id: 'cone',
 									label: 'Cone',
+									folders: ['Props', 'Primitives'],
 									values: [
 										{ field: 'shape', value: { Int: 3 } },
 										{ field: 'group', value: { Str: 'props' } }
@@ -1887,6 +1905,7 @@ export default defineExtension({
 								{
 									id: 'ring',
 									label: 'Ring',
+									folders: ['Props', 'Primitives'],
 									values: [
 										{ field: 'shape', value: { Int: 4 } },
 										{ field: 'group', value: { Str: 'props' } }
@@ -1895,6 +1914,7 @@ export default defineExtension({
 								{
 									id: 'omni',
 									label: 'Omni light',
+									folders: ['Lighting'],
 									values: [
 										{ field: 'shape', value: { Int: 12 } },
 										{ field: 'group', value: { Str: 'lights' } },
@@ -1908,6 +1928,7 @@ export default defineExtension({
 								{
 									id: 'spot',
 									label: 'Spot light',
+									folders: ['Lighting'],
 									values: [
 										{ field: 'shape', value: { Int: 13 } },
 										{ field: 'group', value: { Str: 'lights' } },
@@ -1921,6 +1942,7 @@ export default defineExtension({
 								{
 									id: 'directional',
 									label: 'Directional light',
+									folders: ['Lighting'],
 									values: [
 										{ field: 'shape', value: { Int: 14 } },
 										{ field: 'group', value: { Str: 'lights' } },
@@ -1934,6 +1956,7 @@ export default defineExtension({
 								{
 									id: 'terrain',
 									label: 'Terrain',
+									folders: ['Environment', 'Landscape'],
 									values: [
 										{ field: 'shape', value: { Int: 5 } },
 										{ field: 'group', value: { Str: 'environment' } }
@@ -1942,6 +1965,7 @@ export default defineExtension({
 								{
 									id: 'pine',
 									label: 'Pine',
+									folders: ['Environment', 'Vegetation'],
 									values: [
 										{ field: 'shape', value: { Int: 6 } },
 										{ field: 'group', value: { Str: 'environment' } }
@@ -1950,6 +1974,7 @@ export default defineExtension({
 								{
 									id: 'rock',
 									label: 'Rock',
+									folders: ['Environment', 'Landscape'],
 									values: [
 										{ field: 'shape', value: { Int: 7 } },
 										{ field: 'group', value: { Str: 'environment' } }
@@ -1958,6 +1983,7 @@ export default defineExtension({
 								{
 									id: 'cloud',
 									label: 'Cloud',
+									folders: ['Environment', 'Sky'],
 									values: [
 										{ field: 'shape', value: { Int: 8 } },
 										{ field: 'group', value: { Str: 'environment' } }
@@ -1966,6 +1992,7 @@ export default defineExtension({
 								{
 									id: 'bird',
 									label: 'Bird',
+									folders: ['Actors', 'Birds'],
 									values: [
 										{ field: 'shape', value: { Int: 9 } },
 										{ field: 'group', value: { Str: 'actors' } }
@@ -1974,6 +2001,7 @@ export default defineExtension({
 								{
 									id: 'traveler',
 									label: 'Traveler',
+									folders: ['Actors', 'Characters'],
 									values: [
 										{ field: 'shape', value: { Int: 10 } },
 										{ field: 'group', value: { Str: 'actors' } }
@@ -2014,10 +2042,15 @@ export default defineExtension({
 			proposal,
 			issues: proposal.script ? [] : problems(proposal)
 		}));
-		ctx.services.bind('sample-generation', sampleScript);
-		ctx.services.bind('compose-generation', async (input, { scripts }) => ({
-			...(await composeScript(input, scripts)),
-			allowImageReview: input.request.visual_review === true
+		ctx.services.bind('sample-generation', (input) => ({
+			settings: organize(sampleScript(input).settings)
 		}));
+		ctx.services.bind('compose-generation', async (input, { scripts }) => {
+			const draft = await composeScript(input, scripts);
+			const allowImageReview = input.request.visual_review === true;
+			if ('settings' in draft && draft.settings)
+				return { ...draft, settings: organize(draft.settings), allowImageReview };
+			return { ...draft, settings: undefined, allowImageReview };
+		});
 	}
 });

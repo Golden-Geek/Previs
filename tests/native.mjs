@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence path and optional LM Studio model id.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -169,7 +170,7 @@ try {
 	assert.equal(outputs[1].meta.enabled, false);
 	const depth = { media, channel: outputs[1].uuid };
 	const settings = child(child(node(media), 'parameters'), 'extension_settings');
-	const subject = children(child(settings, 'objects'))[0];
+	const subject = collectionRows(children, child(settings, 'objects'))[0];
 	const render = child(settings, 'render');
 	const orange = ([r, g, b]) => r > g + 25 && g > b;
 	await sample(color, 'shaded', orange);
@@ -388,7 +389,7 @@ try {
 		await until(() => !node(subject.uuid) && !node(clip));
 		assert.deepEqual(brief(), input);
 		const check = () => {
-			const rows = children(child(node(settings.uuid), 'objects'));
+			const rows = collectionRows(children, child(node(settings.uuid), 'objects'));
 			assert.equal(rows.length, 1);
 			assert.equal(child(rows[0], 'key').data.param.value.Str, proposal.objects[0].id);
 			const groups = layers();

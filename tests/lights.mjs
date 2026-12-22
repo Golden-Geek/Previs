@@ -1,9 +1,10 @@
+import { collectionRows } from './rows.mjs';
 // Native menu, output, edit history and persistence. No AI credentials or downloads.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { animatedScene } from './animated-scene.mjs';
-import { materialize } from '../materialize.ts';
+import { groupedPatch } from './rows.mjs';
 const {
 	native,
 	root,
@@ -48,7 +49,7 @@ async function choose(label) {
 try {
 	await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').waitFor();
 	const { media, settings, ref, input, proposal } = await ballScene();
-	const rows = () => children(child(node(settings.uuid), 'objects'));
+	const rows = () => collectionRows(children, child(node(settings.uuid), 'objects'));
 	const find = (id) => rows().find((n) => child(n, 'key').data.param.value.Str === id);
 	const field = (id, name) => child(find(id), name);
 	const edit = (id, name, value) => set(field(id, name), value);
@@ -135,7 +136,7 @@ try {
 	await operation('applyExtensionPatch', {
 		media,
 		guard,
-		...materialize(proposal, input, input.fps)
+		...groupedPatch(proposal, input, input.fps)
 	});
 	await refresh();
 	assert.equal(field('keyLight', 'power').data.param.value.Float, 0);

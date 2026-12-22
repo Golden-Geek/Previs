@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Optional Windows trial with synthetic prompts, a fresh profile and explicit visual review.
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -104,7 +105,7 @@ try {
 	await refresh();
 	assert((await post('project-save', { path: path.join(root, 'Kite.mapgyver') })).ok);
 	proof.authored = await inspectMotion(scene, ref);
-	const actors = children(child(settings(), 'objects'));
+	const actors = collectionRows(children, child(settings(), 'objects'));
 	const kite = actors.find((a) => child(a, 'shape').data.param.value.Int === 11);
 	assert(kite);
 	proof.kite = {

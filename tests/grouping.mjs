@@ -1,10 +1,11 @@
+import { collectionRows } from './rows.mjs';
 // Offline Sequence Editor qualification on two installed packages.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
-import { materialize } from '../materialize.ts';
+import { groupedPatch } from './rows.mjs';
 
 const {
 	native,
@@ -180,9 +181,9 @@ try {
 		from: [1, 1, 1],
 		to: [1.2, 1.2, 1.2]
 	});
-	await operation('applyExtensionPatch', { media, guard, ...materialize(proposal, input, 60) });
+	await operation('applyExtensionPatch', { media, guard, ...groupedPatch(proposal, input, 60) });
 	await refresh();
-	const members = () => children(child(settings(media), 'objects'));
+	const members = () => collectionRows(children, child(settings(media), 'objects'));
 	for (const [i, obj] of members().entries())
 		await set(child(obj, 'group'), { Str: i === 2 ? 'Sky' : 'Flock' });
 	const rook = () => clips(layers(media)[1])[0];

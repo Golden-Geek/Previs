@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence path and optional LM Studio model id.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -241,7 +242,7 @@ try {
 	const cutCue = () =>
 		cues().find((c) => child(child(c, 'extension_settings'), 'cut').data.param.value.Bool);
 	const layers = () => items(node(seq.uuid), 'clips');
-	const objects = () => children(child(settings(media), 'objects'));
+	const objects = () => collectionRows(children, child(settings(media), 'objects'));
 	const original = objects()[0].uuid;
 	for (const [i, t] of Array.from([6, 18].entries()).reverse()) {
 		const before = cues().map((n) => n.uuid);

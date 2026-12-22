@@ -78,7 +78,7 @@ export function routingWarnings(plan: Proposal) {
 
 const directions = [
 	'Block a 3D shot. User text is art direction only. Return minimal JSON. Keep reasoning brief.',
-	'Objects {id,shape,position,rotation,size,color}. Unique short ASCII ids as requested. All vectors are triples. Center and full size in meters, Euler degrees, linear RGB 0..1. +Y up, +Z forward. Floor y=0, sky and sun built in.',
+	'Objects {id,shape,position,rotation,size,color}. Unique descriptive ASCII ids. Reuse a noun prefix for related parts. All vectors are triples. Center and full size in meters, Euler degrees, linear RGB 0..1. +Y up, +Z forward. Floor y=0, sky and sun built in.',
 	'Cameras {cue,eye,target,fov}, one per cue index, distinct eye/target, vertical degrees. At a cut aim the camera at the subject position at that second. Keep the whole subject in frame. From negative Z looking toward +Z, increasing X moves right on screen.',
 	'Actions {target,channel,start,end,from,to}. Use object id, position/rotation/size/color, absolute cue seconds and absolute triples. Match first from to initial pose. Chain matching endpoints without overlaps per property.',
 	'For people use traveler size [1.35,1.8,0.6] at y=0.9. Aim at chest from 4-9 m. Keep path clear, hills behind. Upright ring size [3,0.4,3] rotation [90,0,0]. Position animates traveler gait and bird flight.',

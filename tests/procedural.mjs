@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence directory and a native-video host.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -111,7 +112,7 @@ try {
 	const ref = await create('previs'),
 		{ media } = ref;
 	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
-	const objects = () => children(child(settings(), 'objects'));
+	const objects = () => collectionRows(children, child(settings(), 'objects'));
 	const layers = () => items(seq(ref), 'clips');
 	const cues = () => items(child(seq(ref), 'cues'), 'cue');
 	const original = objects()[0].uuid;

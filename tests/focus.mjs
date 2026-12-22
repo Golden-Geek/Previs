@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence path and an optional LM Studio model.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -153,7 +154,7 @@ try {
 		object.group = { parameter: { Str: 'pair' } };
 	await operation('applyExtensionPatch', { media, guard, ...draft });
 	await refresh();
-	const subject = children(child(node(settings.uuid), 'objects'))[0];
+	const subject = collectionRows(children, child(node(settings.uuid), 'objects'))[0];
 	const position = child(subject, 'position');
 	await seek(ref, 720);
 	await operation('editSpatialMotion', {

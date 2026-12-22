@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence directory. No model or network required.
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { animatedScene } from './animated-scene.mjs';
-import { materialize } from '../materialize.ts';
+import { groupedPatch } from './rows.mjs';
 const {
 	ballScene,
 	native,
@@ -36,10 +37,10 @@ try {
 	await operation('applyExtensionPatch', {
 		media,
 		guard,
-		...materialize(proposal, input, input.fps)
+		...groupedPatch(proposal, input, input.fps)
 	});
 	await refresh();
-	const subject = children(child(node(settings.uuid), 'objects'))[0];
+	const subject = collectionRows(children, child(node(settings.uuid), 'objects'))[0];
 	const position = child(subject, 'position');
 	const clip = items(items(seq(ref), 'clips')[1], 'clip')[0];
 	const track = children(child(child(clip, 'extension_settings'), 'tracks'))[0];

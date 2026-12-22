@@ -1,8 +1,8 @@
-# Previs 0.19.0
+# Previs 0.20.0
 
-Install [Previs](dist/Previs-0.19.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.14`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.20.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.15`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
-This version uses scene schema 3 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
+This version uses scene schema 4 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -14,6 +14,10 @@ This version uses scene schema 3 and animation clip schema 2. Open the updated 1
 4. Color starts enabled. Enable Depth separately in Channels, set the far distance above the near distance and invert if needed. The shader uses linear distance along the camera's forward axis. Configure any recording manually.
 
 ### Editing the scene
+
+After generation the 3D Editor sorts objects into Golden folders. Open **Set → Left** to find the left luggage rack in the carriage example, **Props → Luggage** for bags, or **Environment → Passing scenery** for the animated exterior. Click the arrow beside a folder to collapse it. Searching for an object ID like `left_rack` reveals the path even inside a collapsed branch. Clearing the search restores the previous view.
+
+Preset additions open their destination automatically. Cubes and spheres go under **Props → Primitives** and light sources under **Lighting**. The starter sphere stays at the root until generation. Empty branches disappear from the outliner. Automatic placement uses shapes, repeated ID prefixes, English part names and procedural sets. Folders organize the view independently of the Group parameter used by timeline layers and focused mentions.
 
 The outliner uses object IDs to label unnamed rows. Search for either the displayed name or the ID. Use the switch to the left of the object to disable it in the scene. The eye controls its editor gizmo. The trash button removes the object. You can remove every object and keep the camera, sky and floor. Press **+** to add an object to the empty scene. Undo restores removed objects and their motion. Avoid reusing a removed ID manually because its tracks stay in the timeline.
 

@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Native menu, output, edit history and persistence. No AI credentials or downloads.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -69,7 +70,7 @@ try {
 	const guard = async () => (await operation('extensionInputs', { media })).guard;
 	const apply = async (item, g) =>
 		operation('applyExtensionPatch', { media, guard: g ?? (await guard()), settings: {}, item });
-	const rows = () => children(child(node(settings.uuid), 'objects'));
+	const rows = () => collectionRows(children, child(node(settings.uuid), 'objects'));
 	const key = (n) => child(n, 'key').data.param.value.Str;
 	const find = (id) => rows().find((n) => key(n) === id);
 	assert.equal(rows().length, 1);
@@ -124,11 +125,26 @@ try {
 		({ red, x }) => red > 500 && Math.abs(x - proof.samples.before.x) < 1
 	);
 	await choose('Cube');
+	const folder = (parent, label) => children(parent).find((n) => n.meta.label === label);
+	const props = () => folder(child(node(settings.uuid), 'objects'), 'Props');
+	const primitives = () => folder(props(), 'Primitives');
+	assert(!props().meta.can_be_disabled && !primitives().meta.can_be_disabled);
+	assert.deepEqual(primitives().children, [find('cube1').node_id]);
+	const collapse = async (label) => {
+		const entry = panel
+			.locator('[data-scene-kind="folder"]')
+			.filter({ has: page.getByText(label, { exact: true }) });
+		await entry.locator('.has-arrow > div[aria-hidden="true"]').first().click({ timeout: 3000 });
+	};
+	await collapse('Props');
+	await button('Remove Cube 1').waitFor({ state: 'hidden', timeout: 3000 });
 	assert.equal(child(find('cube1'), 'shape').data.param.value.Int, 0);
 	await set(child(find('cube1'), 'position'), { Vec3: [3, 1, 0] });
 	await set(child(find('cube1'), 'color'), { Color: [0.12, 0.65, 0.85, 1] });
 	await choose('Sphere');
 	assert.equal(child(find('sphere1'), 'shape').data.param.value.Int, 1);
+	assert.deepEqual(primitives().children, [find('cube1').node_id, find('sphere1').node_id]);
+	proof.folderIds = [props().uuid, primitives().uuid];
 	await set(child(find('sphere1'), 'position'), { Vec3: [-3, 1, 0] });
 	await set(child(find('sphere1'), 'color'), { Color: [0.15, 0.85, 0.24, 1] });
 	await check(
@@ -180,6 +196,7 @@ try {
 	assert(!node(media));
 	await post('project-load', { path: project });
 	await refresh();
+	assert.deepEqual([props().uuid, primitives().uuid], proof.folderIds);
 	assert(find('cube1').meta.can_be_disabled && !find('cube1').meta.enabled);
 	assert.equal(child(find('cube1'), 'position').data.param.value.Vec3[0], 3);
 	assert.deepEqual(
@@ -209,7 +226,17 @@ try {
 	await button('Remove Tile 1').waitFor({ timeout: 3500 });
 	await refresh();
 	const tiles = () =>
-		children(child(child(child(node(tile.media), 'parameters'), 'extension_settings'), 'tiles'));
+		collectionRows(
+			children,
+			child(child(child(node(tile.media), 'parameters'), 'extension_settings'), 'tiles')
+		);
+	const allTiles = child(
+		child(child(node(tile.media), 'parameters'), 'extension_settings'),
+		'tiles'
+	);
+	const inlays = folder(folder(allTiles, 'Design'), 'Inlays');
+	assert(!inlays.meta.can_be_disabled && inlays.children.length === 1);
+	proof.independentFolders = ['Design', 'Inlays'];
 	proof.tileDepths = tiles().map((n) => child(n, 'z').data.param.value.Float);
 	assert(proof.tileDepths.some((v) => Math.abs(v - 0.65) < 0.001));
 	await button('Remove Tile 1').click();
@@ -272,11 +299,42 @@ try {
 	await lane.screenshot({ path: path.join(root, 'cues.png') });
 	await open(example);
 	const tree = panel.getByRole('tree', { name: 'Scene objects' });
-	const names = await tree.locator('.outliner-item-label').allTextContents();
+	const labels = () => tree.locator('.outliner-item-label').allTextContents();
+	const names = await tree
+		.locator('[data-scene-kind]:not([data-scene-kind="folder"]) .outliner-item-label')
+		.allTextContents();
+	const branches = await tree
+		.locator('[data-scene-kind="folder"] .outliner-item-label')
+		.allTextContents();
+	console.log('folders', branches);
+	for (const name of ['Props', 'Luggage', 'Set', 'Left', 'Environment', 'Passing scenery'])
+		assert(branches.includes(name), name);
 	console.log('labels', names.slice(0, 8));
 	assert(names.length === 65 && names.every((t) => t && !/^Row(?: |$)/.test(t)));
 	assert(names.includes('Left rack') && names.includes('Lamp 0'));
-	proof.carriage = { titles, count: names.length, sample: names.slice(0, 12) };
+	await collapse('Set');
+	assert(!(await labels()).includes('Left rack'));
+	const search = panel.getByRole('searchbox', { name: 'Search scene' });
+	await search.fill('left_rack');
+	assert.deepEqual(await labels(), ['Set', 'Left', 'Left rack']);
+	await search.fill('');
+	assert(!(await labels()).includes('Left rack'));
+	await collapse('Set');
+	assert((await labels()).includes('Left rack'));
+	for (const label of ['Structure', 'Left', 'Right', 'Windows', 'Doors', 'Fixtures'])
+		if (branches.includes(label)) await collapse(label);
+	proof.carriage = {
+		titles,
+		count: names.length,
+		branches,
+		search: ['Set', 'Left', 'Left rack'],
+		sample: names.slice(0, 12)
+	};
+	proof.cases.push(
+		'collapsed branch search and restore',
+		'preset opens collapsed ancestors',
+		'stable folder identities'
+	);
 	await panel.locator('aside.outliner').screenshot({ path: path.join(root, 'carriage.png') });
 	await verifyHost();
 	assert.deepEqual(errors, []);

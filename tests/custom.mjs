@@ -1,3 +1,4 @@
+import { collectionRows } from './rows.mjs';
 // Run from the repository root with a fresh evidence directory and a native-video host.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -84,7 +85,7 @@ try {
 	const { ref, media } = await ballScene();
 	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
 	const direction = (k) => child(child(settings(), 'directions'), k);
-	const object = () => children(child(settings(), 'objects'))[0];
+	const object = () => collectionRows(children, child(settings(), 'objects'))[0];
 	const layers = () => items(seq(ref), 'clips');
 	const mesh = () => child(object(), 'mesh');
 	const original = object().uuid;
