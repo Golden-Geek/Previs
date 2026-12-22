@@ -53,6 +53,8 @@ const server = createServer(async (req, res) => {
 				'auto-visual',
 				'opening-jump',
 				'review-lost',
+				'review-retained',
+				'guided',
 				'review-late',
 				'review-fit'
 			].includes(stage)
@@ -127,6 +129,27 @@ const server = createServer(async (req, res) => {
 			to: [0, 1, 1]
 		});
 		output.cameras[0].target[0] = output.cameras[0].eye[0] = 40;
+	}
+	if (['review-retained', 'auto-retained', 'guided'].includes(stage)) {
+		output.cameras[0].eye[2] = 8;
+		output.cameras[1].eye[2] = -36;
+		if (input.repair && stage === 'auto-retained') output.actions = [];
+		if (input.repair && stage === 'review-retained') output.actions[0].end = 21;
+	}
+	if (stage === 'auto-times') {
+		const [a, b] = output.cameras;
+		output.cameras = [a, { ...a, cue: 6 }, { ...b, cue: 18 }, { ...b, cue: 30 }];
+	}
+	if (stage === 'auto-split') {
+		output.cameras[0].eye[2] = 8;
+		output.cameras[1].eye[2] = -36;
+		const [move] = output.actions;
+		output.actions = input.repair
+			? []
+			: [
+					{ ...move, start: 0, end: 6, to: [0, 1, 1] },
+					{ ...move, from: [0, 1, 1] }
+				];
 	}
 	if (stage === 'review-fit') {
 		output.actions[0].to[0] = 5.6;
@@ -1031,12 +1054,60 @@ try {
 		};
 		await button('Cancel').click();
 		await closed();
+		const textStart = await startAuto('auto-retained', 1);
+		await dialog.getByText(/Kept the previous draft and fitted both cameras/).waitFor();
+		await review();
+		const restored = await pixels();
+		assert.equal(calls.length, textStart + 2);
+		assert(!calls.slice(textStart).some((c) => c.frames || c.references));
+		assert.match(calls.at(-1).repair.diagnostics.join(' '), /Expected left to right/);
+		assert.match(calls.at(-1).repair.diagnostics.join(' '), /closer shot/);
+		assert(restored[2].centerX < restored[3].centerX && restored[3].centerX < restored[4].centerX);
+		assert(restored[5].subjectHeight > 0.6);
+		proof.automatic.retained = {
+			pixels: restored,
+			diagnostics: calls.at(-1).repair.diagnostics,
+			status: await dialog.innerText()
+		};
+		await save('auto-retained');
+		await button('Cancel').click();
+		await closed();
+		const timesStart = await startAuto('auto-times', 1);
+		await dialog.getByText(/Matched camera cue times/).waitFor();
+		await review();
+		assert.equal(calls.length, timesStart + 2);
+		assert.match(calls.at(-1).repair.diagnostics.join(' '), /Missing camera at cue 1/);
+		proof.automatic.timestamps = {
+			status: await dialog.innerText(),
+			diagnostics: calls.at(-1).repair.diagnostics,
+			pixels: await pixels()
+		};
+		await button('Cancel').click();
+		await closed();
+		const splitStart = await startAuto('auto-split', 1);
+		await dialog.getByText(/Joined the moves into one position block/).waitFor();
+		await review();
+		const joined = await pixels();
+		assert.equal(calls.length, splitStart + 2);
+		const reasons = calls.at(-1).repair.diagnostics;
+		assert.match(reasons.join(' '), /one position action.*2/);
+		assert.match(reasons.join(' '), /Expected left to right/);
+		assert.deepEqual(joined, restored);
+		proof.automatic.joined = {
+			pixels: joined,
+			diagnostics: reasons,
+			status: await dialog.innerText()
+		};
+		await save('joined');
+		await button('Cancel').click();
+		await closed();
 		const sentSheets = [];
 		proof.revisionChecks = {};
 		for (const [name, reason] of [
 			['review-lost', /Frame 0.*outside/],
 			['review-late', /move by 18s/],
-			['review-fit', /Reframed the opening/]
+			['review-fit', /Reframed the opening/],
+			['review-retained', /Kept the previous draft and fitted both cameras/]
 		]) {
 			stage = name;
 			await open(media);
@@ -1053,7 +1124,12 @@ try {
 			assert.equal(images.at(-1), prior);
 			assert.equal(calls.length, start + 1);
 			assert.equal(await button('Apply changes').count(), 1);
-			if (name === 'review-fit') {
+			if (name === 'review-fit' || name === 'review-retained') {
+				if (name === 'review-retained') {
+					assert.match(calls.at(-1).repair.diagnostics.join(' '), /Expected left to right/);
+					assert(samples[5].subjectHeight > 0.6);
+					assert.deepEqual(samples, restored);
+				}
 				assert.notEqual(retained, prior);
 				assert(samples.every((p) => p.margin > 0 && p.redPixels > 30));
 				assert(samples[2].centerX < samples[3].centerX && samples[3].centerX < samples[4].centerX);
@@ -1068,7 +1144,7 @@ try {
 				layers().map((l) => l.uuid),
 				priorLayers
 			);
-			if (name === 'review-late') {
+			if (name === 'review-late' || name === 'review-retained') {
 				await button('Apply changes').click();
 				await closed();
 				await until(() => objects()[0]?.uuid !== replacement);
@@ -1087,6 +1163,41 @@ try {
 				await closed();
 			}
 		}
+		stage = 'guided';
+		await open(media);
+		await auto.selectOption({ label: 'Up to 1 pass' });
+		await button('Add references').click();
+		await dialog
+			.locator('input[type=file]')
+			.setInputFiles(path.join(root, 'review-retained-prior.jpg'));
+		await button('Reference 1').waitFor();
+		await dialog.getByLabel('Caption', { exact: true }).fill('Preserve this view');
+		await button('Done').click();
+		await button('Review & send').click();
+		const attachment = await dialog.locator('.references img').getAttribute('src');
+		sentSheets.push(attachment);
+		const guidedStart = calls.length;
+		await button('Send with 1 image').click();
+		await dialog.getByText(/previous valid proposal/i).waitFor();
+		assert.equal(calls.length, guidedStart + 2);
+		assert.deepEqual(calls[guidedStart].references, [{ caption: 'Preserve this view' }]);
+		assert.doesNotMatch(
+			JSON.stringify(calls.at(-1)),
+			/Preserve this view|referenceGuided|references/
+		);
+		assert.equal(images.at(-1), attachment);
+		const guidedPixels = await pixels();
+		assert(
+			guidedPixels[2].centerX > guidedPixels[4].centerX && guidedPixels[5].subjectHeight < 0.2
+		);
+		proof.guided = {
+			requests: 2,
+			images: 1,
+			pixels: guidedPixels,
+			status: await dialog.innerText()
+		};
+		await button('Cancel').click();
+		await closed();
 		stage = 'enamel';
 		const enamel = await create('enamel');
 		const lens = () => child(child(settings(enamel), 'camera'), 'lens').data.param.value.Float;

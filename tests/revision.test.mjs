@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { composeScript, sampleScript } from '../custom.ts';
+import { composeScript, prepareScript, sampleScript } from '../custom.ts';
 
 const ruby = {
 	id: 'ruby',
@@ -248,4 +248,203 @@ test('recover repeated invalid durations only for a unique crossing and revalida
 		const broken = { ...invalid, cameras: [wide] };
 		assert((await compose(broken, { previous: invalid })).issues.length);
 	}
+});
+
+const reversed = {
+	...plan,
+	cameras: [
+		{ ...wide, eye: [0, 1, 8] },
+		{ ...close, eye: [3, 1, -35] }
+	]
+};
+const omitted = { ...plan, actions: [] };
+
+test('a failed text or image revision can recover both cameras from the retained move', async () => {
+	const source = structuredClone(reversed);
+	const draft = await compose(source, { previous: undefined });
+	assert.match(draft.warnings.join(' '), /Expected left to right/);
+	assert.match(draft.warnings.join(' '), /closer shot/);
+	for (const attempt of [omitted, { ...plan, actions: [{ ...path, end: 21 }] }]) {
+		for (const mode of [review, { visual_review: false, reviewFrames: undefined }]) {
+			const fixed = await compose(attempt, { previous: source, ...mode });
+			assert.deepEqual(fixed.issues, []);
+			assert.deepEqual(fixed.warnings, []);
+			assert.match(fixed.summary, /previous draft/i);
+			assert.deepEqual(fixed.proposal.actions, source.actions);
+			assert.deepEqual(fixed.proposal.objects, source.objects);
+			assert.deepEqual(
+				fixed.clips.map((c) => [c.startFrame, c.endFrame]),
+				[
+					[0, 360],
+					[360, 1080],
+					[1080, 1800],
+					[360, 1080]
+				]
+			);
+			assert(fixed.proposal.cameras[0].eye[2] < 0);
+			assert.deepEqual(fixed.proposal.cameras[1].target, path.to);
+			assert(fixed.proposal.cameras[1].eye[2] > -5);
+			assert.equal(fixed.proposal.cameras[1].fov, close.fov);
+			assert.deepEqual(source, reversed);
+		}
+	}
+});
+
+test('retained camera repair leaves clean shots, invalid drafts and constrained scenes alone', async () => {
+	for (const change of [
+		{ previous: plan },
+		{ previous: { ...reversed, cameras: [wide] } },
+		{ previous: { ...reversed, actions: [{ ...path, start: 0, end: 6 }] } },
+		{ previous: { ...reversed, script: 'return {}' } },
+		{ previous: { ...reversed, actions: [path, { ...path, channel: 'color' }] } },
+		{ currentScene: { rows: [], added: [], disabled: [], removed: [] } },
+		{ references: [{ caption: 'View from the stage' }] },
+		{ allow_script: true },
+		{ follow: 'ruby' },
+		{ roll: 2 },
+		{ review_rounds: 0 },
+		{ description: brief.description + ' Keep the lens unchanged.' },
+		{ description: brief.description + ' Fixed camera.' },
+		{ cues: [{ ...brief.cues[0], motion: 'Pan with ruby.' }, brief.cues[1]] }
+	]) {
+		const result = await compose(omitted, { previous: reversed, ...change });
+		assert(result.issues.length, JSON.stringify(change));
+		assert(!result.settings);
+	}
+	const good = await compose(plan, { previous: reversed });
+	assert.deepEqual(good.proposal, plan);
+	assert.doesNotMatch(good.summary, /previous draft/i);
+});
+
+test('reference guidance survives text and visual revisions without retransmitting image metadata', async () => {
+	const start = await compose(reversed, {
+		previous: undefined,
+		references: [{ caption: 'Private staging' }]
+	});
+	assert.equal(start.proposal.referenceGuided, true);
+	const text = await compose(reversed, {
+		previous: start.proposal,
+		reviewFrames: undefined,
+		visual_review: false
+	});
+	assert.deepEqual(text.proposal.cameras, reversed.cameras);
+	assert.equal(text.proposal.referenceGuided, true);
+	assert(text.warnings.length);
+	const prompt = prepareScript({ ...brief, ...review, previous: text.proposal });
+	assert.doesNotMatch(prompt.input, /referenceGuided|Private staging/);
+	const lost = await compose(omitted, { previous: text.proposal });
+	assert(lost.issues.length);
+	const empty = await compose(omitted, { previous: undefined, references: [{ caption: 'Keep' }] });
+	const repeat = await compose(omitted, {
+		previous: empty.proposal,
+		reviewFrames: undefined,
+		visual_review: false
+	});
+	assert(repeat.issues.length);
+	assert.equal(repeat.proposal.actions.length, 0);
+});
+
+const oneMove = brief.description + ' Exactly one position action.';
+const middle = [0, 1, 1];
+const split = {
+	...reversed,
+	actions: [
+		{ ...path, start: 6, from: middle },
+		{ ...path, start: 0, end: 6, to: middle }
+	]
+};
+test('detect and join a generated split only when one crossing was requested', async () => {
+	const start = await compose(split, { previous: undefined, description: oneMove });
+	assert.match(start.warnings.join(' '), /one position action.*2/);
+	assert.match(start.warnings.join(' '), /Expected left to right/);
+	for (const candidate of [split, omitted]) {
+		const result = await compose(candidate, { previous: split, description: oneMove });
+		assert.deepEqual(result.issues, []);
+		assert.deepEqual(result.warnings, []);
+		assert.match(result.summary, /joined/i);
+		assert.deepEqual(result.proposal.actions, [path]);
+		assert.deepEqual(result.proposal.objects, plan.objects);
+		assert.equal(result.clips.length, 4);
+		assert(result.proposal.cameras[0].eye[2] < 0);
+	}
+	const goodSplit = { ...split, cameras: plan.cameras };
+	rejected(
+		await compose(goodSplit, { previous: plan, description: oneMove + ' Fixed camera.' }),
+		/one position action/
+	);
+});
+
+test('keep unrequested joins out of existing scenes, reference shots, scripts and ambiguous paths', async () => {
+	for (const change of [
+		{ description: brief.description },
+		{ description: brief.description + ' Do not use exactly one position action.' },
+		{ description: oneMove + ' Arc through the middle.' },
+		{ currentScene: { rows: [], added: [], disabled: [], removed: [] } },
+		{ references: [{ caption: 'Pose' }] },
+		{ allow_script: true }
+	]) {
+		const result = await compose(split, { description: oneMove, previous: split, ...change });
+		assert.deepEqual(result.proposal.actions, split.actions);
+	}
+	const snap = { ...split, actions: [{ ...split.actions[0], from: [1, 1, 3] }, split.actions[1]] };
+	assert.deepEqual(
+		(await compose(snap, { previous: snap, description: oneMove })).proposal.actions,
+		snap.actions
+	);
+});
+
+const timestamps = {
+	...plan,
+	cameras: [
+		{ ...wide, cue: 0 },
+		{ ...close, cue: 18 },
+		{ ...wide, cue: 6 },
+		{ ...close, cue: 30 }
+	]
+};
+test('recover exact cue times only when every camera maps and extra boundary poses are duplicates', async () => {
+	const start = await compose(timestamps, { previous: undefined });
+	assert.match(start.issues.join(' '), /Missing camera at cue 1/);
+	const retry = prepareScript({ ...brief, previous: timestamps });
+	assert.match(retry.instructions, /exactly 2 cameras.*0, 1/);
+	for (const cameras of [timestamps.cameras, [timestamps.cameras[1], timestamps.cameras[2]]]) {
+		const result = await compose({ ...timestamps, cameras }, { previous: timestamps });
+		assert.deepEqual(result.issues, []);
+		assert.deepEqual(result.warnings, []);
+		assert.deepEqual(result.proposal, plan);
+		assert.deepEqual(
+			result.clips.map((c) => [c.startFrame, c.endFrame]),
+			[
+				[0, 360],
+				[360, 1080],
+				[1080, 1800],
+				[360, 1080]
+			]
+		);
+		assert.match(result.summary, /cue times/);
+	}
+});
+test('do not guess a camera from order or replace conflicting boundary shots', async () => {
+	const [a, b, c, d] = timestamps.cameras;
+	for (const cameras of [
+		[a, b, c, c],
+		[a, b, d],
+		[a, b, c, { ...d, fov: 33 }],
+		[{ ...a, target: [2, 1, 0] }, b, c, d],
+		[
+			{ ...c, cue: 1 },
+			{ ...b, cue: 2 }
+		]
+	]) {
+		const result = await compose({ ...timestamps, cameras }, { previous: timestamps });
+		assert(result.issues.length);
+		assert.deepEqual(result.proposal.cameras, cameras);
+	}
+	for (const extra of [
+		{ previous: plan },
+		{ references: [{ caption: 'camera' }] },
+		{ allow_script: true },
+		{ currentScene: { rows: [], added: [], disabled: [], removed: [] } }
+	])
+		assert((await compose(timestamps, { previous: timestamps, ...extra })).issues.length);
 });

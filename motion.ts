@@ -54,6 +54,25 @@ export function openingJumps(request: Request, proposal: Proposal) {
 	return jumps;
 }
 
+// A count applies to position tracks, not to unrelated color or light actions.
+export function positionCountWarning(request: Brief, proposal: Proposal) {
+	const count = proposal.actions.filter((a) => a.channel === 'position').length;
+	if (count === 1) return;
+	const explicit = [request.description, ...request.cues.map((c) => c.motion)]
+		.flatMap((text) => text.split(/[.!?\n]/))
+		.some(
+			(text) =>
+				/\b(?:exactly|only) (?:one|1) position (?:action|block|move)\b/i.test(text) &&
+				!/\b(?:not|never|avoid|without|don't|per|each|unless|except)\b/i.test(text)
+		);
+	if (explicit)
+		return (
+			'Expected exactly one position action. Found ' +
+			count +
+			'. Keep the requested endpoints in one block.'
+		);
+}
+
 // Repair only a uniquely specified crossing. A projected direction alone
 // cannot identify a subject, decide the interval or override fixed staging.
 export function crossing(request: Request, proposal: Proposal) {
@@ -131,4 +150,32 @@ export function fillMove<P extends Proposal>(request: Request, proposal: P) {
 		cameras,
 		actions: [{ target: obj.id, channel: 'position', start: path.start, end: path.end, from, to }]
 	};
+}
+
+// A provider can confuse cue times with indices. Only accept an exact
+// one-to-one mapping. Redundant start/end holds must match the adjacent shot.
+export function camerasByTime(request: Brief, proposal: Proposal) {
+	const { cues } = request;
+	if (!cues.length || proposal.cameras.length < cues.length) return;
+	const byTime = new Map(proposal.cameras.map((c) => [c.cue, c]));
+	if (byTime.size !== proposal.cameras.length) return;
+	const shots = [];
+	for (const [cue, { at }] of cues.entries()) {
+		const shot = byTime.get(at);
+		if (!shot) return;
+		shots.push({ ...shot, cue });
+		byTime.delete(at);
+	}
+	for (const [at, extra] of byTime) {
+		const neighbor =
+			at === 0 ? shots[0] : at === request.duration ? shots[shots.length - 1] : undefined;
+		if (
+			!neighbor ||
+			extra.fov !== neighbor.fov ||
+			extra.eye.some((v, i) => v !== neighbor.eye[i]) ||
+			extra.target.some((v, i) => v !== neighbor.target[i])
+		)
+			return;
+	}
+	return shots;
 }

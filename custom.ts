@@ -1,4 +1,4 @@
-import { crossing, fillMove, openingJumps } from './motion.ts';
+import { camerasByTime, crossing, fillMove, openingJumps, positionCountWarning } from './motion.ts';
 import {
 	type Brief,
 	type Proposal,
@@ -20,8 +20,13 @@ import {
 
 type Bake = { bake(source: string, input: unknown): Promise<unknown> };
 type Additions = Pick<Proposal, 'objects' | 'actions'>;
-type Draft = Proposal & { script?: string; baked?: Additions; scriptIssue?: string };
-type Request = Brief & {
+type Draft = Proposal & {
+	script?: string;
+	baked?: Additions;
+	scriptIssue?: string;
+	referenceGuided?: boolean;
+};
+type Request<Previous extends Draft = Draft> = Brief & {
 	references?: { caption: string; at?: number }[];
 	allow_script?: boolean;
 	fps?: number;
@@ -29,7 +34,7 @@ type Request = Brief & {
 	reviewFrames?: number[];
 	openingFrame?: boolean;
 	review_rounds?: number;
-	previous?: Draft;
+	previous?: Previous;
 };
 type RecordValue = Record<string, unknown>;
 
@@ -238,8 +243,82 @@ function newJump(request: Request, jumps: ReturnType<typeof openingJumps>) {
 	return jumps.find((j) => !old.some((prior) => prior.id === j.id))?.message;
 }
 
+// The host sends reference images only with the initial authorized request.
+// Carry a local flag on the draft so subsequent rounds still respect staging.
+function referenceGuided(request: Request) {
+	return !!(request.references?.length || request.previous?.referenceGuided);
+}
+
+// Only join a continuous, generated path for an explicit single-block brief.
+// Existing clips, scripted motion, other properties and waypoints are out of scope.
+function joinedCrossing<P extends Draft>(request: Request, proposal: P) {
+	if (
+		!request.previous ||
+		request.allow_script ||
+		referenceGuided(request) ||
+		request.openingFrame ||
+		(request.review_rounds ?? 2) <= 0 ||
+		proposal.actions.length < 2 ||
+		!positionCountWarning(request, proposal) ||
+		/\b(?:arc|curve|via|through|waypoint|zigzag|detour|pause|intermediate|lens|zoom|distance|framing)\b/i.test(
+			[request.description, ...request.cues.flatMap((c) => [c.scene, c.motion])].join(' ')
+		) ||
+		problems(proposal, request).length
+	)
+		return;
+	const interval = crossing(request, proposal);
+	if (!interval) return;
+	const [obj] = proposal.objects;
+	const moves = [...proposal.actions].sort((a, b) => a.start - b.start);
+	const last = moves[moves.length - 1];
+	if (
+		moves.some((move, i) => {
+			const prior = i ? moves[i - 1].to : obj.position;
+			return (
+				move.channel !== 'position' ||
+				move.target !== obj.id ||
+				(i > 0 && move.start !== moves[i - 1].end) ||
+				move.from.some((v, k) => Math.abs(v - prior[k]) > 1e-4)
+			);
+		})
+	)
+		return;
+	const action = { ...moves[0], start: interval.start, end: interval.end, to: last.to };
+	const joined = { ...proposal, actions: [action] };
+	const result = fitCameras(request, joined);
+	if (result.issues.length || result.warnings.length) return;
+	return {
+		...result,
+		summary: result.summary + ' Joined the moves into one position block.'
+	};
+}
+
 function structured<P extends Draft>(request: Request, proposal: P) {
 	const { previous } = request;
+	// A failed attempt receives explicit index diagnostics before any local
+	// fallback. Never discard an authored or distinct boundary camera.
+	if (
+		previous &&
+		!referenceGuided(request) &&
+		!request.currentScene &&
+		!request.allow_script &&
+		!previous.script &&
+		!previous.baked &&
+		(request.review_rounds ?? 2) > 0 &&
+		[previous, proposal].every((scene) => scene.cameras.some((c) => c.cue >= request.cues.length))
+	) {
+		const cameras = camerasByTime(request, proposal);
+		if (cameras) {
+			const fixed = composeGeneration({ request, result: { proposal: { ...proposal, cameras } } });
+			if (!fixed.issues.length && !fixed.warnings.length)
+				return {
+					...fixed,
+					summary: fixed.summary + ' Matched camera cue times to the timeline locally.'
+				};
+		}
+	}
+	const joined = joinedCrossing(request, proposal);
+	if (joined) return joined;
 	// A missing move stays a diagnostic on the first attempt. Only fill a
 	// repeated omission during an explicitly requested repair, never review.
 	if (
@@ -249,7 +328,7 @@ function structured<P extends Draft>(request: Request, proposal: P) {
 		!previous.baked &&
 		!request.reviewFrames?.length &&
 		!request.openingFrame &&
-		!request.references?.length &&
+		!referenceGuided(request) &&
 		!request.allow_script &&
 		!proposal.actions.length &&
 		!problems(proposal).length
@@ -282,7 +361,7 @@ function structured<P extends Draft>(request: Request, proposal: P) {
 		const [move] = proposal.actions;
 		if (
 			path &&
-			!request.references?.length &&
+			!referenceGuided(request) &&
 			proposal.actions.length === 1 &&
 			move.start === path.start &&
 			move.end === path.end &&
@@ -373,15 +452,15 @@ function adjustSubject<P extends Draft>(request: Request, proposal: P) {
 		},
 		note:
 			(retime ? ' Fitted the move between the two cues.' : '') +
-			(isolate ? ' Removed unrequested static props from the draft.' : '') +
-			(lift ? ' Raised the subject and both motion endpoints to ground level.' : '')
+			(isolate ? ' Removed unrequested static props.' : '') +
+			(lift ? ' Raised the subject and path to ground level.' : '')
 	};
 }
 
 function fitCameras<P extends Draft>(request: Request, proposal: P) {
 	const draft = composeGeneration({ request, result: { proposal } });
 	if ((!draft.issues.length && !draft.warnings.length) || !request.previous) return draft;
-	if (request.references?.length || request.currentScene) return draft;
+	if (referenceGuided(request) || request.currentScene) return draft;
 	const subject = adjustSubject(request, proposal);
 	const candidate = subject?.proposal ?? proposal;
 	// Never sample an invalid scene. A repeated out-of-range block may be
@@ -406,23 +485,85 @@ function fitCameras<P extends Draft>(request: Request, proposal: P) {
 		summary:
 			checked.summary +
 			(subject?.note ?? '') +
-			(opening ? ' Reframed the opening camera locally for screen direction.' : '') +
+			(opening ? ' Reframed the opening camera locally.' : '') +
 			(close ? ' Fitted the closer shot locally.' : '')
 	};
 }
 
-export async function composeScript<P extends Draft>(
-	input: { request: Request; result: { proposal: P } },
+// A failed revision may leave a usable path behind. Keep its motion unless
+// the user explicitly requested one block. Never repurpose the rejected reply or
+// treat the retained draft as a second model attempt at the same timing.
+function recoverDraft<Previous extends Draft>(request: Request<Previous>) {
+	const { previous } = request;
+	if (
+		!previous ||
+		previous.script?.trim() ||
+		previous.baked ||
+		previous.scriptIssue ||
+		request.allow_script ||
+		referenceGuided(request) ||
+		request.openingFrame ||
+		(request.review_rounds ?? 2) <= 0
+	)
+		return;
+	if (previous.actions.length !== 1) {
+		const joined = joinedCrossing(request, previous);
+		if (!joined || revisionRegression(request, previous, joined.proposal)) return;
+		return { ...joined, summary: 'Kept the previous draft. ' + joined.summary };
+	}
+	const path = crossing(request, previous);
+	const [move] = previous.actions;
+	if (
+		!path ||
+		move.channel !== 'position' ||
+		move.target !== previous.objects[0].id ||
+		move.start !== path.start ||
+		move.end !== path.end ||
+		/\b(?:lens|zoom|distance|framing|mm|met(?:er|re)s?)\b/i.test(
+			[request.description, ...request.cues.flatMap((c) => [c.scene, c.motion])].join(' ')
+		)
+	)
+		return;
+	const staged = composeGeneration({ request, result: { proposal: previous } });
+	if (staged.issues.length || !staged.warnings.length) return;
+	const opening = reframeMove(request, previous);
+	const close = reframeClose(request, opening ?? previous);
+	const proposal = close ?? opening;
+	if (!proposal) return;
+	const checked = composeGeneration({ request, result: { proposal } });
+	if (
+		checked.issues.length ||
+		checked.warnings.length ||
+		revisionRegression(request, previous, proposal)
+	)
+		return;
+	return {
+		...checked,
+		summary:
+			checked.summary +
+			' The revision failed checks. Kept the previous draft and fitted ' +
+			(opening && close ? 'both cameras' : opening ? 'the opening camera' : 'the closer shot') +
+			' locally.'
+	};
+}
+
+export async function composeScript<P extends Draft, Previous extends Draft>(
+	input: { request: Request<Previous>; result: { proposal: P } },
 	scripts?: Bake
 ) {
 	const output = await composeCandidate(input, scripts);
-	const { previous } = input.request;
-	if (output.issues.length || !previous || previous.scriptIssue) return output;
-	const regression = revisionRegression(
-		input.request,
-		expanded(previous),
-		expanded(output.proposal)
-	);
+	const { request } = input;
+	const { previous } = request;
+	const regression =
+		!output.issues.length && previous && !previous.scriptIssue
+			? revisionRegression(request, expanded(previous), expanded(output.proposal))
+			: undefined;
+	if (referenceGuided(request)) output.proposal = { ...output.proposal, referenceGuided: true };
+	if (!output.issues.length && !regression) return output;
+	if (!input.result.proposal.script?.trim()) {
+		const recovered = recoverDraft(request);
+		if (recovered) return recovered;
+	}
 	if (!regression) return output;
 	return {
 		proposal: output.proposal,

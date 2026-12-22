@@ -173,7 +173,8 @@ const proposal = schema.record([
 	actions,
 	schema.field('script', script, false),
 	schema.field('baked', baked, false),
-	schema.field('scriptIssue', schema.string(200), false)
+	schema.field('scriptIssue', schema.string(200), false),
+	schema.field('referenceGuided', schema.boolean(), false)
 ]);
 const frame = schema.integer(0, 86400000);
 const reviewFrames = schema.list(frame, 8, 1);
@@ -535,7 +536,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.27.0',
+	version: '0.28.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {

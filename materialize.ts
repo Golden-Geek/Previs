@@ -8,7 +8,7 @@ import {
 	shapes,
 	photometry
 } from './library.ts';
-import { openingJumps, screenDirection } from './motion.ts';
+import { crossing, openingJumps, positionCountWarning, screenDirection } from './motion.ts';
 import type { Brief, Proposal } from './generation.ts';
 import {
 	problems,
@@ -658,7 +658,8 @@ function projectedX(
 	});
 }
 
-// An explicit screen direction is useful evidence only for a single move.
+// Test the projected motion of one subject, even when its requested crossing
+// was split into multiple segments by the provider.
 function movesSubject(proposal: Proposal, target: string) {
 	return !proposal.objects.some((o) => o.id === target && lamps.includes(o.shape));
 }
@@ -666,15 +667,17 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 	const moves = proposal.actions.filter(
 		(a) => a.channel === 'position' && movesSubject(proposal, a.target)
 	);
-	if (moves.length !== 1 || request.follow?.trim() === moves[0].target) return [];
+	if (!moves.length || request.follow?.trim() === moves[0].target) return [];
+	const interval = moves.length === 1 ? moves[0] : crossing(request, proposal);
+	if (!interval || moves.some((m) => m.target !== moves[0].target)) return [];
 	const direction = screenDirection(request);
 	if (!direction) return [];
 	const right = direction > 0;
 	const move = moves[0],
 		fps = request.fps ?? 60;
-	if (request.cues.some((c) => c.cut && c.at > move.start && c.at < move.end)) return [];
-	const start = Math.round(move.start * fps),
-		end = Math.round(move.end * fps) - 1;
+	if (request.cues.some((c) => c.cut && c.at > interval.start && c.at < interval.end)) return [];
+	const start = Math.round(interval.start * fps),
+		end = Math.round(interval.end * fps) - 1;
 	if (end <= start) return [];
 	const [a, b] = [start, end].map(
 		(frame) =>
@@ -1029,6 +1032,8 @@ export function revisionRegression(
 		if (!prior.some((old) => old.cue === finding.cue && old.rule === finding.rule))
 			return finding.message;
 
+	const positions = positionCountWarning(request, proposal);
+	if (positions && !positionCountWarning(request, previous)) return positions;
 	const count = objectCountWarning(request, proposal);
 	if (count && !objectCountWarning(request, previous)) return count;
 	const oldSubject = primarySubject(request, previous);
@@ -1150,7 +1155,9 @@ function checkDraft(
 	const { issues, screenX } = inspect
 		? analyzeShots(request, proposal, frames, draft)
 		: { issues: [], screenX: undefined };
+	const count = positionCountWarning(request, proposal);
 	const warnings = [
+		...(count ? [count] : []),
 		...openingJumps(request, proposal).map((j) => j.message),
 		...routingWarnings(proposal),
 		...issues,

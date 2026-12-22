@@ -84,7 +84,7 @@ test('honor authored constraints, negations, cut boundaries and named subjects',
 		{ frameSize: { width: 160, height: 1920 } }
 	]) {
 		const result = await compose(plan, { previous: plan, ...extra });
-		assert.deepEqual(result.proposal, plan);
+		assert.deepEqual(result.proposal, extra.references ? { ...plan, referenceGuided: true } : plan);
 		assert.match(result.warnings.join(' '), /ruby.*143.*144/);
 	}
 	for (const change of [{ cut: false }, { camera: 'Avoid a close-up' }, { camera: 'Wide shot' }]) {
@@ -148,7 +148,7 @@ test('frustum checks use the rotated primitive and respect constrained compositi
 		references: [{ caption: 'locked angle' }]
 	});
 	assert.match(result.warnings.join(' '), /cropped vertically/);
-	assert.deepEqual(result.proposal, rotated);
+	assert.deepEqual(result.proposal, { ...rotated, referenceGuided: true });
 	const loose = { ...plan, cameras: [wide, { ...far, eye: [2, 1, -5.8] }] };
 	assert.deepEqual(
 		(await compose(loose, { cues: [first, { ...cut, camera: 'Tighter shot' }] })).warnings,

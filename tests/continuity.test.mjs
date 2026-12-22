@@ -217,7 +217,10 @@ test('preserve constrained poses, intentional burial, referenced shots and anima
 		{ currentScene: { rows: [], added: [], disabled: [], removed: [] } }
 	]) {
 		const result = await compose(buried, { previous: buried, description: only, ...change });
-		assert.deepEqual(result.proposal, buried);
+		assert.deepEqual(
+			result.proposal,
+			change.references ? { ...buried, referenceGuided: true } : buried
+		);
 		assert.match(result.warnings.join(' '), /below the ground/);
 	}
 	const animated = {
