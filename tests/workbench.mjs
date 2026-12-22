@@ -35,11 +35,12 @@ const server = createServer(async (req, res) => {
 	assert.equal(payload.model, model);
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) {
-		assert.equal(stage, 'visual');
+		assert(['visual', 'lens review'].includes(stage));
 		assert.equal(content.length, 2);
 		images.push(content[0].image_url.url);
 	}
 	const input = JSON.parse(Array.isArray(content) ? content[1].text : content);
+	assert(!('visual_review' in input || 'share_sample' in input || 'imageCount' in input));
 	calls.push(input);
 	if (stage === 'cancel') return;
 	const output =
@@ -185,6 +186,14 @@ try {
 	stage = 'directions';
 	const media = await create('previs');
 	const brief = child(child(settings(media), 'directions'), 'description');
+	const sharing = () => child(child(settings(media), 'directions'), 'visual_review');
+	const getInputs = (media) =>
+		intent({
+			kind: 'invokeAppOperation',
+			namespace: 'mapgyver.media',
+			operation: 'mediaGenerationInputs',
+			payload: { media }
+		});
 	await set(brief, {
 		Str: 'Only one red sphere named ball moves from left to right. Exactly one position action. No other objects.'
 	});
@@ -269,6 +278,39 @@ try {
 		await open(media);
 		await button('Generate').click();
 		await review();
+		assert.equal(sharing().data.param.value.Bool, false);
+		await dialog.getByText(/Image sharing is off/).waitFor();
+		assert.equal(await button('Review frames').count(), 0);
+		await button('Enlarge frames').click();
+		const localSheet = await dialog
+			.getByAltText('Enlarged draft frames in timeline order')
+			.getAttribute('src');
+		await button('Back to review').click();
+		const { guard, service, input } = await getInputs(media);
+		assert.equal(input.visual_review, false);
+		const countBefore = calls.length;
+		const denial = await page.evaluate(
+			async (request) => {
+				try {
+					await window.__TAURI_INTERNALS__.invoke('generate_ai', {
+						request: { ...request, id: crypto.randomUUID() }
+					});
+					return '';
+				} catch (error) {
+					return String(error);
+				}
+			},
+			{
+				selection: guard.owner.selection,
+				generation: guard.owner.generation,
+				service,
+				project: String(graph.project_generation),
+				input,
+				images: [localSheet.split(',')[1]]
+			}
+		);
+		assert.match(denial, /Review images do not match/);
+		assert.equal(calls.length, countBefore);
 		await set(child(child(cues()[1], 'extension_settings'), 'camera'), { Str: 'Closer shot' });
 		await button('Apply changes').click();
 		await dialog.getByText(/Extension inputs changed/).waitFor();
@@ -277,6 +319,22 @@ try {
 		await refresh();
 		assert.equal(objects()[0].uuid, original);
 		assert.equal(layers().length, 0);
+	}
+	await set(sharing(), { Bool: true });
+	if (!live) {
+		stage = 'withdraw sharing';
+		await open(media);
+		await button('Generate').click();
+		await review();
+		const countBefore = calls.length;
+		await set(sharing(), { Bool: false });
+		await button('Review frames').click();
+		await dialog.getByText(/media or provider changed/).waitFor();
+		assert.equal(calls.length, countBefore);
+		assert.equal(await button('Review frames').count(), 0);
+		await button('Cancel').click();
+		await closed();
+		await set(sharing(), { Bool: true });
 	}
 	stage = live ? 'live' : 'repair';
 	await open(media);
@@ -435,6 +493,9 @@ try {
 			: {
 					cancelled: true,
 					staleDisclosureBlocked: true,
+					localPreviewWhileOff: true,
+					unexpectedAttachmentRejected: true,
+					withdrawalBlockedSend: true,
 					repeatedDiagnosticsStopped: true,
 					validFallback: true,
 					staleRejected: true,
@@ -492,19 +553,35 @@ try {
 		await button('Apply changes').click();
 		await closed();
 		await until(() => lens() === 64);
-		proof.cases.push({ name: 'enamel', staged: true, before: 46, after: lens() });
+		await set(child(child(settings(enamel), 'camera'), 'share_sample'), { Bool: true });
+		await open(enamel);
+		await button('Generate').click();
+		await review();
+		const lensSheet = await save('lens');
+		stage = 'lens review';
+		await button('Review frames').click();
+		await review();
+		assert.deepEqual(images, [before, lensSheet]);
+		assert.deepEqual(calls.at(-1).previous, { fov: 64 });
+		assert.equal(await button('Review frames').count(), 0);
+		await button('Cancel').click();
+		await closed();
+		proof.cases.push({
+			name: 'enamel',
+			staged: true,
+			before: 46,
+			after: lens(),
+			localPreviewWhileOff: true,
+			exactImage: true,
+			stoppedAtLimit: true
+		});
 		stage = 'fold';
 		const fold = await create('fold');
 		await action(media).waitFor();
 		assert.equal(await action(fold).count(), 0);
 		proof.cases.push({ name: 'fold', action: false });
 		stage = 'sampler faults';
-		const generation = await intent({
-			kind: 'invokeAppOperation',
-			namespace: 'mapgyver.media',
-			operation: 'mediaGenerationInputs',
-			payload: { media }
-		});
+		const generation = await getInputs(media);
 		const proposal = calls.find((c) => c.frames).repair.previous;
 		const failure = async (frames, guard = generation.guard) =>
 			page.evaluate(

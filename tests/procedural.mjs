@@ -99,6 +99,7 @@ try {
 	const cues = () => items(child(seq(ref), 'cues'), 'cue');
 	const original = objects()[0].uuid;
 	const directions = child(settings(), 'directions');
+	await set(child(directions, 'visual_review'), { Bool: true });
 	await set(child(directions, 'description'), {
 		Str:
 			brief.description +

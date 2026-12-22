@@ -340,7 +340,7 @@ try {
 			};
 			const still = { ...input, cues: input.cues.map((c) => ({ ...c, motion: '' })) };
 			await renderPose(initialPose(previous, still), 'before-review', ([r, g]) => r < g * 1.3);
-			request.input = { ...input, previous, openingFrame: true };
+			request.input = { ...input, previous, openingFrame: true, visual_review: true };
 			request.images = [await readFile(path.join(root, 'before-review.jpg'), 'base64')];
 			proof.review = {
 				...JSON.parse(prepare(request.input).input).repair,

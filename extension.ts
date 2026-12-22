@@ -140,6 +140,7 @@ const brief = schema.record([
 	schema.field('allow_script', schema.boolean(), false),
 	schema.field('fps', schema.integer(1, 1000), false),
 	schema.field('roll', schema.number(-360, 360), false),
+	schema.field('visual_review', schema.boolean(), false),
 	schema.field('review_rounds', schema.integer(0, 5), false),
 	schema.field('previous', proposal, false),
 	schema.field('reviewFrames', reviewFrames, false),
@@ -323,6 +324,7 @@ const composed = schema.record([
 	schema.field('issues', issues),
 	schema.field('warnings', issues),
 	schema.field('summary', schema.string(256)),
+	schema.field('allowImageReview', schema.boolean()),
 	schema.field('repairLimit', schema.integer(0, 5)),
 	schema.field('settings', pose, false),
 	schema.field('reviewFrames', reviewFrames, false),
@@ -332,7 +334,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.7.0',
+	version: '0.8.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -367,7 +369,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 8 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 9 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -399,7 +401,8 @@ export default defineExtension({
 					output: schema.document(
 						schema.record([
 							schema.field('instructions', schema.string(4096)),
-							schema.field('input', schema.string(49152))
+							schema.field('input', schema.string(49152)),
+							schema.field('imageCount', schema.integer(0, 1))
 						])
 					)
 				},
@@ -539,7 +542,7 @@ export default defineExtension({
 							{
 								id: 'visual_review',
 								label: 'Visual review',
-								help: 'Allow a generation action to share rendered shot frames with the selected model.',
+								help: 'Show Review frames to send a preview to the selected model only when you click it.',
 								required: true,
 								definition: {
 									kind: 'parameter',
@@ -1369,6 +1372,7 @@ export default defineExtension({
 					settings: [
 						['directions', 'description'],
 						['directions', 'seed'],
+						['directions', 'visual_review'],
 						['directions', 'review_rounds'],
 						['directions', 'allow_script'],
 						['camera', 'roll']
@@ -1520,6 +1524,9 @@ export default defineExtension({
 			issues: proposal.script ? [] : problems(proposal)
 		}));
 		ctx.services.bind('sample-generation', sampleScript);
-		ctx.services.bind('compose-generation', (input, { scripts }) => composeScript(input, scripts));
+		ctx.services.bind('compose-generation', async (input, { scripts }) => ({
+			...(await composeScript(input, scripts)),
+			allowImageReview: input.request.visual_review === true
+		}));
 	}
 });

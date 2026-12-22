@@ -57,14 +57,34 @@ test('baked mesh vertices and timed motion sample without script evaluation', as
 	}
 	const review = prepareScript({
 		...input,
+		visual_review: true,
 		previous: reply.proposal,
 		reviewFrames: reply.reviewFrames
 	});
 	assert(review.instructions.length < 4096);
+	assert.equal(review.imageCount, 1);
 	const payload = JSON.parse(review.input);
 	assert.deepEqual(payload.repair.previous, scene);
 	assert.equal(payload.screenX.kite.length, reply.reviewFrames.length);
 	assert.equal(runs, 1);
+});
+test('only an opted-in visual follow-up can include an image', () => {
+	const followup = { ...brief, previous: traveler, reviewFrames: [0, 30] };
+	for (const request of [
+		followup,
+		{ ...followup, visual_review: false },
+		{ ...followup, visual_review: true, review_rounds: 0 },
+		{ ...followup, visual_review: true, reviewFrames: undefined },
+		{ ...followup, visual_review: true, previous: undefined }
+	]) {
+		const prompt = prepareScript(request);
+		assert.equal(prompt.imageCount, 0);
+		assert(!JSON.parse(prompt.input).frames);
+		assert.doesNotMatch(prompt.instructions, /labeled contact sheet/);
+	}
+	const opening = { ...brief, previous: traveler, openingFrame: true };
+	assert.equal(prepareScript(opening).imageCount, 0);
+	assert.equal(prepareScript({ ...opening, visual_review: true }).imageCount, 1);
 });
 test('baked output is validated before any mutation and diagnostics stay compact', async () => {
 	for (const [mutate, issue] of [

@@ -126,6 +126,7 @@ try {
 	assert.equal((await source()).input.allow_script, false);
 	await fault(script, /is off/);
 	await set(direction('allow_script'), { Bool: true });
+	await set(direction('visual_review'), { Bool: true });
 	await fault("const x=1;\nthrow Error('do not forward');", /line 2/);
 	await fault('for (;;) {}', /too long/);
 	await fault("return 'x'.repeat(70000)", /finite/);

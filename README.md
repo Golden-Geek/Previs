@@ -1,6 +1,6 @@
-# Previs 0.7.0
+# Previs 0.8.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.7.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.8` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.8.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -22,11 +22,11 @@ The app renders up to eight frames locally, including action samples and pairs a
 Previs checks sampled shots for a traveler who is extremely small, outside the shot or obscured by unrotated terrain. These checks are approximate. Inspect the sheet for other occluders. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
 
 - **Request repair** sends directions, the previous proposal and diagnostics without images.
-- **Review frames** sends the displayed sheet as one JPEG along with the proposal and directions. Choose a vision-capable model for this step. The package supplies frame numbers and projected positions of moving objects. Review the revised sheet yourself. A model can miss mistakes.
+- **Visual review** is off by default. To ask for visual feedback, enable **Direction → Visual review** before generating. Then select **Review frames** to send the displayed sheet as one JPEG along with the proposal and directions. Choose a vision-capable model for this step. The package supplies frame numbers and projected positions of moving objects. Review the revised sheet yourself. A model can miss mistakes.
 - **Review rounds** limits both kinds of requests together. It defaults to two. Set it to zero for local preview only after generation. The dialog reports cumulative token use.
 - **Apply changes** replaces the camera pose, objects and clip layers in one undo step. Directions, cues and render settings remain in place. **Cancel** discards the proposal.
 
-In this preview the separate **Visual review** checkbox does not block the **Review frames** action. Leave **Review frames** unused to keep rendered images local. Setting **Review rounds** to zero disables both review and repair requests.
+Changing Visual review while a proposal is open invalidates the request. Close the dialog and generate again with the new setting. With sharing off, you can still enlarge frames, request text repairs and apply changes.
 
 ## Procedural models
 

@@ -8,6 +8,9 @@ type Draft = Proposal & { script?: string; baked?: Additions; scriptIssue?: stri
 type Request = Brief & {
 	allow_script?: boolean;
 	fps?: number;
+	visual_review?: boolean;
+	reviewFrames?: number[];
+	openingFrame?: boolean;
 	review_rounds?: number;
 	previous?: Draft;
 };
@@ -197,6 +200,12 @@ export function sampleScript({
 }
 export function prepareScript(request: Request) {
 	const { previous } = request;
+	const review =
+		request.visual_review === true &&
+		(request.review_rounds ?? 2) > 0 &&
+		previous &&
+		(request.openingFrame || request.reviewFrames?.length);
+	if (!review) request = { ...request, openingFrame: false, reviewFrames: undefined };
 	const prompt = planRequest({ ...request, previous: previous && expanded(previous) });
 	if (previous) {
 		const payload = JSON.parse(prompt.input);
@@ -208,5 +217,5 @@ export function prepareScript(request: Request) {
 	prompt.instructions += request.allow_script
 		? ' For custom shapes or motion, script may be a short strict JavaScript function body. Otherwise set script to "". It receives input {seed,duration,fps,cues:[seconds]}. No imports, clock, random or APIs. Return {objects:[],actions:[]} with additions only, same fields as the main lists. In script only, shape "mesh" adds vertices (3..8 local XYZ triples within -0.5..0.5, scaled by size) and faces (1..8 triangles of zero-based vertex indices). Use several parts for complex models. Sample custom paths into consecutive actions.'
 		: ' Set script to "".';
-	return prompt;
+	return { ...prompt, imageCount: review ? 1 : 0 };
 }
