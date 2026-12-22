@@ -1,6 +1,6 @@
-# Previs 0.9.0
+# Previs 0.11.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.9.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.11.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -11,17 +11,31 @@ This development preview supports manual blocking and scene generation from time
 3. Edit the sky, floor, sun and grid. Render style 0 shades the scene, 1 uses flat colors and 2 draws wireframe. Use wire opacity to overlay edges on shaded or flat geometry.
 4. Color starts enabled. Enable Depth separately in Channels, set the far distance above the near distance and invert if needed. The shader uses linear distance along the camera's forward axis. Configure any recording manually.
 
+### Train carriage example
+
+[Watch the preview](../../docs/progress/evidence/previs-carriage-2026-12-22.mp4). Install the archive, then open [Carriage.mapgyver](examples/Carriage.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
+
+In **Media Parameters → Camera**, adjust **Camera shake** in degrees and **Shake speed** in cycles per second. The example uses 0.31° at 1.15 Hz. Set strength to zero for a steady view. New shots start steady. Each generated camera block carries a Shake timing track so seeks, retiming and the Color and Depth outputs use the same source time. Edit the Progress curve to vary the speed. The 3D Editor’s free view stays steady. Older shots without a timing track need one before shake will animate.
+
 ## Generate from the timeline
 
 Choose a provider and model under **Preferences → AI Providers**. For local generation, start LM Studio's server and select an installed language model. Enter a scene description in the Direction folder or give at least one cue a direction. For example, describe a red ball on the left, ask it to move right by the next cue and mark a close-up at the second cue.
 
 For short, structured requests, you can try **Preferences → AI Providers → LM Studio → Skip Reasoning**. This optional setting applies to all extensions using LM Studio. The model picker indicates whether the selected model supports it. For custom scripts, leave it off. In three Gemma 12B trials with reasoning disabled, the model failed to produce a valid mesh in time for visual review. Check framing and motion in the preview when comparing settings.
 
+To track a subject, enter a short object ID such as `walker` in **Direction → Follow subject**. Name that ID in the directions if there are several subjects. Leave the field blank for free framing. At generation, Previs centers the camera on that object at cue, position and size boundaries and adjusts the distance for readability. Camera angles, cuts and field of view come from the shots. The result is a set of editable camera blocks. Motion between boundaries can drift, especially if a cue splits a move or you edit the subject afterwards. Check for foreground obstructions in the preview.
+
 Select **Generate with AI** on the media row. Check the destination and inputs, then select **Generate**. Editing directions alone sends nothing. The first request uses text and structured data only.
+
+The generation dialog shows elapsed time while the model works. After two similar requests in the session it can estimate the wait for that model and action. The estimate can vary with the complexity of the shot. During a revision the previous draft stays visible. Once a candidate passes validation, you can watch the frame count and preview as the app renders.
 
 The app renders up to eight frames locally, including action samples and pairs around camera cuts. Select **Enlarge frames** to inspect the sheet. Check the motion direction, framing, layer names, block counts and warnings.
 
-Previs checks sampled shots for a traveler who is extremely small, outside the shot or obscured by unrotated terrain. These checks are approximate. Inspect the sheet for other occluders. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
+Previs checks sampled shots for a traveler who appears very small, vertically cropped, outside the shot or obscured by unrotated terrain. For some framing problems the warning includes the traveler's position in meters at that frame. These checks are approximate. Inspect the sheet for other occluders. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
+
+English directions naming a flock, grove, ridge or cloudbank help Previs check whether a group appeared. Ask to “animate the sun” to check for changes to the built-in light direction. These text checks can miss synonyms or misunderstand a request. They suggest corrections and leave the proposal editable.
+
+For visual review of a structured scene, the model can return all camera shots and leave both object and action lists empty to reuse them. Previs checks the resulting scene again and shows any new framing before Apply.
 
 - **Request repair** sends directions, the previous proposal and diagnostics without images.
 - **Visual review** is off by default. To ask for visual feedback, enable **Direction → Visual review** before generating. Then select **Review frames** to send the displayed sheet as one JPEG along with the proposal and directions. Choose a vision-capable model for this step. The package supplies frame numbers and projected positions of moving objects. Review the revised sheet yourself. A model can miss mistakes.
@@ -124,6 +138,8 @@ Run from the repository root with the pinned Node version and installed workspac
 
 ```powershell
 node --test extensions/previs/tests/*.test.mjs
+node extensions/previs/tests/carriage.mjs .local-previs-carriage
+node extensions/previs/tests/carriage.mjs .local-previs-carriage-live google/gemma-4-26b-a4b-qat
 node extensions/previs/tests/custom.mjs .local-previs-kite
 node extensions/previs/tests/custom-live.mjs .local-previs-kite-live google/gemma-4-12b-qat
 node extensions/previs/tests/procedural.mjs .local-previs-traveler
@@ -131,7 +147,7 @@ node extensions/previs/tests/procedural.mjs .local-previs-traveler-live google/g
 node extensions/previs/tests/playback.mjs .local-previs-playback
 node extensions/previs/tests/grouping.mjs .local-previs-grouping
 node extensions/previs/tests/viewport.mjs .local-previs-viewport
-node extensions/previs/tests/workbench.mjs .local-previs-dialog
+node extensions/previs/tests/workbench.mjs .local-previs-dialog --progress
 node extensions/previs/tests/workbench.mjs .local-previs-live google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-offline
 node extensions/previs/tests/native.mjs .local-previs-replay --replay
@@ -139,9 +155,11 @@ node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qa
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
 
+The carriage check generates an editable reference project. Append `--preview` to the offline command to also encode a 512 × 192, 30 fps MP4 with FFmpeg using the local review renderer. Append `--skip-reasoning` to the live command to compare the same brief. Inspect the frames even when all technical checks pass.
+
 The custom check uses a simulated provider with the installed package and real QuickJS runtime. It covers invalid scripts, deterministic baking, visual review, playback and edits to mesh vertices and motion curves. The live variant sends synthetic directions and a rendered review sheet to the selected LM Studio model. It uses the model's usual settings. Append `--skip-reasoning` to compare with the same directions in a separate test profile.
 
-The procedural check exercises the full generation dialog with a controlled model reply, then checks the applied motion against review frames. Its optional model argument runs a separate live test that sends the synthetic traveler directions and a rendered review sheet to LM Studio. Append `--skip-reasoning` to the live traveler command to test this preference. Use an optimized QuickJS build for large scenes.
+The procedural check exercises the full generation dialog with a controlled model reply, then checks the applied motion against review frames. The live traveler test checks expanded groups, sun elevation and motion cycles. Inspect the contact sheet as well. Red pixels are only an approximate test of walker visibility. Its optional model argument runs a separate live test that sends the synthetic traveler directions and a rendered review sheet to LM Studio. Append `--follow` to either traveler command to track `walker`. Append `--skip-reasoning` to the live traveler command to test this preference. Use an optimized QuickJS build for large scenes.
 
 The offline playback check compares staged frames with applied media and tests cue movement, curves, fades, nesting and reopening. The workbench checks drive the desktop dialog against a simulated service and a live local model respectively. The live workbench test opts into sending one synthetic contact sheet to LM Studio. The first two `native.mjs` runs require no model. Replay uses a previously recorded Gemma response. The last two runs select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
 

@@ -4,11 +4,12 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
+import { timer, inspectMotion } from './live-metrics.mjs';
 import { animatedScene } from './animated-scene.mjs';
 import { traveler, brief } from './traveler.mjs';
 import { composeGeneration, sampleGeneration } from '../materialize.ts';
 
-const live = process.argv[3];
+const live = process.argv.slice(3).find((arg) => !arg.startsWith('--'));
 const model = live || 'fixture/director';
 const repaired = structuredClone(traveler);
 repaired.actions.find((a) => a.channel === 'sun').target = 'sun';
@@ -48,6 +49,7 @@ const server = createServer(async (req, res) => {
 		})
 	);
 });
+const scene = await animatedScene();
 const {
 	native,
 	root,
@@ -70,7 +72,8 @@ const {
 	create,
 	check,
 	measure
-} = await animatedScene();
+} = scene;
+const clock = timer(proof);
 const dialog = page
 	.locator('.gc-confirmation-dialog')
 	.filter({ has: page.locator('#media-generation-title') });
@@ -84,7 +87,9 @@ try {
 	const graph = await post('snapshot', { scope: 'wholeGraph' });
 	const providers = graph.nodes.find((n) => n.decl_id === 'ai_providers');
 	await refresh();
+	assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
 	const local = child(providers, 'lm_studio');
+	const follow = process.argv.includes('--follow') ? 'walker' : '';
 	const skipReasoning = !!live && process.argv.includes('--skip-reasoning');
 	if (skipReasoning) await set(child(local, 'skip_reasoning'), { Bool: true });
 	if (!live) {
@@ -101,6 +106,7 @@ try {
 	const cues = () => items(child(seq(ref), 'cues'), 'cue');
 	const original = objects()[0].uuid;
 	const directions = child(settings(), 'directions');
+	if (follow) await set(child(directions, 'follow'), { Str: follow });
 	await set(child(directions, 'visual_review'), { Bool: true });
 	await set(child(directions, 'description'), {
 		Str:
@@ -128,6 +134,7 @@ try {
 	}
 	await refresh();
 	const { guard, input } = await operation('mediaGenerationInputs', { media });
+	assert.equal(input.follow, follow);
 	assert.equal(input.duration, 12);
 	assert.equal(input.cues.length, 3);
 	async function generate() {
@@ -138,10 +145,13 @@ try {
 			.first()
 			.getByRole('button', { name: 'Generate with AI', exact: true })
 			.click();
-		await button('Generate').click();
+		await clock.click(button('Generate'));
 	}
 	if (live) {
 		const rounds = [];
+		proof.live = { model, skipReasoning, follow, rounds };
+		const checkpoint = () =>
+			writeFile(path.join(root, 'live.json'), JSON.stringify(proof, null, 2) + '\n');
 		const sheet = async (name) => {
 			await button('Apply changes')
 				.or(dialog.getByText('The scene needs corrections.', { exact: true }))
@@ -150,8 +160,10 @@ try {
 				.first()
 				.waitFor({ timeout: 240000 });
 			const text = await dialog.innerText();
+			clock.stop(name, text);
 			console.log(name, text.slice(-500));
 			rounds.push(text);
+			await checkpoint();
 			// A repeated warning can stop further rounds while a valid revision
 			// is still rendering. Only the review actions signal a usable sheet.
 			if (await button('Apply changes').count()) {
@@ -164,19 +176,22 @@ try {
 		};
 		await generate();
 		await sheet('first');
-		for (let i = 0; i < 2 && !(await button('Apply changes').count()); i++) {
-			await button('Request repair').click();
+		for (let i = 0; i < 1 && !(await button('Apply changes').count()); i++) {
+			await clock.click(button('Request repair'));
 			await sheet('repair' + i);
 		}
 		assert(await button('Review frames').count(), rounds.at(-1));
-		await button('Review frames').click();
+		await clock.click(button('Review frames'));
 		await sheet('review');
 		await button('Apply changes').click();
 		await dialog.waitFor({ state: 'hidden', timeout: 30000 });
 		await refresh();
+		assert((await post('project-save', { path: path.join(root, 'Traveler.mapgyver') })).ok);
+		proof.authored = await inspectMotion(scene, ref);
 		const actors = objects().map((n) => ({
 			id: child(n, 'key').data.param.value.Str,
-			shape: child(n, 'shape').data.param.value.Int
+			shape: child(n, 'shape').data.param.value.Int,
+			position: child(n, 'position').data.param.value.Vec3
 		}));
 		const tracks = layers().flatMap((l) =>
 			items(l, 'clip').flatMap((c) =>
@@ -186,12 +201,51 @@ try {
 				])
 			)
 		);
-		proof.live = { model, skipReasoning, rounds, actors, tracks };
-		await writeFile(path.join(root, 'live.json'), JSON.stringify(proof.live, null, 2) + '\n');
-		assert(actors.some((a) => a.shape === 10));
-		assert(actors.filter((a) => a.shape === 9).length >= 7);
-		assert(tracks.some((t) => t[1] === 'Cycle'));
-		proof.cases = ['local model', 'visual review', 'apply'];
+		const poses = {};
+		Object.assign(proof.live, { actors, tracks, poses });
+		await checkpoint();
+		const walker = objects().find((obj) => child(obj, 'shape').data.param.value.Int === 10);
+		assert(walker, 'Expected a walker');
+		const birds = actors.filter((a) => a.shape === 9);
+		const sun = child(child(settings(), 'world'), 'sun');
+		for (const frame of [0, 120, 240, 360, 479, 480, 600, 719]) {
+			await seek(ref, frame);
+			// Discard the first preview after a seek. It can still carry the previous frame.
+			let attempts = 0;
+			await check(ref, 'frame-' + frame, () => ++attempts >= 3);
+			const { motion } = await operation('spatialScene', { media: node(media).node_id });
+			const phase = (obj) => motion.pose[child(obj, 'cycle').node_id]?.Float;
+			const bird = objects().find((obj) => child(obj, 'shape').data.param.value.Int === 9);
+			poses[frame] = {
+				walker: phase(walker),
+				bird: bird && phase(bird),
+				sun: motion.pose[sun.node_id]?.Vec3
+			};
+		}
+		await checkpoint();
+		assert.match(rounds.at(-1), /The model (revised|returned)/);
+		assert(birds.length >= 7, 'Expected a flock');
+		assert(actors.filter((a) => a.shape === 6).length >= 9, 'Expected a grove');
+		assert(actors.filter((a) => a.shape === 5).length >= 5, 'Expected a ridge');
+		assert(
+			actors.some((a) => a.shape === 4),
+			'Expected a gate'
+		);
+		assert(
+			tracks.some(([id, channel]) => id === 'world' && channel === 'Sun'),
+			'Expected world lighting'
+		);
+		assert(
+			poses[719].walker > poses[0].walker && poses[719].bird > poses[0].bird,
+			'Missing gait or wing motion'
+		);
+		const elevation = ({ sun }) => sun[1] / Math.hypot(...sun);
+		assert(elevation(poses[719]) > elevation(poses[0]), 'Expected sunrise');
+		assert(
+			Object.values(proof.samples).every((s) => s.red > 10),
+			'Check walker visibility in sampled frames'
+		);
+		proof.cases = ['local model', 'visual review', 'apply', 'groups', 'sunrise', 'playback'];
 	} else {
 		const draft = composeGeneration({ request: input, result: { proposal: traveler } });
 		assert.deepEqual(draft.issues, []);
@@ -261,6 +315,8 @@ try {
 		await intent({ kind: 'redo' });
 		await refresh();
 		assert.deepEqual(authored(), ids);
+		proof.authored = await inspectMotion(scene, ref);
+		assert.equal(proof.authored.curveEdits, 1);
 		const find = (id) => objects().find((obj) => child(obj, 'key').data.param.value.Str === id);
 		const matches =
 			(n) =>

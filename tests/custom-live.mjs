@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
+import { timer, inspectMotion } from './live-metrics.mjs';
 import { animatedScene } from './animated-scene.mjs';
 
 const model = process.argv[3];
 const skipReasoning = process.argv.includes('--skip-reasoning');
 assert(model, 'Specify a local vision model from LM Studio');
+const scene = await animatedScene();
 const {
 	ballScene,
 	native,
@@ -25,7 +27,8 @@ const {
 	errors,
 	seek,
 	check
-} = await animatedScene();
+} = scene;
+const clock = timer(proof);
 const dialog = page
 	.locator('.gc-confirmation-dialog')
 	.filter({ has: page.locator('#media-generation-title') });
@@ -40,6 +43,7 @@ async function review(stage) {
 		.first()
 		.waitFor({ timeout: 240000 });
 	const text = await dialog.innerText();
+	clock.stop(stage, text);
 	const usage = /(\d+) input tokens\s*·\s*(\d+) output tokens/.exec(text);
 	proof.rounds.push({
 		stage,
@@ -82,15 +86,15 @@ try {
 		.first()
 		.getByRole('button', { name: 'Generate with AI', exact: true })
 		.click();
-	await button('Generate').click();
+	await clock.click(button('Generate'));
 	await review('first');
 	for (let i = 0; i < proof.reviewLimit - 1 && !(await button('Apply changes').count()); i++) {
 		assert(await button('Request repair').count());
-		await button('Request repair').click();
+		await clock.click(button('Request repair'));
 		await review('repair' + i);
 	}
 	assert(await button('Review frames').count());
-	await button('Review frames').click();
+	await clock.click(button('Review frames'));
 	await review('review');
 	const result = await dialog.innerText();
 	assert.match(result, /Includes baked JavaScript/);
@@ -98,9 +102,16 @@ try {
 	await button('Apply changes').click();
 	await dialog.waitFor({ state: 'hidden', timeout: 30000 });
 	await refresh();
+	assert((await post('project-save', { path: path.join(root, 'Kite.mapgyver') })).ok);
+	proof.authored = await inspectMotion(scene, ref);
 	const actors = children(child(settings(), 'objects'));
 	const kite = actors.find((a) => child(a, 'shape').data.param.value.Int === 11);
 	assert(kite);
+	proof.kite = {
+		id: child(kite, 'key').data.param.value.Str,
+		size: child(kite, 'size').data.param.value.Vec3,
+		actorCount: actors.length
+	};
 	const mesh = child(kite, 'mesh');
 	proof.geometry = Object.fromEntries(
 		children(mesh).map((n) => [n.decl_id, n.data.param.value.Vec3])
@@ -131,7 +142,8 @@ try {
 	assert(layers.length > 1);
 	for (const frame of [0, 359, 360, 720, 1079, 1080]) {
 		await seek(ref, frame);
-		await check(ref, 'frame-' + frame, (v) => v.red > 120);
+		let attempts = 0;
+		await check(ref, 'frame-' + frame, (v) => ++attempts >= 3 && v.red > 120);
 	}
 	const sample = (frame) => proof.samples['frame-' + frame];
 	assert(

@@ -68,6 +68,44 @@ test('baked mesh vertices and timed motion sample without script evaluation', as
 	assert.equal(payload.screenX.kite.length, reply.reviewFrames.length);
 	assert.equal(runs, 1);
 });
+test('a visual camera revision keeps structured lists and validates all revised shots', async () => {
+	const request = {
+		...brief,
+		visual_review: true,
+		reviewFrames: [0, 240, 480],
+		previous: traveler
+	};
+	const revision = {
+		objects: [],
+		actions: [],
+		script: '',
+		cameras: traveler.cameras.map((c) => ({ ...c, fov: 50 }))
+	};
+	const changed = await compose(request, revision);
+	assert.deepEqual(changed.issues, []);
+	assert.deepEqual(changed.proposal, { ...traveler, cameras: revision.cameras });
+	assert.equal(changed.settings.objects.collection.length, 31);
+	assert.equal(changed.settings.camera.folder.fov.parameter.Float, 50);
+	const invalid = await compose(request, { ...revision, cameras: revision.cameras.slice(1) });
+	assert.match(invalid.issues.join(' '), /Missing camera/);
+	assert(!invalid.settings);
+	for (const action of [
+		{ ...request, visual_review: false },
+		{ ...request, reviewFrames: undefined },
+		{ ...request, previous: undefined }
+	]) {
+		assert.doesNotMatch(prepareScript(action).instructions, /camera-only changes/);
+		assert.match((await compose(action, revision)).issues.join(' '), /at least one object/);
+	}
+	const prompt = prepareScript({
+		...request,
+		description: 'A traveler, flock, ridge, cloudbank, grove. Animate world sun.',
+		allow_script: true,
+		openingFrame: true
+	});
+	assert.match(prompt.instructions, /camera-only changes/);
+	assert(Buffer.byteLength(prompt.instructions) <= 4096);
+});
 test('a camera-only revision reuses the script source and validates the fresh bake', async () => {
 	const previous = { ...scene, baked };
 	const cameras = scene.cameras.map((camera) => ({ ...camera, fov: 55 }));

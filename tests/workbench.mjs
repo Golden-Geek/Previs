@@ -7,7 +7,8 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 
-const live = process.argv[3];
+const live = process.argv.slice(3).find((a) => !a.startsWith('--'));
+const progress = !live && process.argv.includes('--progress');
 const model = live || 'fixture/small';
 let stage = 'startup';
 const calls = [];
@@ -35,7 +36,7 @@ const server = createServer(async (req, res) => {
 	assert.equal(payload.model, model);
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) {
-		assert(['visual', 'lens review'].includes(stage));
+		assert(['visual', 'lens review', 'camera revision'].includes(stage));
 		assert.equal(content.length, 2);
 		images.push(content[0].image_url.url);
 	}
@@ -43,6 +44,8 @@ const server = createServer(async (req, res) => {
 	assert(!('visual_review' in input || 'share_sample' in input || 'imageCount' in input));
 	calls.push(input);
 	if (stage === 'cancel') return;
+	if (progress && ['broken', 'repeat', 'fallback', 'visual', 'stale'].includes(stage))
+		await delay(stage === 'visual' ? 1400 : 1100);
 	const output =
 		'lens' in input
 			? { fov: 64 }
@@ -80,6 +83,12 @@ const server = createServer(async (req, res) => {
 									}
 								]
 				};
+	if (stage === 'camera revision') {
+		assert.match(payload.messages[0].content, /camera-only changes/);
+		output.objects = [];
+		output.actions = [];
+		output.cameras[1].fov = 62;
+	}
 	if (stage === 'repair' && input.repair) {
 		// Occlude the first view and pan the second away from the action.
 		output.objects.push({
@@ -233,6 +242,28 @@ try {
 		assert.equal(calls.length, 0);
 		await button('Generate').click();
 		await until(() => calls.length === 1);
+		if (progress) {
+			await dialog.getByRole('progressbar', { name: 'Generation in progress' }).waitFor();
+			await dialog.getByText('0:01 elapsed').waitFor();
+			assert.doesNotMatch(await dialog.innerText(), /based on recent/);
+			await dialog.screenshot({ path: path.join(root, 'waiting.png') });
+			await page.evaluate(() => {
+				const reports = (window.__draftStages = []);
+				const observer = new MutationObserver(() => {
+					const progress = document.querySelector('progress[aria-label="Draft frames rendered"]');
+					const preview = document.querySelector('img[alt^="Draft frame "]');
+					if (progress && preview)
+						reports.push([
+							progress.value,
+							progress.max,
+							preview.alt,
+							preview.src.startsWith('data:image/jpeg;base64,')
+						]);
+				});
+				observer.observe(document.body, { subtree: true, attributes: true, childList: true });
+				window.__draftObserver = observer;
+			});
+		}
 		await button('Cancel').click();
 		await closed();
 		assert.deepEqual(
@@ -277,6 +308,10 @@ try {
 		stage = 'stale';
 		await open(media);
 		await button('Generate').click();
+		if (progress) {
+			await dialog.getByText(/based on recent requests/).waitFor({ timeout: 2000 });
+			await dialog.screenshot({ path: path.join(root, 'estimate.png') });
+		}
 		await review();
 		assert.equal(sharing().data.param.value.Bool, false);
 		await dialog.getByText(/Image sharing is off/).waitFor();
@@ -402,6 +437,10 @@ try {
 	stage = 'visual';
 	revisions.push(await dialog.innerText());
 	await button('Review frames').click();
+	if (progress) {
+		await dialog.getByAltText('Previous draft').waitFor({ timeout: 2000 });
+		await dialog.screenshot({ path: path.join(root, 'reviewing.png') });
+	}
 	await review();
 	if (live && (await button('Review frames').count()) && (await button('Request repair').count())) {
 		revisions.push(await dialog.innerText());
@@ -511,7 +550,16 @@ try {
 		await open(media);
 		await button('Generate').click();
 		await review();
-		await save('regenerated');
+		const originalSheet = await save('regenerated');
+		stage = 'camera revision';
+		await button('Review frames').click();
+		await review();
+		assert.equal(images.at(-1), originalSheet);
+		assert.notEqual(await save('reframed'), originalSheet);
+		assert.match(await dialog.innerText(), /model revised/);
+		const changed = await pixels();
+		assert(changed.every((sample) => sample.redPixels > 30));
+		proof.cases[0].cameraRevision = true;
 		await refresh();
 		assert.deepEqual(
 			layers().map((l) => l.uuid),
@@ -561,7 +609,7 @@ try {
 		stage = 'lens review';
 		await button('Review frames').click();
 		await review();
-		assert.deepEqual(images, [before, lensSheet]);
+		assert.deepEqual(images, [before, originalSheet, lensSheet]);
 		assert.deepEqual(calls.at(-1).previous, { fov: 64 });
 		assert.equal(await button('Review frames').count(), 0);
 		await button('Cancel').click();
@@ -613,6 +661,25 @@ try {
 			stalePreviewRejected: true,
 			samplerFailurePreservedScene: true
 		});
+	}
+	if (progress) {
+		const partial = await page.evaluate(() => {
+			window.__draftObserver.disconnect();
+			return window.__draftStages;
+		});
+		assert(
+			partial.some(
+				([done, total, alt, jpeg]) => done === 1 && total === 8 && alt === 'Draft frame 0' && jpeg
+			),
+			JSON.stringify(partial)
+		);
+		assert(partial.some(([done, total, , jpeg]) => done === 4 && total === 8 && jpeg));
+		proof.feedback = {
+			elapsed: true,
+			estimate: true,
+			previousDraft: true,
+			partials: [...new Set(partial.map(([n]) => n))]
+		};
 	}
 	await verifyHost();
 	assert.deepEqual(errors, []);

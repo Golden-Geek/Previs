@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { brief, traveler } from './traveler.mjs';
 import { initialPose } from '../pose.ts';
-import { problems } from '../generation.ts';
+import { problems, stageWarnings } from '../generation.ts';
 import { shapes, vocabulary, instanceCount } from '../library.ts';
 import { composeGeneration, materialize, planRequest, sampleGeneration } from '../materialize.ts';
 
@@ -25,6 +25,44 @@ test('route unbound sun and roll names locally and reject conflicting destinatio
 	assert.equal(sun.target, 'sunlight');
 	proposal.actions.push({ ...sun, target: 'world' });
 	assert.match(problems(proposal, brief).join(' '), /overlap/);
+});
+
+test('flag missing groups and proxy sunlight in both the draft and repair input', () => {
+	const request = { ...brief, description: 'One ridge, one traveler. Animate world sun.' };
+	const proposal = structuredClone(traveler);
+	proposal.objects.find((o) => o.shape === 'flock').shape = 'bird';
+	proposal.objects.find((o) => o.shape === 'ridge').shape = 'terrain';
+	proposal.actions = proposal.actions.filter((a) => a.channel !== 'sun');
+	proposal.objects.push({ ...proposal.objects[5], id: 'Sun', shape: 'sphere' });
+	proposal.actions.push({
+		target: 'Sun',
+		channel: 'position',
+		start: 0,
+		end: 12,
+		from: [0, 1, 1],
+		to: [0, 5, 1]
+	});
+	const draft = composeGeneration({ request, result: { proposal } });
+	assert.deepEqual(draft.issues, []);
+	const prompt = planRequest({ ...request, previous: proposal, reviewFrames: draft.reviewFrames });
+	const { repair } = JSON.parse(prompt.input);
+	for (const message of [/shape "flock"/, /shape "ridge"/, /target "world", channel "sun"/]) {
+		assert.match(draft.warnings.join(' '), message);
+		assert.match(repair.diagnostics.join(' '), message);
+	}
+	assert.deepEqual(repair.previous, proposal);
+	assert.deepEqual(stageWarnings(request, traveler), []);
+	assert.deepEqual(
+		stageWarnings(
+			{ ...request, description: 'No flock. Avoid a ridge. Do not animate the sun.', cues: [] },
+			proposal
+		),
+		[]
+	);
+	const still = structuredClone(traveler);
+	const sun = still.actions.find((a) => a.channel === 'sun');
+	sun.to = sun.from.map((v) => v * 3);
+	assert.match(stageWarnings(request, still)[0], /fixed/);
 });
 
 test('diagnose a hidden or tiny traveler before applying and include the frame in a repair', () => {
@@ -54,6 +92,8 @@ test('diagnose a hidden or tiny traveler before applying and include the frame i
 		assert.deepEqual(draft.issues, []);
 		assert.match(draft.warnings[0], /^Frame 0: walker/);
 		assert.match(draft.warnings[0], issue);
+		if (/outside the shot/.test(draft.warnings[0]))
+			assert.match(draft.warnings[0], /Aim near \[-4,0.9,0\]/);
 		const repair = JSON.parse(
 			planRequest({ ...brief, previous: proposal, reviewFrames: draft.reviewFrames }).input
 		);
@@ -213,4 +253,59 @@ test('reviewing the expanded stage sends only the compact recipe back to the mod
 	const settings = sample(120);
 	settings.objects.collection[0].position.parameter.Vec3[0] = 999;
 	assert.notEqual(sample(120).objects.collection[0].position.parameter.Vec3[0], 999);
+});
+
+test('follow bakes editable cue and cut poses, holds the lead and respects free framing', () => {
+	const request = { ...brief, follow: 'walker' };
+	const draft = materialize(traveler, request, 60);
+	assert.deepEqual(
+		draft.settings.camera.folder.target.parameter.Vec3,
+		traveler.objects[0].position
+	);
+	assert.deepEqual(
+		draft.layers[0].clips.map((c) => c.startFrame),
+		[0, 240, 480]
+	);
+	assert.match(JSON.parse(planRequest(request).input).tracking, /"walker"/);
+	const sample = (frame, options = request) =>
+		sampleGeneration({ request: options, proposal: traveler, frame }).settings;
+	for (const frame of [0, 240, 480, 600, 719]) {
+		const { camera, objects } = sample(frame);
+		const center = objects.collection[0].position.parameter.Vec3;
+		assert.deepEqual(camera.folder.target.parameter.Vec3, center);
+		const shot = traveler.cameras[frame < 240 ? 0 : frame < 480 ? 1 : 2];
+		const unit = (v) => v.map((x) => x / Math.hypot(...v));
+		const offset = unit(camera.folder.eye.parameter.Vec3.map((x, k) => x - center[k]));
+		const intended = unit(shot.eye.map((x, k) => x - shot.target[k]));
+		assert.ok(Math.hypot(...offset.map((n, k) => n - intended[k])) < 1e-6);
+	}
+	assert.deepEqual(
+		sample(0, brief).camera.folder.target.parameter.Vec3,
+		traveler.cameras[0].target
+	);
+	assert.deepEqual(sample(0).camera.folder.target.parameter.Vec3, traveler.objects[0].position);
+	assert.throws(() => planRequest({ ...brief, follow: 'world' }), /Follow subject/);
+	assert.match(
+		composeGeneration({ request: { ...request, follow: 'lost' }, result: { proposal: traveler } })
+			.issues[0],
+		/lost/
+	);
+});
+test('tracking splits delayed movement and holds after it stops', () => {
+	const request = { ...brief, follow: 'walker' };
+	const proposal = structuredClone(traveler);
+	proposal.actions[0].start = 1;
+	proposal.actions[0].end = 3;
+	const clips = materialize(proposal, request, 60).layers[0].clips;
+	assert.deepEqual(
+		clips.map((c) => c.startFrame),
+		[0, 60, 180, 240, 480]
+	);
+	for (const frame of [0, 59, 61, 120, 175, 180, 210, 270, 479, 480, 719]) {
+		const { camera, objects } = sampleGeneration({ request, proposal, frame }).settings;
+		assert.deepEqual(
+			camera.folder.target.parameter.Vec3,
+			objects.collection[0].position.parameter.Vec3
+		);
+	}
 });

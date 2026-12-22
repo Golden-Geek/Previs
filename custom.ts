@@ -171,6 +171,20 @@ function diagnostic(error: unknown) {
 	}
 }
 
+// Only a visual revision of a structured shot can omit both lists. A
+// scripted proposal has separate additions, so it uses the source reuse
+// rule below. Always compile the complete revision before staging.
+function canReuseScene(request: Request) {
+	return (
+		request.visual_review === true &&
+		(request.review_rounds ?? 2) > 0 &&
+		!!request.reviewFrames?.length &&
+		!!request.previous?.objects.length &&
+		!request.previous.script?.trim() &&
+		!request.previous.baked
+	);
+}
+
 export async function composeScript<P extends Draft>(
 	{ request, result }: { request: Request; result: { proposal: P } },
 	scripts?: Bake
@@ -178,6 +192,16 @@ export async function composeScript<P extends Draft>(
 	// Only the approved source may be reused. Every revision goes through
 	// the same sandbox and validation, even for an unchanged script.
 	const previous = request.previous;
+	if (
+		previous &&
+		canReuseScene(request) &&
+		!result.proposal.script?.trim() &&
+		!result.proposal.objects.length &&
+		!result.proposal.actions.length
+	) {
+		const proposal = { ...result.proposal, objects: previous.objects, actions: previous.actions };
+		return composeGeneration({ request, result: { proposal } });
+	}
 	const proposal =
 		result.proposal.script?.trim() === '=' && previous?.baked && previous.script
 			? { ...result.proposal, script: previous.script }
@@ -265,5 +289,8 @@ export function prepareScript(request: Request) {
 					: ''
 			].join(' ')
 		: ' Set script to "".';
+	if (canReuseScene(request))
+		prompt.instructions +=
+			' For approval or camera-only changes, return all cameras and set BOTH objects and actions to [] to keep the original lists. For any other edit return both lists in full.';
 	return { ...prompt, imageCount: review ? 1 : 0 };
 }

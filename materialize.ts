@@ -1,6 +1,13 @@
 import { type Distribution, colorFields, locomotion, worldField, surface } from './library.ts';
 import type { Brief, Proposal } from './generation.ts';
-import { problems, floorWarnings, prepare, routed, routingWarnings } from './generation.ts';
+import {
+	problems,
+	floorWarnings,
+	stageWarnings,
+	prepare,
+	routed,
+	routingWarnings
+} from './generation.ts';
 import { initialPose } from './pose.ts';
 
 // Only the approved local directions become model input. Keep the host guard
@@ -99,7 +106,11 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 	const lighting = actions('world');
 	for (const a of lighting) world[worldField(a.channel)] ??= light(a.channel, a.from);
 	const roll = actions('camera');
-	const camera = { ...pose.camera, ...(roll.length ? { roll: { Float: roll[0].from[0] } } : {}) };
+	const camera = {
+		...pose.camera,
+		shake_clock: { Vec3: [0, 0, 0] },
+		...(roll.length ? { roll: { Float: roll[0].from[0] } } : {})
+	};
 	const settings = {
 		camera: { folder: params(camera) },
 		objects: { collection: objects },
@@ -107,16 +118,77 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 	};
 	const cameras = [...proposal.cameras].sort((a, b) => a.cue - b.cue);
 	const cameraBlocks: ReturnType<typeof block>[] = [];
+	const subject = proposal.objects.find((o) => o.id === brief.follow?.trim());
+	const moves = subject
+		? actions(subject.id).filter((a) => a.channel === 'position' || a.channel === 'size')
+		: [];
+	const boundaries = [...new Set(moves.flatMap((a) => [frame(a.start), frame(a.end)]))].sort(
+		(a, b) => a - b
+	);
+	const mix = (from: readonly number[], to: readonly number[], t: number) =>
+		from.map((x, k) => x + (to[k] - x) * t);
+	// Sample the subject at each camera endpoint. Endpoints on the left of a
+	// discontinuity still belong to the outgoing action.
+	const follow = (
+		a: Proposal['cameras'][number],
+		b: Proposal['cameras'][number],
+		at: number,
+		u: number,
+		left: boolean
+	) => {
+		if (!subject) return left ? b : a;
+		let target = subject.position,
+			size = subject.size;
+		for (const move of moves) {
+			const begin = frame(move.start),
+				finish = frame(move.end);
+			if (at < begin || (at === begin && left)) continue;
+			const progress = Math.min(1, (at - begin) / Math.max(1, finish - begin));
+			const value = mix(move.from, move.to, progress * progress * (3 - 2 * progress));
+			if (move.channel === 'position') target = value;
+			else size = value;
+		}
+		const t = u * u * (3 - 2 * u);
+		const fov = a.fov + (b.fov - a.fov) * t;
+		const offset = (c: typeof a) => c.eye.map((v, k) => v - c.target[k]);
+		const direction = mix(offset(a), offset(b), t);
+		const length = Math.hypot(...direction);
+		if (length < 0.01)
+			throw Error('Use a camera cut between opposing views when following ' + subject.id + '.');
+		// Preserve shot angles and moderate the distance for a readable subject.
+		const extent = Math.max(...size) / (2 * Math.tan((fov * Math.PI) / 360));
+		const distance = Math.min(extent / 0.32, Math.max(extent / 0.68, length));
+		const eye = target.map((v, k) => v + (direction[k] * distance) / length);
+		return { target, eye, fov };
+	};
 	const shot = (start: number, stop: number, index: number, next: number) => {
-		const a = cameras[index],
-			b = cameras[next];
-		cameraBlocks.push(
-			block('Camera ' + (index + 1), start, stop, [
-				track('camera', 'eye', a.eye, b.eye),
-				track('camera', 'target', a.target, b.target),
-				track('camera', 'fov', [a.fov, 0, 0], [b.fov, 0, 0])
-			])
-		);
+		let begin = start;
+		for (const finish of [...boundaries.filter((n) => n > start && n < stop), stop]) {
+			const at = (n: number, left: boolean) =>
+				follow(cameras[index], cameras[next], n, (n - start) / Math.max(1, stop - start), left);
+			const a = at(begin, false),
+				b = at(finish, true);
+			if (!begin && subject) {
+				camera.eye.Vec3 = [...a.eye];
+				camera.target.Vec3 = [...a.target];
+			}
+			cameraBlocks.push(
+				block('Camera ' + (index + 1), begin, finish, [
+					track('camera', 'eye', a.eye, b.eye),
+					track('camera', 'target', a.target, b.target),
+					track('camera', 'fov', [a.fov, 0, 0], [b.fov, 0, 0]),
+					// An editable source-time curve keeps the same camera shake on
+					// repeated seeks, after cue retiming, in both outputs and in review.
+					track(
+						'camera',
+						'clock',
+						[0, begin / fps, (finish - begin) / fps],
+						[1, begin / fps, (finish - begin) / fps]
+					)
+				])
+			);
+			begin = finish;
+		}
 	};
 	const first = frame(brief.cues[0]?.at ?? 0);
 	if (first > 0) shot(0, first, 0, 0);
@@ -166,6 +238,8 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 			if (clips.length) layers.push(layer(id, group ?? id, clips));
 		}
 	}
+	if (layers.reduce((n, l) => n + l.clips.length, 0) > 161)
+		throw Error('Too many animation blocks. Simplify the motion or align it to camera cues.');
 	return { settings, layers };
 }
 
@@ -191,6 +265,7 @@ export function composeGeneration<P extends Proposal>({
 		const warnings = [
 			...routingWarnings(proposal),
 			...visibility,
+			...stageWarnings(request, proposal),
 			...directionWarnings(request, proposal),
 			...floorWarnings(proposal)
 		].slice(0, 12);
@@ -301,6 +376,7 @@ function compiled(proposal: Proposal, brief: Brief, fps: number) {
 	const key = JSON.stringify([
 		proposal,
 		brief.seed,
+		brief.follow,
 		brief.duration,
 		fps,
 		brief.cues.map((c) => [c.at, c.cut, !!c.motion.trim()])
@@ -344,6 +420,7 @@ export function sampleGeneration({
 					if (property === 'Eye') camera.eye.parameter.Vec3 = value;
 					else if (property === 'Target') camera.target.parameter.Vec3 = value;
 					else if (property === 'Fov') camera.fov.parameter.Float = value[0];
+					else if (property === 'Clock') camera.shake_clock.parameter.Vec3 = value;
 					else if (property === 'Roll') camera.roll = { parameter: { Float: value[0] } };
 					else throw Error('Unsupported camera track.');
 				} else if (field.target.parameter.Str === 'world' && settings.world) {
@@ -396,7 +473,7 @@ function projectedX(
 	pose: ReturnType<typeof sampleGeneration>['settings'],
 	roll: number,
 	ids: string[],
-	report?: (id: string, message: string) => void
+	report?: (id: string, message: string, center?: number[]) => void
 ) {
 	const { eye, target, fov } = pose.camera.folder;
 	const origin = eye.parameter.Vec3;
@@ -426,7 +503,9 @@ function projectedX(
 				Math.abs(y) > slope * depth + height / 2 ||
 				Math.abs(dot(point, right)) > slope * depth * 2 + height / 2
 			)
-				report(id, 'may be outside the shot. Aim the camera at the walker.');
+				report(id, 'may be outside the shot.', obj.position.parameter.Vec3);
+			else if (Math.abs(y) + height * 0.5 > slope * depth && Math.abs(y) > height * 0.2)
+				report(id, 'may be cropped vertically.', obj.position.parameter.Vec3);
 			else if (height / (2 * slope * depth) < 0.12)
 				report(id, 'is under 12% of frame height. Move the camera closer.');
 			const blocker = obstruction(pose.objects.collection, origin, point);
@@ -440,7 +519,7 @@ function projectedX(
 // Keep this advisory and leave ambiguous, multi-action choreography to review.
 function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Proposal) {
 	const moves = proposal.actions.filter((a) => a.channel === 'position');
-	if (moves.length !== 1) return [];
+	if (moves.length !== 1 || request.follow?.trim() === moves[0].target) return [];
 	const words = [request.description, ...request.cues.map((c) => c.motion)].join(' ');
 	const right = /\bleft[\s-]+to[\s-]+right\b/i.test(words);
 	const left = /\bright[\s-]+to[\s-]+left\b/i.test(words);
@@ -502,8 +581,14 @@ function analyzeShots(
 			sampleGeneration({ request, proposal, frame }).settings,
 			request.roll ?? 0,
 			ids,
-			(id, message) => {
-				if (!seen.has(id + message)) issues.push('Frame ' + frame + ': ' + id + ' ' + message);
+			(id, message, center) => {
+				const aim = center
+					? ' Aim near [' +
+						center.map((n) => Number(n.toFixed(2))).join(',') +
+						'] or widen the shot.'
+					: '';
+				if (!seen.has(id + message))
+					issues.push('Frame ' + frame + ': ' + id + ' ' + message + aim);
 				seen.add(id + message);
 			}
 		)

@@ -9,7 +9,7 @@ struct Solid {
     shade: vec4f, // projection per meter of height, sun elevation and contact radius
     mesh: array<vec4f,8>, // vertices and face indices, split over the row's two instances
 }
-@group(0) @binding(0) var<uniform> frame: array<vec4f,25>;
+@group(0) @binding(0) var<uniform> frame: array<vec4f,28>;
 @group(0) @binding(1) var<storage, read_write> pool: array<Solid>;
 @group(0) @binding(2) var<storage, read> geometry: array<Solid>;
 @group(0) @binding(3) var rows: texture_2d<f32>;
@@ -66,10 +66,25 @@ fn camera() -> Camera {
             frame[2].w,-frame[3].w,-frame[4].w/frame[5].w);
     }
     let eye = frame[7].xyz;
-    let forward = unit(frame[8].xyz-eye,vec3f(0,0,1));
+    var forward = unit(frame[8].xyz-eye,vec3f(0,0,1));
+    var bank = radians(frame[10].x);
+    let angle = radians(frame[25].x);
+    if angle>0.0 {
+        // Undo the default smoothstep easing of a Golden Progress
+        // curve. A custom curve can slow down or speed up the sway.
+        let clock = frame[27].xyz;
+        let progress = 0.5-sin(asin(clamp(1.0-2.0*clock.x,-1.0,1.0))/3.0);
+        let t = (clock.y+progress*clock.z)*frame[26].x*6.2831853;
+        let side = unit(cross(vec3f(0,1,0),forward),vec3f(1,0,0));
+        let up = cross(forward,side);
+        let yaw = 0.22*sin(0.73*t)+0.08*sin(2.07*t);
+        let pitch = 0.38*sin(t)+0.12*sin(2.53*t);
+        forward = normalize(forward+angle*(side*yaw+up*pitch));
+        bank += angle*(0.66*sin(0.53*t)+0.14*sin(1.79*t));
+    }
     let across = unit(cross(vec3f(0,1,0),forward),vec3f(1,0,0));
     let vertical = cross(forward,across);
-    let a = radians(frame[10].x);
+    let a = bank;
     let right = across*cos(a) + vertical*sin(a);
     return Camera(eye,right,cross(forward,right),forward,tan(radians(frame[9].x)*0.5),0,frame[0].x/frame[0].y);
 }

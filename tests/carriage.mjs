@@ -1,0 +1,234 @@
+// Run from the repository root with a fresh evidence directory. Pass a model ID to test LM Studio.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { animatedScene } from './animated-scene.mjs';
+import { inspectMotion, timer } from './live-metrics.mjs';
+import { materialize } from '../materialize.ts';
+import { carriage, cues, description } from './carriage-scene.mjs';
+const model = process.argv.slice(3).find((a) => !a.startsWith('--'));
+const scene = await animatedScene();
+const {
+	root,
+	proof,
+	post,
+	create,
+	child,
+	children,
+	node,
+	seq,
+	operation,
+	intent,
+	set,
+	refresh,
+	items,
+	seek,
+	page,
+	native,
+	check,
+	verifyHost,
+	errors
+} = scene;
+const clock = timer(proof);
+const save = () => writeFile(path.join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
+try {
+	await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
+	const graph = await post('snapshot', { scope: 'wholeGraph' });
+	const providers = graph.nodes.find((n) => n.decl_id === 'ai_providers');
+	await refresh();
+	if (model) {
+		assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
+		proof.skipReasoning = process.argv.includes('--skip-reasoning');
+		if (proof.skipReasoning)
+			await set(child(child(providers, 'lm_studio'), 'skip_reasoning'), { Bool: true });
+		await set(child(child(providers, 'lm_studio'), 'model'), { Str: model });
+	}
+	const ref = await create('previs'),
+		{ media } = ref;
+	const extent = { width: 1920, height: 720 };
+	await operation('edit', {
+		kind: 'ConfigureMediaResolution',
+		media,
+		size: { kind: 'Fixed', extent }
+	});
+	await refresh();
+	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
+	const camera = (k) => child(child(settings(), 'camera'), k);
+	const direction = (k) => child(child(settings(), 'directions'), k);
+	const markers = () => items(child(seq(ref), 'cues'), 'cue');
+	await set(direction('description'), { Str: description });
+	await set(direction('visual_review'), { Bool: !!model });
+	await set(direction('allow_script'), { Bool: true });
+	await set(direction('seed'), { Int: 42 });
+	await set(camera('shake'), { Float: 0.31 });
+	await set(camera('shake_speed'), { Float: 1.15 });
+	await set(child(seq(ref), 'duration_ms'), { Float: 18000 });
+	for (const cue of [...cues].reverse()) {
+		const ids = markers().map((c) => c.uuid);
+		await intent({
+			kind: 'createUserItem',
+			parent: child(seq(ref), 'cues').node_id,
+			node_type: 'golden.timeline.cue',
+			initial_params: []
+		});
+		await refresh();
+		const c = markers().find((c) => !ids.includes(c.uuid));
+		await set(child(c, 'time_ms'), { Float: cue.at * 1000 });
+		for (const k of ['scene', 'motion', 'camera'])
+			await set(child(child(c, 'extension_settings'), k), { Str: cue[k] });
+	}
+	await refresh();
+	const { guard, input } = await operation('mediaGenerationInputs', { media });
+	assert.equal(input.duration, 18);
+	assert.deepEqual(
+		input.cues.map((c) => c.at),
+		[0, 10, 12]
+	);
+	Object.assign(proof, {
+		model: model ?? 'authored reference',
+		extent,
+		directions: input,
+		rounds: []
+	});
+	if (model) {
+		const dialog = page
+			.locator('.gc-confirmation-dialog')
+			.filter({ has: page.locator('#media-generation-title') });
+		const button = (name) => dialog.getByRole('button', { name, exact: true });
+		async function round(action, stage) {
+			await clock.click(button(action));
+			await button('Apply changes')
+				.or(dialog.getByText('The scene needs corrections.', { exact: true }))
+				.or(button('Close'))
+				.first()
+				.waitFor({ timeout: 240000 });
+			const text = await dialog.innerText();
+			clock.stop(stage, text);
+			proof.rounds.push(text);
+			console.log(stage, text.slice(-500));
+			await save();
+			if (await button('Apply changes').count()) {
+				const src = await dialog
+					.getByRole('img', { name: 'Draft frames in timeline order' })
+					.getAttribute('src');
+				await writeFile(path.join(root, stage + '.jpg'), Buffer.from(src.split(',')[1], 'base64'));
+			}
+			assert.equal(await button('Close').count(), 0, text);
+		}
+		await page
+			.locator(
+				'section[data-panel-id="media-manager"] [data-tree-node-id="' + node(media).node_id + '"]'
+			)
+			.first()
+			.getByRole('button', { name: 'Generate with AI', exact: true })
+			.click();
+		await round('Generate', 'first');
+		if (!(await button('Apply changes').count())) await round('Request repair', 'repair');
+		if (await button('Review frames').count()) await round('Review frames', 'review');
+		else if (await button('Request repair').count()) await round('Request repair', 'second');
+		assert(await button('Apply changes').count());
+		await button('Apply changes').click();
+		await dialog.waitFor({ state: 'hidden', timeout: 30000 });
+	} else {
+		const proposal = carriage();
+		const frames = [0, 300, 600, 660, 720, 1079];
+		const stage = (frames) =>
+			page.evaluate(
+				(request) =>
+					window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|stage_frames', {
+						request: { ...request, id: crypto.randomUUID() }
+					}),
+				{ media, guard, proposal, frames }
+			);
+		const preview = await stage(frames);
+		if (process.argv.includes('--preview')) {
+			// Offline review proxy from the same package renderer. Leave Recorder and
+			// the project untouched. Keep eight-frame batches within the host limit.
+			for (let i = 0; i < 540; i += 8) {
+				const batch = await stage(
+					Array.from({ length: Math.min(8, 540 - i) }, (_, k) => (i + k) * 2)
+				);
+				for (const [k, jpeg] of batch.entries())
+					await writeFile(
+						path.join(root, 'proxy-' + (i + k) + '.jpg'),
+						Buffer.from(jpeg, 'base64')
+					);
+			}
+			await promisify(execFile)(
+				'ffmpeg',
+				[
+					'-hide_banner',
+					'-loglevel',
+					'error',
+					'-nostdin',
+					'-framerate',
+					'30',
+					'-i',
+					'proxy-%d.jpg',
+					'-vf',
+					'scale=in_range=full:out_range=tv,format=yuv420p',
+					'-c:v',
+					'libx264',
+					'-crf',
+					'16',
+					'-movflags',
+					'+faststart',
+					'Carriage.mp4'
+				],
+				{ cwd: root, windowsHide: true }
+			);
+		}
+		for (const [i, n] of frames.entries())
+			await writeFile(path.join(root, 'stage-' + n + '.jpg'), Buffer.from(preview[i], 'base64'));
+		await operation('applyExtensionPatch', {
+			media,
+			guard,
+			...materialize(proposal, input, input.fps)
+		});
+	}
+	await refresh();
+	const project = path.join(root, 'Carriage.mapgyver');
+	const objects = () => children(child(settings(), 'objects'));
+	proof.objects = objects().map((o) => ({
+		id: child(o, 'key').data.param.value.Str,
+		shape: child(o, 'shape').data.param.value.Int
+	}));
+	assert((await post('project-save', { path: project })).ok);
+	proof.authored = await inspectMotion(scene, ref);
+	await save();
+	const sample = async (n, label) => {
+		await seek(ref, n);
+		let attempts = 0;
+		await check(ref, label, () => ++attempts >= 3);
+	};
+	for (const n of [0, 300, 600, 660, 720, 865, 1079]) await sample(n, 'frame-' + n);
+	await set(camera('shake'), { Float: 0 });
+	await sample(865, 'steady');
+	await set(camera('shake'), { Float: 0.31 });
+	await set(camera('shake_speed'), { Float: 2.3 });
+	await sample(865, 'faster');
+	await post('project-new', {});
+	await post('project-load', { path: project });
+	await refresh();
+	assert.equal(objects().length, proof.objects.length);
+	assert.equal(camera('shake').data.param.value.Float, 0.31);
+	assert.equal(camera('shake_speed').data.param.value.Float, 1.15);
+	await sample(865, 'reopened');
+	proof.cameraSamples = {};
+	for (const label of ['frame-865', 'steady', 'faster', 'reopened']) {
+		const bytes = await readFile(path.join(root, label + '.jpg'));
+		proof.cameraSamples[label] = createHash('sha256').update(bytes).digest('hex');
+	}
+	assert.equal(proof.cameraSamples.reopened, proof.cameraSamples['frame-865']);
+	if (!model) assert.equal(new Set(Object.values(proof.cameraSamples)).size, 3);
+	await verifyHost();
+	assert.deepEqual(errors, []);
+	proof.cases = ['applied', 'sampled', 'shake controls', 'reopened'];
+	assert(!proof.objects.some((o) => o.shape === 10), 'Expected an empty carriage');
+} finally {
+	await save();
+	await native.close();
+}

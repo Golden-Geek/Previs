@@ -146,6 +146,7 @@ const brief = schema.record([
 	schema.field('reviewFrames', reviewFrames, false),
 	schema.field('openingFrame', schema.boolean(), false),
 	schema.field('description', schema.string(4096)),
+	schema.field('follow', schema.string(1024), false),
 	schema.field('duration', seconds),
 	schema.field('seed', schema.integer(0, 2147483647)),
 	schema.field(
@@ -266,7 +267,14 @@ const objectValue = schema.record([
 		false
 	)
 ]);
+const trackVector = schema.record([
+	schema.field(
+		'parameter',
+		schema.record([schema.field('Vec3', schema.list(schema.number(-86400, 86400), 3, 3))])
+	)
+]);
 const cameraFields = schema.record([
+	schema.field('shake_clock', trackVector, false),
 	schema.field(
 		'roll',
 		schema.record([
@@ -289,8 +297,8 @@ const trackValue = schema.record([
 		'property',
 		schema.record([schema.field('parameter', schema.record([schema.field('Enum', id)]))])
 	),
-	schema.field('from', vectorValue),
-	schema.field('to', vectorValue)
+	schema.field('from', trackVector),
+	schema.field('to', trackVector)
 ]);
 const clipValue = schema.record([
 	schema.field('layer', schema.integer(0, 65)),
@@ -302,7 +310,7 @@ const clipValue = schema.record([
 		schema.record([
 			schema.field(
 				'tracks',
-				schema.record([schema.field('collection', schema.list(trackValue, 3, 1))])
+				schema.record([schema.field('collection', schema.list(trackValue, 4, 1))])
 			)
 		])
 	)
@@ -334,7 +342,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.9.0',
+	version: '0.11.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -461,6 +469,17 @@ export default defineExtension({
 								id: 'description',
 								label: 'Scene',
 								help: 'Describe the world and visual intent. Add timed changes on cues.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Str: '' },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'follow',
+								label: 'Follow subject',
+								help: 'Enter an object ID to bake tracking into the generated camera blocks. Leave blank for free framing.',
 								required: true,
 								definition: {
 									kind: 'parameter',
@@ -604,6 +623,39 @@ export default defineExtension({
 									kind: 'parameter',
 									default: { Float: 36 },
 									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 10, max: 130 } }
+								}
+							},
+							{
+								id: 'shake',
+								label: 'Camera shake',
+								help: 'Angular strength in degrees. Set to zero for a steady shot.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 5 } }
+								}
+							},
+							{
+								id: 'shake_speed',
+								label: 'Shake speed',
+								help: 'Base frequency in cycles per second.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 1.2 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.1, max: 8 } }
+								}
+							},
+							{
+								id: 'shake_clock',
+								label: 'Shake timing',
+								help: 'Generated camera track. Progress, start in seconds and duration in seconds.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [0, 0, 0] },
+									constraints: { policy: 'Reject' }
 								}
 							},
 							{
@@ -1303,6 +1355,11 @@ export default defineExtension({
 											{ variant_id: 'eye', label: 'Eye', value: { Enum: 'Eye' } },
 											{ variant_id: 'target', label: 'Target', value: { Enum: 'Target' } },
 											{ variant_id: 'fov', label: 'Fov', value: { Enum: 'Fov' } },
+											{
+												variant_id: 'shake_clock',
+												label: 'Shake timing',
+												value: { Enum: 'Clock' }
+											},
 											{ variant_id: 'roll', label: 'Roll', value: { Enum: 'Roll' } },
 											{ variant_id: 'sky', label: 'Sky', value: { Enum: 'Sky' } },
 											{ variant_id: 'horizon', label: 'Horizon', value: { Enum: 'Horizon' } },
@@ -1371,6 +1428,7 @@ export default defineExtension({
 					service: key,
 					settings: [
 						['directions', 'description'],
+						['directions', 'follow'],
 						['directions', 'seed'],
 						['directions', 'visual_review'],
 						['directions', 'review_rounds'],
@@ -1416,6 +1474,12 @@ export default defineExtension({
 							{ target: 'camera', property: 'Eye', path: ['camera', 'eye'], mode: 'linear' },
 							{ target: 'camera', property: 'Target', path: ['camera', 'target'], mode: 'linear' },
 							{ target: 'camera', property: 'Fov', path: ['camera', 'fov'], mode: 'linear' },
+							{
+								target: 'camera',
+								property: 'Clock',
+								path: ['camera', 'shake_clock'],
+								mode: 'linear'
+							},
 							{ target: 'camera', property: 'Roll', path: ['camera', 'roll'], mode: 'linear' },
 							{ target: 'world', property: 'Sky', path: ['world', 'sky'], mode: 'linear' },
 							{ target: 'world', property: 'Horizon', path: ['world', 'horizon'], mode: 'linear' },
@@ -1460,7 +1524,10 @@ export default defineExtension({
 						['render', 'width'],
 						['depth', 'near'],
 						['depth', 'far'],
-						['depth', 'invert']
+						['depth', 'invert'],
+						['camera', 'shake'],
+						['camera', 'shake_speed'],
+						['camera', 'shake_clock']
 					],
 					collection: ['objects'],
 					fields: [

@@ -1,5 +1,6 @@
 import {
 	type Distribution,
+	vocabulary,
 	colorFields,
 	environment,
 	expansionIssues,
@@ -9,7 +10,13 @@ import {
 // The service has no project or network access. The caller supplies only the
 // approved directions and resolves the local cue indices against its snapshot.
 export type Cue = { at: number; scene: string; motion: string; camera: string; cut: boolean };
-export type Brief = { description: string; seed: number; duration: number; cues: readonly Cue[] };
+export type Brief = {
+	follow?: string;
+	description: string;
+	seed: number;
+	duration: number;
+	cues: readonly Cue[];
+};
 type Vector = readonly number[];
 export type Proposal = {
 	objects: readonly {
@@ -66,6 +73,86 @@ const directions = [
 	'Target world for sky/horizon/floor/tint RGB, sun direction, grid 0..1 or intensity 0..10. Target camera for roll. Objects accept roughness 0.04..1 and emission 0..10. Scalars [value,0,0].'
 ].join(' ');
 
+// Use plain-language cues only to offer advice. Never replace an authored
+// object, infer a count for it or change the shot because a word matched.
+const groups = [
+	{ name: 'flock', member: 'bird' },
+	{ name: 'grove', member: 'pine' },
+	{ name: 'ridge', member: 'terrain' },
+	{ name: 'cloudbank', member: 'cloud' }
+];
+
+function stageRequests(brief: Brief) {
+	const text = [brief.description, ...brief.cues.flatMap((c) => [c.scene, c.motion])]
+		.join('. ')
+		.toLowerCase();
+	const positive = text.replace(
+		/\b(?:without|no|avoid|exclude|remove|never|not|don['’]t)\b[^.,;!\n]*/g,
+		''
+	);
+	const words = new Set(positive.match(/[a-z]+/g) ?? []);
+	return {
+		groups: groups.filter((g) => words.has(g.name) || words.has(g.name + 's')),
+		sun: /\b(?:animate|move|raise|lower) (?:the )?(?:world )?sun\b|\bsun (?:rises|sets|moves)\b/.test(
+			positive
+		),
+		people: /\b(?:travelers?|travellers?|walkers?|people|person)\b/.test(positive)
+	};
+}
+
+function stageAdvice(brief: Brief) {
+	const requested = stageRequests(brief);
+	return [
+		'Allowed shapes: ' + vocabulary.join(', ') + '.',
+		...requested.groups.map(
+			(g) =>
+				'Use shape "' +
+				g.name +
+				'" for a ' +
+				g.name +
+				' (one "' +
+				g.member +
+				'" makes a single member).'
+		),
+		requested.people &&
+			'Stage a clear walking lane near Z=0. Place the camera near eye height on negative Z. Put hills well behind the path, e.g. ridge center [0,2,24], member size [18,4,12]. Camera interpolates until the next cue or holds if the NEXT cue is a cut. Frame the whole path during holds.',
+		requested.sun &&
+			'Animate the built-in sun with {target:"world",channel:"sun",start,end,from:[0.2,0.04,1],to:[0.2,0.6,1]} for sunrise, reversed for sunset. Omit proxy geometry for sky, floor and sun.'
+	]
+		.filter(Boolean)
+		.join(' ');
+}
+
+export function stageWarnings(brief: Brief, proposal: Proposal) {
+	const requested = stageRequests(brief);
+	const warnings: string[] = [];
+	for (const { name, member } of requested.groups) {
+		const singles = proposal.objects.filter((o) => o.shape === member);
+		if (!proposal.objects.some((o) => o.shape === name) && singles.length < 2)
+			warnings.push(
+				'Check the requested ' +
+					name +
+					'. Use shape "' +
+					name +
+					'" with one member size and animate the group ID.'
+			);
+	}
+	if (
+		requested.sun &&
+		!proposal.actions.some(
+			(a) =>
+				a.channel === 'sun' &&
+				a.from.some(
+					(v, i) => Math.abs(v / Math.hypot(...a.from) - a.to[i] / Math.hypot(...a.to)) > 1e-5
+				)
+		)
+	)
+		warnings.push(
+			'The sun direction stays fixed. Animate target "world", channel "sun" with changing direction vectors.'
+		);
+	return warnings;
+}
+
 export function prepare(
 	brief: Brief & {
 		previous?: Proposal;
@@ -92,6 +179,14 @@ export function prepare(
 		!brief.cues.some((c) => c.scene.trim() || c.motion.trim() || c.camera.trim())
 	)
 		throw Error('Add a scene description or direction to a cue.');
+	const follow = brief.follow?.trim();
+	if (
+		follow &&
+		(!/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(follow) || ['world', 'camera'].includes(follow))
+	)
+		throw Error(
+			'Follow subject needs a short object ID starting with a letter. Avoid world and camera.'
+		);
 	const cues = brief.cues.map(({ at, scene, motion, camera, cut }, index) => ({
 		index,
 		at,
@@ -104,15 +199,18 @@ export function prepare(
 	const repair = brief.previous
 		? {
 				previous: brief.previous,
-				diagnostics: [...problems(brief.previous, brief), ...floorWarnings(brief.previous)].slice(
-					0,
-					12
-				)
+				diagnostics: [
+					...problems(brief.previous, brief),
+					...stageWarnings(brief, brief.previous),
+					...floorWarnings(brief.previous)
+				].slice(0, 12)
 			}
 		: undefined;
 	return {
 		instructions:
 			directions +
+			' ' +
+			stageAdvice(brief) +
 			(repair
 				? ' Repair the previous proposal. Fix each diagnostic. Preserve valid ids and return the complete corrected scene.'
 				: '') +
@@ -124,6 +222,12 @@ export function prepare(
 				: ''),
 		input: JSON.stringify({
 			description: brief.description.trim(),
+			...(follow && {
+				tracking:
+					'Give the main subject id "' +
+					follow +
+					'". Camera follows this object locally. Choose viewing angles, keep sightlines clear and separate the trees from the walking lane.'
+			}),
 			duration: brief.duration,
 			seed: brief.seed,
 			...(brief.roll && { cameraRoll: brief.roll }),
@@ -162,6 +266,9 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 		if (obj.color.some((n) => n < 0 || n > 1))
 			report('objects[' + index + '].color must be linear RGB in 0..1.');
 	}
+	const follow = brief?.follow?.trim();
+	if (follow && !ids.has(follow))
+		report('Follow subject needs an object with id "' + follow + '".');
 	const shots = new Set<number>();
 	for (const [index, camera] of plan.cameras.entries()) {
 		if (shots.has(camera.cue) || (brief && camera.cue >= Math.max(1, brief.cues.length)))
