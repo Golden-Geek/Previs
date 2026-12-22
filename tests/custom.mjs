@@ -9,6 +9,8 @@ import { animatedScene } from './animated-scene.mjs';
 import { scene, script, baked } from './kite.mjs';
 let body = script;
 const model = 'fixture/mesh';
+let allowScript = false;
+const schemas = [];
 const calls = [],
 	images = [];
 const server = createServer(async (req, res) => {
@@ -30,6 +32,15 @@ const server = createServer(async (req, res) => {
 	let raw = '';
 	for await (const chunk of req) raw += chunk;
 	const payload = JSON.parse(raw);
+	const schema = payload.response_format.json_schema.schema;
+	const keys = Object.keys(schema.properties).sort();
+	assert.deepEqual(
+		keys,
+		allowScript ? ['actions', 'cameras', 'objects', 'script'] : ['actions', 'cameras', 'objects']
+	);
+	assert.deepEqual([...schema.required].sort(), keys);
+	assert.equal(schema.additionalProperties, false);
+	schemas.push(keys);
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) images.push(content[0].image_url.url);
 	calls.push(JSON.parse(Array.isArray(content) ? content[1].text : content));
@@ -125,7 +136,19 @@ try {
 		assert.equal(layers().length, 0);
 	}
 	assert.equal((await source()).input.allow_script, false);
-	await fault(script, /is off/);
+	// Deliberately violate the strict schema. Even a provider ignoring the
+	// requested format cannot send a script through the structured handler.
+	await assert.rejects(generate(), (error) => {
+		proof.rejectedScript = String(error);
+		console.log('disabled script', String(error));
+		assert.match(String(error), /unknown record field/i);
+		return true;
+	});
+	assert.equal(schemas.length, 2, 'The single local retry must keep the same schema');
+	await refresh();
+	assert.equal(object().uuid, original);
+	assert.equal(layers().length, 0);
+	allowScript = true;
 	await set(direction('allow_script'), { Bool: true });
 	await set(direction('visual_review'), { Bool: true });
 	await fault("const x=1;\nthrow Error('do not forward');", /line 2/);
@@ -292,6 +315,12 @@ try {
 		'mesh edit',
 		'reopen'
 	];
+	proof.requestSchemas = {
+		structured: schemas[0],
+		custom: schemas.at(-1),
+		structuredCalls: schemas.filter((keys) => keys.length === 3).length,
+		customCalls: schemas.filter((keys) => keys.length === 4).length
+	};
 	proof.provider = {
 		simulated: true,
 		calls: count,

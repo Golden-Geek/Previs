@@ -301,7 +301,7 @@ try {
 		const pair = await done();
 		assert.equal(new Set(pair).size, 2);
 		assert.equal(calls.length, 1);
-		result = { ...proposal, script: '' };
+		result = proposal;
 		await button('Send with 2 images').click();
 		await button('Apply changes').waitFor({ timeout: 10000 });
 		assert.equal(calls.length, 2);
@@ -356,7 +356,7 @@ try {
 		await cancel();
 		await set(child(local, 'model'), { Str: model });
 		stage = 'annotations';
-		result = { ...proposal, script: '' };
+		result = proposal;
 		proof.annotations = await checkAnnotations({
 			media,
 			tile,

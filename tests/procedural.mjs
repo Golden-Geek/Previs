@@ -13,6 +13,7 @@ import { composeGeneration, sampleGeneration } from '../materialize.ts';
 const live = process.argv.slice(3).find((arg) => !arg.startsWith('--'));
 const model = live || 'fixture/director';
 const repaired = structuredClone(traveler);
+delete repaired.script;
 repaired.actions.find((a) => a.channel === 'sun').target = 'sun';
 const calls = [],
 	images = [];
@@ -36,6 +37,7 @@ const server = createServer(async (req, res) => {
 	for await (const chunk of req) raw += chunk;
 	const payload = JSON.parse(raw);
 	const fields = payload.response_format.json_schema.schema.properties;
+	assert(!('script' in fields));
 	for (const vector of [
 		fields.objects.items.properties.position,
 		fields.cameras.items.properties.eye,

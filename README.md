@@ -1,6 +1,6 @@
-# Previs 0.24.0
+# Previs 0.25.0
 
-Install [Previs](dist/Previs-0.24.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.25.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](../../golden/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
@@ -151,6 +151,8 @@ A **flock** creates seven birds, a **grove** nine pines, a **cloudbank** five cl
 Give a traveler or bird a path with consecutive position actions. Previs adds motion cycle and heading tracks to the same block. Each leg eases to a stop at its endpoint. The heading follows the path unless the proposal includes a rotation action. Moving a cue retimes all the tracks. If you change the travel distance by hand, adjust the cycle endpoints too. A full walking stride covers 0.72 times the nominal height. A wing beat covers 1.6 times the wingspan.
 
 ## Custom objects and motion
+
+With **Custom JavaScript** off, Previs asks for objects, cameras and actions only. The same three fields apply to references, repairs and visual reviews. Golden rejects extra response fields before they reach Previs. If the local model returns an invalid response, its optional text retry keeps the same format.
 
 Turn on **Direction → Custom JavaScript** to let the model add parts and motion with a short script. This is off by default. Try asking for a folded red diamond kite with six vertices and eight triangular faces. Add a cue for takeoff, then a later cue for a closer view. Ask the model to use JavaScript to fly the kite between the cues. [Preview the test shot](../../docs/progress/evidence/previs-kite-2026-12-22.jpg).
 

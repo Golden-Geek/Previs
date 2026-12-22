@@ -21,6 +21,7 @@ const model = live || 'fixture/small';
 let stage = 'startup';
 const calls = [];
 const images = [];
+const structured = { draft: 0, repair: 0, review: 0 };
 const server = createServer(async (req, res) => {
 	res.setHeader('content-type', 'application/json');
 	if (req.url === '/api/v1/models')
@@ -52,6 +53,15 @@ const server = createServer(async (req, res) => {
 	}
 	const input = JSON.parse(Array.isArray(content) ? content[1].text : content);
 	assert(!('visual_review' in input || 'share_sample' in input || 'imageCount' in input));
+	if (!('lens' in input)) {
+		const schema = payload.response_format.json_schema.schema;
+		assert.deepEqual(Object.keys(schema.properties).sort(), ['actions', 'cameras', 'objects']);
+		assert.deepEqual([...schema.required].sort(), ['actions', 'cameras', 'objects']);
+		assert.equal(schema.additionalProperties, false);
+		assert(!('finishMethod' in input));
+		if (input.repair) assert(!('script' in input.repair.previous));
+		structured[Array.isArray(content) ? 'review' : input.repair ? 'repair' : 'draft']++;
+	}
 	calls.push(input);
 	if (stage === 'cancel') return;
 	if (progress && ['broken', 'repeat', 'fallback', 'visual', 'stale'].includes(stage))
@@ -60,7 +70,6 @@ const server = createServer(async (req, res) => {
 		'lens' in input
 			? { fov: stage === 'auto-enamel' && !input.previous ? 10 : 64 }
 			: {
-					script: '',
 					objects: [
 						{
 							id: 'ball',
@@ -996,6 +1005,10 @@ try {
 			previousDraft: true,
 			partials: [...new Set(partial.map(([n]) => n))]
 		};
+	}
+	if (!live) {
+		assert(Object.values(structured).every((n) => n > 0));
+		proof.structuredRequests = structured;
 	}
 	await verifyHost();
 	assert.deepEqual(errors, []);

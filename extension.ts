@@ -535,7 +535,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.24.0',
+	version: '0.25.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -587,7 +587,14 @@ export default defineExtension({
 		{
 			owner,
 			key,
-			methods: ['prepare', 'finish', 'compose-generation', 'sample-generation', 'frame-guides']
+			methods: [
+				'prepare',
+				'finish',
+				'finish-structured',
+				'compose-generation',
+				'sample-generation',
+				'frame-guides'
+			]
 		}
 	],
 	publishesServices: [
@@ -635,7 +642,7 @@ export default defineExtension({
 		{
 			owner,
 			key,
-			minor: 2,
+			minor: 3,
 			effect: 'readOnly',
 			cancellation: 'cancel',
 			methods: [
@@ -649,6 +656,7 @@ export default defineExtension({
 						schema.record([
 							schema.field('instructions', schema.string(8192)),
 							schema.field('input', schema.string(131072)),
+							schema.field('finishMethod', schema.enum(['finish', 'finish-structured'])),
 							schema.field('imageCount', schema.integer(0, 8))
 						])
 					)
@@ -659,6 +667,14 @@ export default defineExtension({
 					scope,
 					budget,
 					input: schema.document(modelScene),
+					output: schema.document(finished)
+				},
+				{
+					id: 'finish-structured',
+					handler: 'finish-structured',
+					scope,
+					budget,
+					input: schema.document(schema.record([sceneObjects, cameras, actions])),
 					output: schema.document(finished)
 				},
 				{
@@ -2119,6 +2135,11 @@ export default defineExtension({
 		ctx.services.bind('finish', (proposal) => ({
 			proposal,
 			issues: proposal.script ? [] : problems(proposal)
+		}));
+		// Normalize only after Golden has decoded the three-field provider response.
+		ctx.services.bind('finish-structured', (value) => ({
+			proposal: { ...value, script: '' },
+			issues: problems(value)
 		}));
 		ctx.services.bind('sample-generation', (input) => ({
 			settings: organize(sampleScript(input).settings)

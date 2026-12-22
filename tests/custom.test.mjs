@@ -6,6 +6,37 @@ import { traveler, brief } from './traveler.mjs';
 
 const compose = (request, proposal, scripts) =>
 	composeScript({ request, result: { proposal } }, scripts);
+test('script opt-out selects a data-only response for prompts, references, repairs and review', () => {
+	const prior = { ...scene, baked, scriptIssue: 'private diagnostic' };
+	for (const request of [
+		{},
+		{ references: [{ caption: 'Pose' }] },
+		{ previous: prior },
+		{ previous: prior, visual_review: true, reviewFrames: [0, 1] }
+	]) {
+		const off = prepareScript({ ...input, ...request, allow_script: false });
+		assert.equal(off.finishMethod, 'finish-structured');
+		assert.doesNotMatch(off.instructions, /\bscript\b/i);
+		assert(!off.input.includes('private diagnostic'));
+		assert(!off.input.includes('"script"'));
+		assert(!off.input.includes('"baked"'));
+		const payload = JSON.parse(off.input);
+		if (request.previous)
+			assert.deepEqual(Object.keys(payload.repair.previous).sort(), [
+				'actions',
+				'cameras',
+				'objects'
+			]);
+		assert.equal(off.imageCount, request.references || request.visual_review ? 1 : 0);
+		const on = prepareScript({ ...input, ...request, allow_script: true });
+		assert.equal(on.finishMethod, 'finish');
+		assert.match(on.instructions, /Use script/);
+		if (request.previous) assert.deepEqual(JSON.parse(on.input).repair.previous, scene);
+	}
+	assert.equal(prepareScript(brief).finishMethod, 'finish-structured');
+	assert.equal(prior.script, scene.script);
+});
+
 test('the structured path does not execute code and an opt-out blocks a scripted reply', async () => {
 	const never = {
 		bake() {

@@ -30,7 +30,15 @@ export async function animatedScene(linkedAccount = false, extras = []) {
 		child,
 		verifyHost
 	} = await openInstalledMedia(
-		[{ name: 'previs', directory: 'extensions/previs' }, { name: 'fold' }, ...extras],
+		[
+			{
+				name: 'previs',
+				directory: 'extensions/previs',
+				archive: process.env.MAPGYVER_TEST_PREVIS_ARCHIVE
+			},
+			{ name: 'fold' },
+			...extras
+		],
 		{ linkedAccount }
 	);
 	const { page, base } = native;

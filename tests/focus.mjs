@@ -347,7 +347,7 @@ try {
 	}
 	stage = 'full';
 	await open(media);
-	result = { ...proposal, script: '' };
+	result = proposal;
 	const start = performance.now();
 	await button('Generate').click();
 	await button('Apply changes').waitFor({ timeout: live ? 200000 : 6000 });
@@ -373,7 +373,6 @@ try {
 		});
 		result = {
 			...proposal,
-			script: '',
 			objects: [
 				...proposal.objects,
 				{
