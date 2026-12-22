@@ -27,7 +27,7 @@ export function timer(proof) {
 	};
 }
 
-// Count actual Golden controls, then edit and undo a generated Position curve.
+// Count actual Golden controls, then edit and undo a generated motion curve.
 // Store authored endpoints to compare the timed brief with the result.
 export async function inspectMotion(
 	{ child, children, items, node, set, refresh, undo, seq },
@@ -50,8 +50,8 @@ export async function inspectMotion(
 	for (const { t, c } of tracks) {
 		const target = value(t, 'target').Str,
 			property = value(t, 'property').Enum;
-		if (!['Position', 'Eye', 'Target', 'Sun', 'Emission'].includes(property)) continue;
-		if (property === 'Position') position ??= t;
+		if (!['Position', 'Passing', 'Eye', 'Target', 'Sun', 'Emission'].includes(property)) continue;
+		if (property === 'Position' || property === 'Passing') position ??= t;
 		const timing = child(c, 'timing');
 		report.paths.push({
 			target,

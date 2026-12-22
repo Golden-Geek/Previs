@@ -1,6 +1,8 @@
-# Previs 0.11.1
+# Previs 0.12.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.11.1.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.12.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+
+**Project compatibility.** Use 0.12.0 with [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver) and new scenes. Golden currently requires the exact saved field layout. Install [0.11.1](dist/Previs-0.11.1.golden-extension) to render [the original carriage](examples/Carriage.mapgyver) and the earlier comparison projects. They can open with a black preview under 0.12.0. Keep the matching archive with your projects.
 
 For large generated scenes, update the host as well as the package. Hosts before Golden `69a0389b` reject extension messages with more than 4,096 JSON values. This version also reuses a private scene pose while projecting successive review frames.
 
@@ -15,7 +17,11 @@ For large generated scenes, update the host as well as the package. Hosts before
 
 ### Train carriage example
 
-[Watch the preview](../../docs/progress/evidence/previs-carriage-2026-12-22.mp4). Install the archive, then open [Carriage.mapgyver](examples/Carriage.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
+[Watch the preview](../../docs/progress/evidence/previs-speed-2026-12-22.mp4). Install the archive, then open [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
+
+Under **Media Parameters → Environment**, change **Background speed (km/h)**. The shot starts at 100 km/h, about 27.78 metres per second. Set it to 0 for stationary scenery. The change is local and works while paused. Speed sets the distance at the current playhead time, so changing it can shift which landmark is in view. Stretching a Passing block to twice its original duration halves its effective speed. Disabling it leaves the object at its anchor.
+
+For generation, describe passing scenery in the scene or motion directions. Use **Passing scenery** tracks for landmarks and ordinary **Position** for independent paths. Previs warns if the detected request has no passing tracks. It leaves existing Position curves unchanged. In a structured action, use `channel: "passing"`, `from: [0,0,0]` and `to: [-80,0,0]` for an 80 m repeat toward negative X. In Custom JavaScript, `passing(id,-80)` creates that action for the full shot. The repeat interval is centered on X = 0. Set the object's starting X inside the interval and put the wrap points outside the camera view. Use different depths for near and far objects. The renderer moves the geometry relative to the 3D Editor anchor.
 
 In **Media Parameters → Camera**, adjust **Camera shake** in degrees and **Shake speed** in cycles per second. The example uses 0.31° at 1.15 Hz. Set strength to zero for a steady view. New shots start steady. Each generated camera block carries a Shake timing track so seeks, retiming and the Color and Depth outputs use the same source time. Edit the Progress curve to vary the speed. The 3D Editor’s free view stays steady. Older shots without a timing track need one before shake will animate.
 
@@ -152,6 +158,7 @@ Run from the repository root with the pinned Node version and installed workspac
 node --test extensions/previs/tests/*.test.mjs
 node extensions/previs/tests/carriage.mjs .local-previs-carriage
 node extensions/previs/tests/carriage.mjs .local-previs-carriage-fixture --fixture
+node extensions/previs/tests/carriage.mjs .local-previs-carriage-script --fixture --scripted
 node extensions/previs/tests/carriage.mjs .local-previs-carriage-live google/gemma-4-26b-a4b-qat
 node extensions/previs/tests/custom.mjs .local-previs-kite
 node extensions/previs/tests/custom-live.mjs .local-previs-kite-live google/gemma-4-12b-qat
@@ -168,7 +175,7 @@ node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qa
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
 
-The carriage check generates an editable reference project. Use `--fixture` to send the full 64-object reference through Generate, visual review, a curve edit and reopen with a simulated provider. Append `--preview` to the offline command to also encode a 512 × 192, 30 fps MP4 with FFmpeg using the local review renderer. Append `--skip-reasoning` to the live command to compare the same brief. Inspect the frames even when all technical checks pass.
+The carriage check generates an editable reference project and measures the speed and parallax of two markers in rendered frames. It also checks pause, scrubbing, edits, undo and reopening. Use `--fixture` to send the full 64-object reference through Generate, visual review, a curve edit and reopen with a simulated provider. Add `--scripted` to generate the same tracks through the isolated `passing` helper. Append `--preview` to the offline command to also encode a 512 × 192, 30 fps MP4 with FFmpeg using the local review renderer. Append `--skip-reasoning` to the live command to compare the same brief. Inspect the frames even when all technical checks pass.
 
 The custom check uses a simulated provider with the installed package and real QuickJS runtime. It covers invalid scripts, deterministic baking, visual review, playback and edits to mesh vertices and motion curves. The live variant sends synthetic directions and a rendered review sheet to the selected LM Studio model. It uses the model's usual settings. Append `--skip-reasoning` to compare with the same directions in a separate test profile.
 

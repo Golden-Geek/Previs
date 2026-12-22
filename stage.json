@@ -3,6 +3,6 @@
 	"capacity": 256,
 	"stride": 224,
 	"vertices": 1536,
-	"parameters": 26,
+	"parameters": 27,
 	"inputs": 1
 }

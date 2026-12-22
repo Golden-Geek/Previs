@@ -11,6 +11,7 @@ import {
 // approved directions and resolves the local cue indices against its snapshot.
 export type Cue = { at: number; scene: string; motion: string; camera: string; cut: boolean };
 export type Brief = {
+	background_speed?: number;
 	follow?: string;
 	description: string;
 	seed: number;
@@ -82,7 +83,7 @@ const groups = [
 	{ name: 'cloudbank', member: 'cloud' }
 ];
 
-function stageRequests(brief: Brief) {
+export function stageRequests(brief: Brief) {
 	const text = [brief.description, ...brief.cues.flatMap((c) => [c.scene, c.motion])]
 		.join('. ')
 		.toLowerCase();
@@ -92,6 +93,18 @@ function stageRequests(brief: Brief) {
 	);
 	const words = new Set(positive.match(/[a-z]+/g) ?? []);
 	return {
+		passing: positive
+			.split(/[.\n]/)
+			.some(
+				(line) =>
+					/\b(?:landscape|background|scenery|countryside|trees|hills)\b/.test(line) &&
+					/\b(?:races?|passes|passing|rushes|rushing|scrolls|scrolling|whizzes|flies|moves|moving|streams|speeds|flashes|zips|slides|streaks)\b/.test(
+						line
+					)
+			),
+		luggage:
+			/\b(?:luggage|suitcases?|bags?)\b/.test(positive) &&
+			/\b(?:rack|overhead|compartment)\b/.test(positive),
 		groups: groups.filter((g) => words.has(g.name) || words.has(g.name + 's')),
 		sun: /\b(?:animate|move|raise|lower) (?:the )?(?:world )?sun\b|\bsun (?:rises|sets|moves)\b/.test(
 			positive
@@ -100,10 +113,13 @@ function stageRequests(brief: Brief) {
 	};
 }
 
-function stageAdvice(brief: Brief) {
-	const requested = stageRequests(brief);
+function stageAdvice(requested: ReturnType<typeof stageRequests>) {
 	return [
 		'Allowed shapes: ' + vocabulary.join(', ') + '.',
+		requested.passing &&
+			'For passing scenery use channel "passing" instead of position. Set initial X on each object. One action per outside landmark from [0,0,0] to [-80,0,0] for the whole shot. X is signed repeat length in metres centered at zero, negative for left. Use at least 7 times absolute Z, stagger X. Speed is controlled locally.',
+		requested.luggage &&
+			'Keep all luggage and handles inside the frame. Place handles near the visible front edge of the bags.',
 		...requested.groups.map(
 			(g) =>
 				'Use shape "' +
@@ -126,6 +142,10 @@ function stageAdvice(brief: Brief) {
 export function stageWarnings(brief: Brief, proposal: Proposal) {
 	const requested = stageRequests(brief);
 	const warnings: string[] = [];
+	if (requested.passing && !proposal.actions.some((a) => a.channel === 'passing'))
+		warnings.push(
+			'Check the exterior motion. Only the passing channel uses Background speed (km/h).'
+		);
 	for (const { name, member } of requested.groups) {
 		const singles = proposal.objects.filter((o) => o.shape === member);
 		if (!proposal.objects.some((o) => o.shape === name) && singles.length < 2)
@@ -196,6 +216,7 @@ export function prepare(
 		...(cut && { cut: true })
 	}));
 	if (!cues.length) cues.push({ index: 0, at: 0 });
+	const requested = stageRequests(brief);
 	const repair = brief.previous
 		? {
 				previous: brief.previous,
@@ -210,7 +231,7 @@ export function prepare(
 		instructions:
 			directions +
 			' ' +
-			stageAdvice(brief) +
+			stageAdvice(requested) +
 			(repair
 				? ' Repair the previous proposal. Fix each diagnostic. Preserve valid ids and return the complete corrected scene.'
 				: '') +
@@ -222,6 +243,7 @@ export function prepare(
 				: ''),
 		input: JSON.stringify({
 			description: brief.description.trim(),
+			...(requested.passing && { backgroundSpeedKmh: brief.background_speed ?? 100 }),
 			...(follow && {
 				tracking:
 					'Give the main subject id "' +
@@ -289,6 +311,13 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 				label + (expected ? ' must target ' + expected + '.' : '.target is not a declared object.')
 			);
 		const range = scalarLimits.get(a.channel);
+		if (a.channel === 'passing') {
+			if (a.from.some((v) => v !== 0) || a.to[1] !== 0 || a.to[2] !== 0 || Math.abs(a.to[0]) < 0.01)
+				report(label + ' passing needs from [0,0,0] to [signed repeat metres,0,0].');
+			if (plan.actions.some((b, j) => j < i && a.target === b.target && b.channel === 'passing'))
+				report(label + ' needs one continuous passing block per object.');
+			if (a.target === follow) report(label + ' cannot follow a wrapping landmark.');
+		}
 		if (range && [a.from[0], a.to[0]].some((n) => n < range[0] || n > range[1]))
 			report(label + ' ' + a.channel + ' must be ' + range.join('..') + '.');
 		if (a.channel === 'sun' && [a.from, a.to].some((v) => Math.hypot(...v) < 1e-5))

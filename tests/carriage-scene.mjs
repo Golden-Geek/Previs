@@ -60,7 +60,7 @@ export function carriage() {
 		box(id + '_header', 0, 2.53, side * 1.82, 9, 0.64, 0.12, oak);
 		box(id + '_sill', 0, 1.07, side * 1.77, 9, 0.09, 0.24, brass);
 		box(id + '_rack', 0, 2.19, side * 1.58, 9, 0.09, 0.51, dark);
-		box(id + '_rail', 0, 2.3, side * 1.325, 9, 0.04, 0.045, brass);
+		box(id + '_rail', 0, 2.17, side * 1.325, 9, 0.035, 0.045, brass);
 		for (const [i, x] of (side === 1 ? [-2.7, -0.9, 0.9, 2.7] : [0.9, 2.7]).entries()) {
 			box(id + '_post' + i, x, 1.63, side * 1.82, 0.145, 1.16, 0.13, oak);
 			box(id + '_back' + i, x, 0.81, side * 1.2, 0.19, 1.31, 1.03, wine);
@@ -77,27 +77,42 @@ export function carriage() {
 		box('case' + i, x, 2.235 + h / 2, 1.57, 0.79, h, 0.39, [teal, dark, wine][i]);
 		for (const [k, dx] of [-0.235, 0.235].entries())
 			box('strap' + i + '_' + k, x + dx, 2.235 + h / 2, 1.57, 0.046, h + 0.012, 0.4, brass);
-		box('grip' + i, x, 2.266 + h, 1.57, 0.21, 0.062, 0.1, dark);
+		box('grip' + i, x, 2.265 + h, 1.406, 0.21, 0.067, 0.065, i === 1 ? brass : dark);
 	}
-	function passing(id, x, y, z, size, color, shape, travel) {
-		const start = [x, y, z];
-		add(id, start, size, color, shape);
-		move(id, 'position', start, [x - travel, y, z]);
+	// Each row wraps beyond the sightlines of both window walls. Stagger
+	// the repeats so poles, trees and ridges do not recur in lockstep.
+	function passing(id, x, y, z, size, color, shape, period) {
+		add(id, [x, y, z], size, color, shape);
+		move(id, 'passing', [0, 0, 0], [-period, 0, 0]);
 	}
-	passing('alps', 18, 4, 34, [17, 8, 12], [0.15, 0.28, 0.4], 'ridge', 38);
-	for (let i = 0; i < 6; i++)
+	for (const [i, x] of [-144, 9, 153, -78, 123].entries()) {
+		const height = [10, 14, 8, 12, 9][i];
+		passing(
+			'hill' + i,
+			x,
+			height / 2,
+			[38, 42, 34, -35, -31][i],
+			[i < 3 ? 171 : 218, height, 12],
+			[0.085, 0.24, 0.39],
+			'terrain',
+			i < 3 ? 438 : 480
+		);
+	}
+	for (const [i, x] of [-20, 1, 23, 34, -21, 12].entries()) {
+		const height = 4 + (i % 3) * 0.65;
 		passing(
 			'pine' + i,
-			i === 5 ? 116 : -5 + 18 * i,
-			2 + (i % 3) * 0.325,
-			i === 5 ? -6 : 9 + (i % 3) * 1.5,
-			[2.45, 4 + (i % 3) * 0.65, 2.4],
+			x,
+			height / 2,
+			[8, 11, 9, 7, -9, -6][i],
+			[2.45, height, 2.4],
 			teal,
 			'pine',
-			114
+			i < 4 ? 82 : 72
 		);
-	for (let i = 0; i < 3; i++)
-		passing('pole' + i, 12 + 26 * i, 2.5, 4.4, [0.115, 5, 0.11], dark, 'box', 127);
+	}
+	for (const [i, x] of [5, -12, 9].entries())
+		passing('pole' + i, x, 2.5, i < 2 ? 4.4 : -4.4, [0.16, 5, 0.16], dark, 'box', i < 2 ? 34 : 36);
 	move('world', 'grid', [0, 0, 0]);
 	move('world', 'sun', [-0.53, 0.87, -0.37]);
 	move('world', 'floor', [0.31, 0.43, 0.2]);

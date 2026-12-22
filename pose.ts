@@ -25,6 +25,9 @@ export function initialPose(proposal: Proposal, brief: Brief, instances: Distrib
 					...(instance.group && { group: { Str: instance.group } }),
 					...(shape >= 5 && { variant: { Int: instance.variant } }),
 					...(instance.phase && { cycle: { Float: instance.phase } }),
+					...(proposal.actions.some((a) => a.target === obj.id && a.channel === 'passing') && {
+						passing: { Vec3: [0, 0, 0] }
+					}),
 					shape: { Int: shape },
 					position: { Vec3: instance.position },
 					rotation: { Vec3: [...obj.rotation] },

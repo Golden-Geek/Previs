@@ -68,6 +68,7 @@ const actions = schema.field(
 				'channel',
 				schema.enum([
 					'position',
+					'passing',
 					'rotation',
 					'size',
 					'color',
@@ -140,6 +141,7 @@ const brief = schema.record([
 	schema.field('allow_script', schema.boolean(), false),
 	schema.field('fps', schema.integer(1, 1000), false),
 	schema.field('roll', schema.number(-360, 360), false),
+	schema.field('background_speed', schema.number(0, 500), false),
 	schema.field('visual_review', schema.boolean(), false),
 	schema.field('review_rounds', schema.integer(0, 5), false),
 	schema.field('previous', proposal, false),
@@ -224,7 +226,14 @@ const meshValue = schema.record([
 		])
 	)
 ]);
+const trackVector = schema.record([
+	schema.field(
+		'parameter',
+		schema.record([schema.field('Vec3', schema.list(schema.number(-86400, 86400), 3, 3))])
+	)
+]);
 const objectValue = schema.record([
+	schema.field('passing', trackVector, false),
 	schema.field('mesh', meshValue, false),
 	schema.field('key', textValue),
 	schema.field('group', textValue, false),
@@ -265,12 +274,6 @@ const objectValue = schema.record([
 			schema.field('parameter', schema.record([schema.field('Float', schema.number(0.04, 1))]))
 		]),
 		false
-	)
-]);
-const trackVector = schema.record([
-	schema.field(
-		'parameter',
-		schema.record([schema.field('Vec3', schema.list(schema.number(-86400, 86400), 3, 3))])
 	)
 ]);
 const cameraFields = schema.record([
@@ -342,7 +345,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.11.1',
+	version: '0.12.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -715,6 +718,17 @@ export default defineExtension({
 								}
 							},
 							{
+								id: 'background_speed',
+								label: 'Background speed (km/h)',
+								help: 'Speed of Passing tracks at their original length. Set to zero to freeze the scenery.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 100 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 500 } }
+								}
+							},
+							{
 								id: 'grid',
 								label: 'Grid opacity',
 								help: '',
@@ -972,6 +986,17 @@ export default defineExtension({
 									kind: 'parameter',
 									default: { Float: 0.34 },
 									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.04, max: 1 } }
+								}
+							},
+							{
+								id: 'passing',
+								label: 'Passing scenery',
+								help: 'Track progress, source seconds and signed repeat length in metres along X. Zero length keeps this object stationary.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Vec3: [0, 0, 0] },
+									constraints: { policy: 'Reject' }
 								}
 							},
 							{
@@ -1349,6 +1374,11 @@ export default defineExtension({
 										policy: 'Reject',
 										enum_options: [
 											{ variant_id: 'position', label: 'Position', value: { Enum: 'Position' } },
+											{
+												variant_id: 'passing',
+												label: 'Passing scenery',
+												value: { Enum: 'Passing' }
+											},
 											{ variant_id: 'rotation', label: 'Rotation', value: { Enum: 'Rotation' } },
 											{ variant_id: 'size', label: 'Size', value: { Enum: 'Size' } },
 											{ variant_id: 'color', label: 'Color', value: { Enum: 'Color' } },
@@ -1433,6 +1463,7 @@ export default defineExtension({
 						['directions', 'visual_review'],
 						['directions', 'review_rounds'],
 						['directions', 'allow_script'],
+						['world', 'background_speed'],
 						['camera', 'roll']
 					],
 					cueFields: [['scene'], ['motion'], ['camera'], ['cut']]
@@ -1487,6 +1518,7 @@ export default defineExtension({
 							{ target: 'world', property: 'Tint', path: ['world', 'sun_tint'], mode: 'linear' },
 							{ target: 'world', property: 'Grid', path: ['world', 'grid'], mode: 'linear' },
 							{ property: 'Cycle', path: ['cycle'], mode: 'linear' },
+							{ property: 'Passing', path: ['passing'], mode: 'linear' },
 							{ target: 'world', property: 'Sun', path: ['world', 'sun'], mode: 'linear' },
 							{
 								target: 'world',
@@ -1527,7 +1559,8 @@ export default defineExtension({
 						['depth', 'invert'],
 						['camera', 'shake'],
 						['camera', 'shake_speed'],
-						['camera', 'shake_clock']
+						['camera', 'shake_clock'],
+						['world', 'background_speed']
 					],
 					collection: ['objects'],
 					fields: [
@@ -1556,7 +1589,8 @@ export default defineExtension({
 						['mesh', 'face_4'],
 						['mesh', 'face_5'],
 						['mesh', 'face_6'],
-						['mesh', 'face_7']
+						['mesh', 'face_7'],
+						['passing']
 					],
 					instancesPerRow: 2,
 					spatial: {

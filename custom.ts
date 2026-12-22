@@ -1,4 +1,4 @@
-import { type Brief, type Proposal } from './generation.ts';
+import { type Brief, type Proposal, stageRequests } from './generation.ts';
 import { channels, vocabulary } from './library.ts';
 import { composeGeneration, planRequest, sampleGeneration } from './materialize.ts';
 
@@ -151,6 +151,9 @@ function polygon(id,position,size,color,points,rotation){
 }
 function move(target,start,end,from,to,channel="position"){
 	return {target,channel,start,end,from,to};
+}
+function passing(target,repeat){
+	return move(target,0,input.duration,[0,0,0],[repeat,0,0],"passing");
 }`;
 }
 
@@ -284,6 +287,9 @@ export function prepareScript(request: Request) {
 				'Script is a strict JS body. No imports, clock, random or APIs. input.seed, input.duration, input.fps and input.cues[i] are numbers. Return additions only.',
 				'Use built-ins. For flat shapes use polygon(id,position,size,color,points) with a count 3..8 for a regular shape (4 gives a diamond with a point at the top) or ordered convex XY pairs. It triangulates automatically. For 3D use mesh(id,position,size,color,vertices,faces) with 3..8 XYZ vertices and 1..8 zero-based triangle index triples. Both center and fit points into a unit cube before scaling by size. Optional last argument rotation in degrees.',
 				"Use move(id,startSeconds,endSeconds,from,to,channel='position'). Example for a hexagon: const a=[0,1,0],b=[1,1,0]; return {objects:[polygon('tile',a,[1,1,1],[0,1,0],6)],actions:[move('tile',0,1,a,b)]};",
+				stageRequests(request).passing
+					? 'Use passing(id,-80) for a full-duration passing action with a signed repeat length.'
+					: '',
 				previous?.baked && previous.script
 					? 'Use script "=" to keep previous code. Never duplicate its objects or moves at top level.'
 					: ''

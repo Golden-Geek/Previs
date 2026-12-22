@@ -28,6 +28,7 @@ export const surface = ['emission', 'roughness'];
 export const environment = ['sky', 'horizon', 'floor', 'tint', 'sun', 'intensity', 'grid'];
 export const channels = [
 	'position',
+	'passing',
 	'rotation',
 	'size',
 	'color',

@@ -9,7 +9,7 @@ struct Solid {
     shade: vec4f, // projection per meter of height, sun elevation and contact radius
     mesh: array<vec4f,8>, // vertices and face indices, split over the row's two instances
 }
-@group(0) @binding(0) var<uniform> frame: array<vec4f,28>;
+@group(0) @binding(0) var<uniform> frame: array<vec4f,29>;
 @group(0) @binding(1) var<storage, read_write> pool: array<Solid>;
 @group(0) @binding(2) var<storage, read> geometry: array<Solid>;
 @group(0) @binding(3) var rows: texture_2d<f32>;
@@ -19,11 +19,24 @@ fn unit(v: vec3f, fallback: vec3f) -> vec3f {
     return select(fallback, v / max(n,0.00001), n > 0.00001);
 }
 
+// Convert a default Golden Progress curve back to linear source time.
+// Retiming a block or editing its keys still changes the motion.
+fn source_progress(value: f32) -> f32 {
+    return 0.5-sin(asin(clamp(1.0-2.0*value,-1.0,1.0))/3.0);
+}
+
 @compute @workgroup_size(64)
 fn advance(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= u32(frame[1].x) { return; }
     let i = i32(id.x/2u);
-    let at = textureLoad(rows, vec2i(2,i), 0).xyz;
+    var at = textureLoad(rows, vec2i(2,i), 0).xyz;
+    let passing = textureLoad(rows, vec2i(26,i), 0).xyz;
+    let period = abs(passing.z);
+    if period>=0.01 {
+        let seconds = source_progress(passing.x)*passing.y;
+        let x = at.x + sign(passing.z)*seconds*frame[28].x/3.6;
+        at.x = x-period*floor(x/period+0.5);
+    }
     let size = max(textureLoad(rows, vec2i(4,i), 0), vec4f(0.01));
     let sun = unit(frame[15].xyz, vec3f(0,1,0));
     let shadow = -sun.xz/max(0.23,sun.y);
@@ -73,7 +86,7 @@ fn camera() -> Camera {
         // Undo the default smoothstep easing of a Golden Progress
         // curve. A custom curve can slow down or speed up the sway.
         let clock = frame[27].xyz;
-        let progress = 0.5-sin(asin(clamp(1.0-2.0*clock.x,-1.0,1.0))/3.0);
+        let progress = source_progress(clock.x);
         let t = (clock.y+progress*clock.z)*frame[26].x*6.2831853;
         let side = unit(cross(vec3f(0,1,0),forward),vec3f(1,0,0));
         let up = cross(forward,side);

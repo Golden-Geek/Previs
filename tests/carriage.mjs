@@ -11,7 +11,10 @@ import { accountEffort, animatedScene, selectModel } from './animated-scene.mjs'
 import { inspectMotion, timer } from './live-metrics.mjs';
 import { composeGeneration, materialize } from '../materialize.ts';
 import { carriage, cues, description } from './carriage-scene.mjs';
+import { checkScenery, measureParallax } from './scenery.mjs';
 const controlled = process.argv.includes('--fixture');
+const scripted = process.argv.includes('--scripted');
+if (scripted) assert(controlled, 'Use --scripted with --fixture');
 const selected = process.argv.slice(3).find((a) => !a.startsWith('--'));
 if (controlled) assert(!selected && !accountEffort(), 'The fixture uses only its local provider');
 const model = controlled ? 'fixture/carriage' : selected;
@@ -39,7 +42,17 @@ const server = controlled
 			assert.equal(payload.model, model);
 			const input = payload.messages[1].content;
 			calls.push(Array.isArray(input) ? 'review' : 'draft');
-			const content = JSON.stringify(carriage());
+			const draft = carriage();
+			if (scripted) {
+				assert.match(payload.messages[0].content, /passing\(id,-80\)/);
+				const moves = draft.actions.filter((a) => a.channel === 'passing');
+				draft.actions = draft.actions.filter((a) => a.channel !== 'passing');
+				draft.script =
+					'return {objects:[],actions:[' +
+					moves.map((a) => "passing('" + a.target + "'," + a.to[0] + ')').join(',') +
+					']};';
+			}
+			const content = JSON.stringify(draft);
 			res.end(
 				JSON.stringify({
 					choices: [{ finish_reason: 'stop', message: { content } }],
@@ -111,7 +124,6 @@ try {
 	await set(direction('visual_review'), { Bool: !!model });
 	await set(direction('allow_script'), { Bool: true });
 	await set(direction('seed'), { Int: 42 });
-	await set(camera('shake'), { Float: 0.31 });
 	await set(camera('shake_speed'), { Float: 1.15 });
 	await set(child(seq(ref), 'duration_ms'), { Float: 18000 });
 	for (const cue of [...cues].reverse()) {
@@ -129,7 +141,10 @@ try {
 			await set(child(child(c, 'extension_settings'), k), { Str: cue[k] });
 	}
 	await refresh();
+	if (!model) proof.parallax = await measureParallax(scene, ref, carriage().cameras);
+	await set(camera('shake'), { Float: 0.31 });
 	const { guard, input } = await operation('mediaGenerationInputs', { media });
+	assert.equal(input.background_speed, 100);
 	assert.equal(input.duration, 18);
 	assert.deepEqual(
 		input.cues.map((c) => c.at),
@@ -251,6 +266,7 @@ try {
 		const encoded = JSON.stringify(result);
 		proof.composition = {
 			calls,
+			scripted,
 			values: valueCount(JSON.parse(encoded)),
 			bytes: Buffer.byteLength(encoded)
 		};
@@ -274,10 +290,12 @@ try {
 	await set(camera('shake'), { Float: 0.31 });
 	await set(camera('shake_speed'), { Float: 2.3 });
 	await sample(865, 'faster');
+	if (!model) proof.scenery = await checkScenery(scene, ref, settings, sample);
 	await post('project-new', {});
 	await post('project-load', { path: project });
 	await refresh();
 	assert.equal(objects().length, proof.objects.length);
+	assert.equal(child(child(settings(), 'world'), 'background_speed').data.param.value.Float, 100);
 	assert.equal(camera('shake').data.param.value.Float, 0.31);
 	assert.equal(camera('shake_speed').data.param.value.Float, 1.15);
 	await sample(865, 'reopened');

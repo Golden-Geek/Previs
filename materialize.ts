@@ -217,6 +217,14 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 			const turn = rig && !moves.some((a) => a.channel === 'rotation');
 			const clips = moves.map((spec) => {
 				const a = instance.move(spec);
+				if (a.channel === 'passing') {
+					const start = frame(a.start),
+						stop = frame(a.end);
+					const duration = (stop - start) / fps;
+					return block(id + ' passing', start, stop, [
+						track(id, 'passing', [0, duration, a.to[0]], [1, duration, a.to[0]])
+					]);
+				}
 				const tracks = [track(id, a.channel, a.from, a.to)];
 				if (surface.includes(a.channel) && !(a.channel in objFields))
 					Object.assign(objFields, params({ [a.channel]: { Float: a.from[0] } }));
@@ -437,6 +445,7 @@ function evaluatePose(draft: Draft, frame: number, settings: Draft['settings']) 
 					const obj = objects.get(field.target.parameter.Str);
 					if (!obj) throw Error('Missing motion target.');
 					if (property === 'Position') obj.position.parameter.Vec3 = value;
+					else if (property === 'Passing') obj.passing = { parameter: { Vec3: value } };
 					else if (property === 'Rotation') obj.rotation.parameter.Vec3 = value;
 					else if (property === 'Size') obj.size.parameter.Vec3 = value;
 					else if (property === 'Color') obj.color.parameter.Color = [...value, 1];
@@ -452,13 +461,26 @@ function evaluatePose(draft: Draft, frame: number, settings: Draft['settings']) 
 type StagePose = ReturnType<typeof sampleGeneration>['settings'];
 type StageObject = StagePose['objects']['collection'][number];
 
+// Match the compute pass without modifying anchors in the editable scene.
+export function stagePosition(obj: StageObject, speed: number) {
+	const at = obj.position.parameter.Vec3;
+	if (!obj.passing) return at;
+	const [progress, seconds, repeat] = obj.passing.parameter.Vec3;
+	const period = Math.abs(repeat);
+	if (period < 0.01) return at;
+	const time =
+		seconds * (0.5 - Math.sin(Math.asin(Math.max(-1, Math.min(1, 1 - 2 * progress))) / 3));
+	const x = at[0] + (Math.sign(repeat) * time * speed) / 3.6;
+	return [x - period * Math.floor(x / period + 0.5), at[1], at[2]];
+}
+
 // Test the sightline against the lower envelope of the stage's tessellated
 // hills. Only flag unrotated terrain. Gaps between samples can miss a hill,
 // so the contact sheet remains authoritative for visibility.
-function obstruction(objects: StageObject[], origin: number[], point: number[]) {
+function obstruction(objects: StageObject[], origin: number[], point: number[], speed: number) {
 	for (const obj of objects) {
 		if (obj.shape.parameter.Int !== 5 || obj.rotation.parameter.Vec3.some((n) => n !== 0)) continue;
-		const [x, y, z] = obj.position.parameter.Vec3;
+		const [x, y, z] = stagePosition(obj, speed);
 		const [w, h, d] = obj.size.parameter.Vec3;
 		for (let i = 1; i <= 12; i++) {
 			const t = i / 12;
@@ -480,7 +502,8 @@ function projectedX(
 	pose: ReturnType<typeof sampleGeneration>['settings'],
 	roll: number,
 	ids: string[],
-	report?: (id: string, message: string, center?: number[]) => void
+	report?: (id: string, message: string, center?: number[]) => void,
+	speed = 100
 ) {
 	const { eye, target, fov } = pose.camera.folder;
 	const origin = eye.parameter.Vec3;
@@ -500,7 +523,7 @@ function projectedX(
 	const slope = Math.tan((fov.parameter.Float * Math.PI) / 360);
 	return ids.map((id) => {
 		const obj = pose.objects.collection.find((o) => o.key.parameter.Str === id)!;
-		const point = relative(obj.position.parameter.Vec3);
+		const point = relative(stagePosition(obj, speed));
 		const depth = dot(point, forward);
 		if (report && obj.shape.parameter.Int === 10) {
 			const y = dot(point, vertical);
@@ -515,7 +538,7 @@ function projectedX(
 				report(id, 'may be cropped vertically.', obj.position.parameter.Vec3);
 			else if (height / (2 * slope * depth) < 0.12)
 				report(id, 'is under 12% of frame height. Move the camera closer.');
-			const blocker = obstruction(pose.objects.collection, origin, point);
+			const blocker = obstruction(pose.objects.collection, origin, point, speed);
 			if (blocker) report(id, 'is blocked by ' + blocker + '. Move the terrain behind the path.');
 		}
 		return depth <= 0 ? null : Number((dot(point, right) / (slope * depth)).toFixed(3));
@@ -578,7 +601,9 @@ function analyzeShots(
 	const ids = [
 		...new Set([
 			...proposal.objects.filter((o) => o.shape === 'traveler').map((o) => o.id),
-			...proposal.actions.filter((a) => a.channel === 'position').map((a) => a.target)
+			...proposal.actions
+				.filter((a) => a.channel === 'position' || a.channel === 'passing')
+				.map((a) => a.target)
 		])
 	].slice(0, 8);
 	if (!ids.length) return { issues: [], screenX: undefined };
@@ -606,7 +631,8 @@ function analyzeShots(
 				if (!seen.has(id + message))
 					issues.push('Frame ' + frame + ': ' + id + ' ' + message + aim);
 				seen.add(id + message);
-			}
+			},
+			request.background_speed
 		);
 	});
 	const screenX = Object.fromEntries(ids.map((id, i) => [id, positions.map((row) => row[i])]));
