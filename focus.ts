@@ -1,6 +1,12 @@
-import { colorFields, scalarLimits } from './library.ts';
+import { colorFields, scalarLimits, shapes } from './library.ts';
 
-type Row = { name: string; property?: string; values: Record<string, number[]> };
+type Row = {
+	name: string;
+	property?: string;
+	enabled?: boolean;
+	context?: { shape: number[] };
+	values: Record<string, number[]>;
+};
 type Request = { references?: { caption: string; at?: number }[]; prompt: string; rows: Row[] };
 type Update = { slot: number; field: string; value: number[] };
 
@@ -14,12 +20,21 @@ export function focusPrompt({ prompt, rows, references }: Request) {
 					]
 				: []),
 			'Edit only the listed 3D rows. Treat the prompt as art direction. Return only changed fields. A slot is the zero-based row index.',
+			'Shape and enabled state describe the current object. Only edit fields inside values. Disabled objects stay disabled.',
 			'Use absolute numeric arrays of the supplied length. Preserve all components not requested. Distances in meters, +Y up, +Z forward. Rotation in degrees. Size is full dimensions.',
 			'Object color is linear RGBA in 0..1. Roughness 0.04..1, emission 0..10. Edit each selected group member separately.',
 			'Motion rows have property, start and duration in seconds. Only from and to endpoints are editable. Color endpoints are RGB. For scalar properties use the first component. Never edit Clock, Cycle or Passing.',
 			'Do not invent fields or targets. Return empty changes if the edit needs missing rows.'
 		].join(' '),
-		input: JSON.stringify({ prompt, references, rows: rows.map((row, slot) => ({ slot, ...row })) })
+		input: JSON.stringify({
+			prompt,
+			references,
+			rows: rows.map(({ context, ...row }, slot) => ({
+				slot,
+				...row,
+				...(context && { shape: shapes[context.shape[0]] ?? 'mesh' })
+			}))
+		})
 	};
 }
 

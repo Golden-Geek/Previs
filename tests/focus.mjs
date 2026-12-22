@@ -97,6 +97,19 @@ async function review(prompt, changes, names) {
 		assert.deepEqual(Object.keys(input).sort(), ['prompt', 'rows']);
 		assert.equal(input.prompt, prompt);
 		assert(input.rows.every((r) => !r.id && !r.clip && !r.label));
+		if (stage === 'selection') {
+			const [row] = input.rows;
+			assert.equal(row.shape, 'sphere');
+			assert.equal(row.enabled, true);
+			assert(!('shape' in row.values));
+			run.context = { shape: row.shape, enabled: row.enabled };
+		}
+		if (stage === 'enamel') {
+			const [row] = input.rows;
+			assert.equal(row.enabled, false);
+			assert(Array.isArray(row.context.turn) && !('turn' in row.values));
+			run.context = { turn: row.context.turn, enabled: row.enabled };
+		}
 		if (names)
 			assert.deepEqual(
 				input.rows.map((r) => r.name),
@@ -273,6 +286,7 @@ try {
 	for (const invalid of [
 		{ slot: 1 },
 		{ field: 'key' },
+		{ field: 'shape', before: { Int: 1 }, value: { Int: 2 } },
 		{ value: { Int: 1 } },
 		{ before: { Float: 2 } },
 		{ value: { Float: 30 } }
@@ -320,10 +334,14 @@ try {
 	if (!live) {
 		stage = 'enamel';
 		const tile = await create('enamel');
+		const target = (await snapshot(tile.media)).focusRows[0].id;
+		await enabled(node(target), false);
+		await refresh();
 		await begin(tile.media);
 		await dialog.locator('.targets input').first().check();
 		await review('Set tile z to 0.75', [{ slot: 0, field: 'z', value: [0.75] }]);
 		assert.equal((await snapshot(tile.media)).focusRows[0].values.z.Float, 0.75);
+		assert.equal(node(target).meta.enabled, false);
 	}
 	stage = 'full';
 	await open(media);

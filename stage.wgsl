@@ -5,7 +5,7 @@ struct Solid {
     angles: vec4f, // motion cycles in w
     size: vec4f, // model variation in w
     paint: vec4f,
-    surface: vec4f, // roughness, emission, visible
+    surface: vec4f, // roughness, emission, active row count
     shade: vec4f, // projection per meter of height, sun elevation and contact radius
     mesh: array<vec4f,8>, // vertices and face indices, split over the row's two instances
 }
@@ -29,20 +29,20 @@ fn source_progress(value: f32) -> f32 {
 fn advance(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= u32(frame[1].x) { return; }
     let i = i32(id.x/2u);
-    var at = textureLoad(rows, vec2i(2,i), 0).xyz;
-    let passing = textureLoad(rows, vec2i(26,i), 0).xyz;
+    var at = textureLoad(rows, vec2i(1,i), 0).xyz;
+    let passing = textureLoad(rows, vec2i(25,i), 0).xyz;
     let period = abs(passing.z);
     if period>=0.01 {
         let seconds = source_progress(passing.x)*passing.y;
         let x = at.x + sign(passing.z)*seconds*frame[28].x/3.6;
         at.x = x-period*floor(x/period+0.5);
     }
-    let size = max(textureLoad(rows, vec2i(4,i), 0), vec4f(0.01));
+    let size = max(textureLoad(rows, vec2i(3,i), 0), vec4f(0.01));
     let sun = unit(frame[15].xyz, vec3f(0,1,0));
     let shadow = -sun.xz/max(0.23,sun.y);
-    let col = 10 + i32(id.x%2u)*8;
+    let col = 9 + i32(id.x%2u)*8;
     var mesh: array<vec4f,8>;
-    if textureLoad(rows,vec2i(1,i),0).x==11.0 {
+    if textureLoad(rows,vec2i(0,i),0).x==11.0 {
         mesh[0] = textureLoad(rows,vec2i(col+0,i),0);
         mesh[1] = textureLoad(rows,vec2i(col+1,i),0);
         mesh[2] = textureLoad(rows,vec2i(col+2,i),0);
@@ -55,11 +55,11 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
 
     }
     pool[id.x] = Solid(
-        vec4f(at,textureLoad(rows,vec2i(1,i),0).x),
-        vec4f(textureLoad(rows,vec2i(3,i),0).xyz,textureLoad(rows,vec2i(8,i),0).x),
-        vec4f(size.xyz,textureLoad(rows,vec2i(9,i),0).x),
-        textureLoad(rows,vec2i(5,i),0),
-        vec4f(textureLoad(rows,vec2i(6,i),0).x,textureLoad(rows,vec2i(7,i),0).x,textureLoad(rows,vec2i(0,i),0).x,0),
+        vec4f(at,textureLoad(rows,vec2i(0,i),0).x),
+        vec4f(textureLoad(rows,vec2i(2,i),0).xyz,textureLoad(rows,vec2i(7,i),0).x),
+        vec4f(size.xyz,textureLoad(rows,vec2i(8,i),0).x),
+        textureLoad(rows,vec2i(4,i),0),
+        vec4f(textureLoad(rows,vec2i(5,i),0).x,textureLoad(rows,vec2i(6,i),0).x,frame[6].y,0),
         vec4f(shadow, sun.y, min(size.x,size.z)*0.58),mesh
     );
 }

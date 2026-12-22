@@ -376,6 +376,8 @@ const focusInput = schema.record([
 			schema.record([
 				schema.field('name', schema.string(1024)),
 				schema.field('group', schema.string(1024), false),
+				schema.field('enabled', schema.boolean(), false),
+				schema.field('context', schema.record([schema.field('shape', numbers)]), false),
 				schema.field('property', schema.string(128), false),
 				schema.field('start', schema.number(0, 86400), false),
 				schema.field('duration', schema.number(0, 86400), false),
@@ -415,7 +417,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.17.0',
+	version: '0.18.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -450,7 +452,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 13 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 14 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -569,7 +571,7 @@ export default defineExtension({
 			id: 'studio.previs:settings',
 			label: 'Previs',
 			help: '',
-			schema: 1,
+			schema: 2,
 			fields: [
 				{
 					id: 'directions',
@@ -1009,7 +1011,9 @@ export default defineExtension({
 					help: '',
 					definition: {
 						kind: 'collection',
-						minRows: 1,
+						minRows: 0,
+						initialRows: 1,
+						rowCanBeDisabled: true,
 						maxRows: 128,
 						fields: [
 							{
@@ -1031,17 +1035,6 @@ export default defineExtension({
 								definition: {
 									kind: 'parameter',
 									default: { Str: 'scene' },
-									constraints: { policy: 'Reject' }
-								}
-							},
-							{
-								id: 'visible',
-								label: 'Visible',
-								help: '',
-								required: true,
-								definition: {
-									kind: 'parameter',
-									default: { Bool: true },
 									constraints: { policy: 'Reject' }
 								}
 							},
@@ -1585,6 +1578,7 @@ export default defineExtension({
 						collection: ['objects'],
 						key: 'key',
 						group: 'group',
+						context: ['shape'],
 						fields: focusFields,
 						tracks: { target: 'target', property: 'property', fields: ['from', 'to'] }
 					},
@@ -1700,8 +1694,8 @@ export default defineExtension({
 						['world', 'background_speed']
 					],
 					collection: ['objects'],
+					drawEmpty: true,
 					fields: [
-						['visible'],
 						['shape'],
 						['position'],
 						['rotation'],
@@ -1733,8 +1727,7 @@ export default defineExtension({
 					spatial: {
 						items: {
 							key: 'key',
-							visibility: 'visible',
-							minimum: 1,
+							minimum: 0,
 							presets: [
 								{
 									id: 'cube',

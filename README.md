@@ -1,6 +1,8 @@
-# Previs 0.17.0
+# Previs 0.18.0
 
-Install [Previs](dist/Previs-0.17.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.13` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.18.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.14` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+
+This version uses scene schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -13,9 +15,9 @@ Install [Previs](dist/Previs-0.17.0.golden-extension) in Manage Extensions on a 
 
 ### Editing the scene
 
-The outliner uses object IDs to label unnamed rows. Search for either the displayed name or the ID. The camera button on a row shows or hides that object in the rendered output. The eye controls its editor gizmo. The trash button removes the object. Add another object first if only one remains. Undo restores removed objects and their motion. Avoid reusing a removed ID manually because its tracks stay in the timeline.
+The outliner uses object IDs to label unnamed rows. Search for either the displayed name or the ID. Use the switch to the left of the object to disable it in the scene. The eye controls its editor gizmo. The trash button removes the object. You can remove every object and keep the camera, sky and floor. Press **+** to add an object to the empty scene. Undo restores removed objects and their motion. Avoid reusing a removed ID manually because its tracks stay in the timeline.
 
-Use **Generate with AI → Edit selection** to change the selected cube or refer to its ID, such as `@cube1`. The selection list reflects added and removed objects. A full generation still replaces the scene and animation.
+Use **Generate with AI → Edit selection** to change the selected cube or refer to its ID, such as `@cube1`. The selection list reflects added and removed objects. Selected objects include shape and enabled state as read-only context. You can edit a disabled object and enable it later. A full generation still replaces the scene and animation.
 
 In the Sequence Editor, default cue labels pick up a short title from your directions. Double-click the label to give the cue a name you want to keep. Generation preserves custom names.
 

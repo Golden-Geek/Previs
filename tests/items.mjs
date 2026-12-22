@@ -28,6 +28,23 @@ const {
 const panel = page.locator('[data-panel-id="scene-editor"]');
 const button = (name) => panel.getByRole('button', { name, exact: true });
 const add = panel.locator('[title="Add scene object"] button').first();
+const toggle = (n) =>
+	panel
+		.locator('[role="treeitem"][data-tree-node-id="' + n.node_id + '"]')
+		.getByRole('switch', { name: 'Toggle node enabled' });
+async function switchOff(n) {
+	assert(n.meta.can_be_disabled && n.meta.enabled);
+	await toggle(n).click({ timeout: 4000 });
+	await panel
+		.locator(
+			'[role="treeitem"][data-tree-node-id="' +
+				n.node_id +
+				'"] [role="switch"][aria-checked="false"]'
+		)
+		.waitFor({ timeout: 4000 });
+	await refresh();
+	assert.equal(node(n.uuid).meta.enabled, false);
+}
 async function open(media, editor = 'Open 3D Editor') {
 	await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
 	await page
@@ -55,6 +72,9 @@ try {
 	const rows = () => children(child(node(settings.uuid), 'objects'));
 	const key = (n) => child(n, 'key').data.param.value.Str;
 	const find = (id) => rows().find((n) => key(n) === id);
+	assert.equal(rows().length, 1);
+	assert(rows()[0].meta.can_be_disabled);
+	assert(!child(node(settings.uuid), 'objects').meta.can_be_disabled);
 	await operation('applyExtensionPatch', {
 		media,
 		guard: await guard(),
@@ -79,13 +99,30 @@ try {
 	await open(media);
 	await check(ref, 'before', ({ red }) => red > 500);
 	const stale = await guard();
-	await button('Hide Ball from output').click({ timeout: 3500 });
-	await button('Show Ball in output').waitFor({ timeout: 3500 });
-	await check(ref, 'hidden', ({ red }) => red < 20);
+	await switchOff(find('ball'));
+	await check(ref, 'disabled', ({ red, floor }) => red < 20 && floor > 60);
 	await assert.rejects(apply({ add: 'cube' }, stale), /changed/);
 	await undo();
-	await check(ref, 'undoHide', ({ red }) => red > 500);
-	await button('Hide Ball from output').waitFor({ timeout: 3000 });
+	await check(ref, 'undoDisable', ({ red }) => red > 500);
+	await refresh();
+	assert(find('ball').meta.enabled);
+	await button('Remove Ball').click();
+	await button('Remove Ball').waitFor({ state: 'hidden', timeout: 3000 });
+	await refresh();
+	assert.equal(rows().length, 0);
+	await check(ref, 'empty', ({ red, floor }) => red === 0 && floor > 60);
+	await choose('Sphere');
+	assert.equal(rows().length, 1);
+	assert(find('sphere1').meta.can_be_disabled);
+	await undo();
+	await undo();
+	await refresh();
+	assert(find('ball'));
+	await check(
+		ref,
+		'undoEmpty',
+		({ red, x }) => red > 500 && Math.abs(x - proof.samples.before.x) < 1
+	);
 	await choose('Cube');
 	assert.equal(child(find('cube1'), 'shape').data.param.value.Int, 0);
 	await set(child(find('cube1'), 'position'), { Vec3: [3, 1, 0] });
@@ -126,8 +163,14 @@ try {
 	assert(focused.some((n) => n.name === 'cube1' && n.values.position.Vec3[0] === 3));
 	assert(!focused.some((n) => n.name === 'sphere1'));
 	proof.focus = focused.map((n) => n.name);
-	await button('Hide Cube 1 from output').click();
-	await button('Show Cube 1 in output').waitFor({ timeout: 3000 });
+	await switchOff(find('cube1'));
+	const cube = (await operation('mediaGenerationInputs', { media, focus: true })).focusRows.find(
+		(n) => n.name === 'cube1'
+	);
+	assert.equal(cube.enabled, false);
+	assert.deepEqual(cube.context, { shape: { Int: 0 } });
+	proof.disabledContext = { enabled: cube.enabled, context: cube.context };
+	await panel.locator('aside.outliner').screenshot({ path: path.join(root, 'disabled.png') });
 	await assert.rejects(apply({ remove: node(cut).uuid }), /Unknown scene item/);
 	await assert.rejects(apply({ add: 'unknown' }), /Unknown scene preset/);
 	const project = path.join(root, 'items.mapgyver');
@@ -137,7 +180,7 @@ try {
 	assert(!node(media));
 	await post('project-load', { path: project });
 	await refresh();
-	assert.equal(child(find('cube1'), 'visible').data.param.value.Bool, false);
+	assert(find('cube1').meta.can_be_disabled && !find('cube1').meta.enabled);
 	assert.equal(child(find('cube1'), 'position').data.param.value.Vec3[0], 3);
 	assert.deepEqual(
 		cues()
@@ -148,7 +191,6 @@ try {
 	proof.reopened = rows().map(key);
 	await apply({ remove: find('cube1').uuid });
 	await refresh();
-	await assert.rejects(apply({ remove: find('ball').uuid }), /minimum row count/);
 	await set(child(find('ball'), 'key'), { Str: 'sphere1' });
 	const tracks = (
 		await operation('mediaGenerationInputs', { media, focus: true })
@@ -174,10 +216,36 @@ try {
 	await button('Remove Tile 1').waitFor({ state: 'hidden', timeout: 3000 });
 	await refresh();
 	assert.equal(tiles().length, 1);
+	await switchOff(tiles()[0]);
+	await check(tile, 'tileDisabled', ({ rgb }) => rgb[2] > rgb[1] * 1.3 && rgb[1] > rgb[0] * 1.3);
+	await panel
+		.getByRole('button', { name: /^Remove / })
+		.first()
+		.click();
+	await panel
+		.getByRole('button', { name: /^Remove / })
+		.first()
+		.waitFor({ state: 'hidden', timeout: 3000 });
+	await refresh();
+	assert.equal(tiles().length, 0);
+	await check(tile, 'tileEmpty', ({ rgb }) => rgb[2] > rgb[1] * 1.3 && rgb[1] > rgb[0] * 1.3);
+	const emptyProject = path.join(root, 'empty.mapgyver');
+	assert((await post('project-save', { path: emptyProject })).ok);
+	await post('project-new', {});
+	await post('project-load', { path: emptyProject });
+	await refresh();
+	assert.equal(tiles().length, 0);
+	await open(tile.media);
+	await add.click({ timeout: 3000 });
+	await button('Remove Tile 1').waitFor({ timeout: 3500 });
+	await refresh();
+	assert(tiles().length === 1 && tiles()[0].meta.enabled && tiles()[0].meta.can_be_disabled);
 	proof.cases.push(
 		'automatic and manual cue titles',
 		'generation undo and redo',
-		'hide and undo',
+		'disable and undo',
+		'delete final object and repopulate',
+		'empty project reopen',
 		'add and edit primitives',
 		'remove and restore motion',
 		'focused inputs',
