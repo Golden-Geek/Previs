@@ -35,6 +35,8 @@ const digest = async (file) =>
 		.update(await readFile(file))
 		.digest('hex');
 const fold = process.env.MAPGYVER_TEST_FOLD;
+const progressTimeout = Number(process.env.MAPGYVER_TEST_RECORDER_PROGRESS_TIMEOUT_MS ?? 60000);
+assert(Number.isFinite(progressTimeout) && progressTimeout > 0);
 const seconds = smoke ? 1 : 18;
 const fps = 60;
 // A 1:1 copy lets us demand exact decoded pixels in every atlas slot.
@@ -99,7 +101,7 @@ const set = (parent, key, value) =>
 const take = (kind, extra) => operation('recorder', 'edit', { recorder, kind, ...extra });
 async function waitFor(test, previous) {
 	let last = -1,
-		deadline = performance.now() + 60000;
+		deadline = performance.now() + progressTimeout;
 	for (;;) {
 		const { status } = await inspect();
 		assert.notEqual(status.phase, 'failed', JSON.stringify(status));
@@ -109,7 +111,7 @@ async function waitFor(test, previous) {
 			if (status.frames === 0 || Math.floor(last / 120) !== Math.floor(status.frames / 120))
 				console.log(status.phase, status.frames);
 			last = status.frames;
-			deadline = performance.now() + 60000;
+			deadline = performance.now() + progressTimeout;
 		}
 		await delay(25);
 	}
