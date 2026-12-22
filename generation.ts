@@ -11,6 +11,10 @@ import {
 // approved directions and resolves the local cue indices against its snapshot.
 export type Cue = { at: number; scene: string; motion: string; camera: string; cut: boolean };
 export type Brief = {
+	frameSize?: { width: number; height: number };
+	adjustable?: string;
+	shake?: number;
+	shake_speed?: number;
 	background_speed?: number;
 	follow?: string;
 	description: string;
@@ -84,7 +88,11 @@ const groups = [
 ];
 
 export function stageRequests(brief: Brief) {
-	const text = [brief.description, ...brief.cues.flatMap((c) => [c.scene, c.motion])]
+	const text = [
+		brief.description,
+		brief.adjustable,
+		...brief.cues.flatMap((c) => [c.scene, c.motion])
+	]
 		.join('. ')
 		.toLowerCase();
 	const positive = text.replace(
@@ -93,15 +101,17 @@ export function stageRequests(brief: Brief) {
 	);
 	const words = new Set(positive.match(/[a-z]+/g) ?? []);
 	return {
-		passing: positive
-			.split(/[.\n]/)
-			.some(
-				(line) =>
-					/\b(?:landscape|background|scenery|countryside|trees|hills)\b/.test(line) &&
-					/\b(?:races?|passes|passing|rushes|rushing|scrolls|scrolling|whizzes|flies|moves|moving|streams|speeds|flashes|zips|slides|streaks)\b/.test(
-						line
-					)
-			),
+		passing:
+			/\b(background|landscape|scenery) speed\b/.test(positive) ||
+			positive
+				.split(/[.\n]/)
+				.some(
+					(line) =>
+						/\b(?:landscape|background|scenery|countryside|trees|hills)\b/.test(line) &&
+						/\b(?:races?|passes|passing|rushes|rushing|scrolls|scrolling|whizzes|flies|moves|moving|streams|speeds|flashes|zips|slides|streaks)\b/.test(
+							line
+						)
+				),
 		luggage:
 			/\b(?:luggage|suitcases?|bags?)\b/.test(positive) &&
 			/\b(?:rack|overhead|compartment)\b/.test(positive),
@@ -173,6 +183,13 @@ export function stageWarnings(brief: Brief, proposal: Proposal) {
 	return warnings;
 }
 
+function ratio(width: number, height: number) {
+	let a = width,
+		b = height;
+	while (b) [a, b] = [b, a % b];
+	return width / a + ':' + height / a;
+}
+
 export function prepare(
 	brief: Brief & {
 		previous?: Proposal;
@@ -200,6 +217,7 @@ export function prepare(
 	)
 		throw Error('Add a scene description or direction to a cue.');
 	const follow = brief.follow?.trim();
+	const adjustable = brief.adjustable?.trim();
 	if (
 		follow &&
 		(!/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(follow) || ['world', 'camera'].includes(follow))
@@ -232,6 +250,11 @@ export function prepare(
 			directions +
 			' ' +
 			stageAdvice(requested) +
+			(adjustable
+				? ' Keep at least the requested controls editable. Use separate named objects, materials or action tracks for independent changes. Prefer built-in controls. Other useful controls are welcome. Use only supported fields.'
+				: '') +
+			(brief.frameSize ? ' Compose for the supplied frame ratio using vertical FOV.' : '') +
+			(brief.shake ? ' The host applies camera shake. Do not bake it into camera moves.' : '') +
 			(repair
 				? ' Repair the previous proposal. Fix each diagnostic. Preserve valid ids and return the complete corrected scene.'
 				: '') +
@@ -243,6 +266,15 @@ export function prepare(
 				: ''),
 		input: JSON.stringify({
 			description: brief.description.trim(),
+			...(adjustable && { adjustable }),
+			...(brief.frameSize && {
+				frameSize: brief.frameSize,
+				frameRatio: ratio(brief.frameSize.width, brief.frameSize.height)
+			}),
+			fps: brief.fps,
+			...(brief.shake !== undefined && {
+				cameraShake: { degrees: brief.shake, hz: brief.shake_speed }
+			}),
 			...(requested.passing && { backgroundSpeedKmh: brief.background_speed ?? 100 }),
 			...(follow && {
 				tracking:
@@ -253,7 +285,7 @@ export function prepare(
 			duration: brief.duration,
 			seed: brief.seed,
 			...(brief.roll && { cameraRoll: brief.roll }),
-			...(repair && brief.reviewFrames?.length && { frames: brief.reviewFrames, fps: brief.fps }),
+			...(repair && brief.reviewFrames?.length && { frames: brief.reviewFrames }),
 			cues,
 			repair
 		})

@@ -19,6 +19,8 @@ const selected = process.argv.slice(3).find((a) => !a.startsWith('--'));
 if (controlled) assert(!selected && !accountEffort(), 'The fixture uses only its local provider');
 const model = controlled ? 'fixture/carriage' : selected;
 const calls = [];
+const adjustable = 'Background speed, camera shake, seat color and luggage position';
+const sent = [];
 const server = controlled
 	? createServer(async (req, res) => {
 			res.setHeader('content-type', 'application/json');
@@ -41,6 +43,7 @@ const server = controlled
 			const payload = JSON.parse(raw);
 			assert.equal(payload.model, model);
 			const input = payload.messages[1].content;
+			sent.push(JSON.parse(Array.isArray(input) ? input[1].text : input));
 			calls.push(Array.isArray(input) ? 'review' : 'draft');
 			const draft = carriage();
 			if (scripted) {
@@ -113,14 +116,17 @@ try {
 	await operation('edit', {
 		kind: 'ConfigureMediaResolution',
 		media,
-		size: { kind: 'Fixed', extent }
+		size: { kind: 'Fixed', extent: controlled ? { width: 1920, height: 1080 } : extent }
 	});
 	await refresh();
 	const settings = () => child(child(node(media), 'parameters'), 'extension_settings');
 	const camera = (k) => child(child(settings(), 'camera'), k);
 	const direction = (k) => child(child(settings(), 'directions'), k);
 	const markers = () => items(child(seq(ref), 'cues'), 'cue');
-	await set(direction('description'), { Str: description });
+	if (!controlled) {
+		await set(direction('description'), { Str: description });
+		await set(direction('adjustable'), { Str: adjustable });
+	}
 	await set(direction('visual_review'), { Bool: !!model });
 	await set(direction('allow_script'), { Bool: true });
 	await set(direction('seed'), { Int: 42 });
@@ -143,7 +149,7 @@ try {
 	await refresh();
 	if (!model) proof.parallax = await measureParallax(scene, ref, carriage().cameras);
 	await set(camera('shake'), { Float: 0.31 });
-	const { guard, input } = await operation('mediaGenerationInputs', { media });
+	let { guard, input } = await operation('mediaGenerationInputs', { media });
 	assert.equal(input.background_speed, 100);
 	assert.equal(input.duration, 18);
 	assert.deepEqual(
@@ -188,6 +194,42 @@ try {
 			.first()
 			.getByRole('button', { name: 'Generate with AI', exact: true })
 			.click();
+		if (controlled) {
+			const ratio = dialog.getByLabel('Frame Ratio');
+			assert.equal(await ratio.inputValue(), '16:9');
+			assert.deepEqual(await ratio.locator('option').allTextContents(), [
+				'16:9',
+				'16:10',
+				'4:3',
+				'2.35:1',
+				'Custom'
+			]);
+			for (const [choice, height] of [
+				['16:10', 1200],
+				['4:3', 1440],
+				['2.35:1', 817],
+				['16:9', 1080]
+			]) {
+				await ratio.selectOption({ label: choice });
+				await dialog.getByText('1920 × ' + height + ' px', { exact: true }).waitFor();
+			}
+			await ratio.selectOption({ label: 'Custom' });
+			await dialog.getByLabel('Height', { exact: true }).fill('0');
+			assert(await button('Save settings').isDisabled());
+			await dialog.getByLabel('Height', { exact: true }).fill('720');
+			await dialog.getByLabel('Scene', { exact: true }).fill(description);
+			await dialog.getByLabel('What should be adjustable?', { exact: true }).fill(adjustable);
+			assert.deepEqual(calls, []);
+			await button('Save settings').click();
+			await button('Generate').waitFor();
+			assert.deepEqual(calls, []);
+			await dialog.screenshot({ path: path.join(root, 'directions.png') });
+			input = (await operation('mediaGenerationInputs', { media })).input;
+			assert.deepEqual(input.frameSize, extent);
+			assert.equal(input.description, description);
+			assert.equal(input.adjustable, adjustable);
+			proof.directions = input;
+		}
 		await round('Generate', 'first');
 		if (!(await button('Apply changes').count())) await round('Request repair', 'repair');
 		if (await button('Review frames').count()) await round('Review frames', 'review');
@@ -272,6 +314,16 @@ try {
 		};
 		assert(proof.composition.values > 4096);
 		assert.deepEqual(calls, ['draft', 'review']);
+		for (const request of sent) {
+			assert.equal(request.adjustable, adjustable);
+			assert.equal(request.frameRatio, '8:3');
+			assert.deepEqual(request.frameSize, extent);
+			assert.equal(request.fps, 60);
+			assert.equal(request.backgroundSpeedKmh, 100);
+			assert.deepEqual(request.cameraShake, { degrees: 0.31, hz: 1.15 });
+			assert(!('textFields' in request));
+		}
+		proof.providerInput = sent[0];
 		assert.match(proof.rounds.at(-1), /The model returned the same proposal/);
 		assert.equal(proof.objects.length, 64);
 		assert.equal(proof.authored.layers, result.layers.length);
@@ -295,6 +347,8 @@ try {
 	await post('project-load', { path: project });
 	await refresh();
 	assert.equal(objects().length, proof.objects.length);
+	assert.equal(direction('adjustable').data.param.value.Str, adjustable);
+	assert.deepEqual((await operation('mediaGenerationInputs', { media })).input.frameSize, extent);
 	assert.equal(child(child(settings(), 'world'), 'background_speed').data.param.value.Float, 100);
 	assert.equal(camera('shake').data.param.value.Float, 0.31);
 	assert.equal(camera('shake_speed').data.param.value.Float, 1.15);

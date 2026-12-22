@@ -1,10 +1,6 @@
-# Previs 0.12.0
+# Previs 0.13.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.12.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
-
-**Project compatibility.** Use 0.12.0 with [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver) and new scenes. Golden currently requires the exact saved field layout. Install [0.11.1](dist/Previs-0.11.1.golden-extension) to render [the original carriage](examples/Carriage.mapgyver) and the earlier comparison projects. They can open with a black preview under 0.12.0. Keep the matching archive with your projects.
-
-For large generated scenes, update the host as well as the package. Hosts before Golden `69a0389b` reject extension messages with more than 4,096 JSON values. This version also reuses a private scene pose while projecting successive review frames.
+Install [Previs](dist/Previs-0.13.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.10` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -33,7 +29,11 @@ For short, structured requests, you can try **Preferences → AI Providers → L
 
 To track a subject, enter a short object ID such as `walker` in **Direction → Follow subject**. Name that ID in the directions if there are several subjects. Leave the field blank for free framing. At generation, Previs centers the camera on that object at cue, position and size boundaries and adjusts the distance for readability. Camera angles, cuts and field of view come from the shots. The result is a set of editable camera blocks. Motion between boundaries can drift, especially if a cue splits a move or you edit the subject afterwards. Check for foreground obstructions in the preview.
 
-Select **Generate with AI** on the media row. Check the destination and inputs, then select **Generate**. Editing directions alone sends nothing. The first request uses text and structured data only.
+Select **Generate with AI** on the media row. **Frame Ratio** starts at the current resolution. The presets keep the width and round the height to whole pixels. For the carriage select **Custom** and enter 1920 × 720. Previs supplies framing, frame rate, duration, seed, camera settings and timed directions automatically.
+
+In **What should be adjustable?**, list any controls you need. For example, enter “background speed, camera shake, seat color and luggage position”. Leave it blank if you have no specific requests. The model can provide additional controls. It uses existing parameters, named objects and animation tracks. A request for an unsupported control does not create a new parameter type.
+
+**Save settings** writes the directions and size to the media together. Undo reverses this edit. Check the destination and inputs, then select **Generate**. Editing directions alone sends nothing. The first request uses text and structured data only.
 
 The generation dialog shows elapsed time while the model works. After two similar requests in the session it can estimate the wait for that model and action. The estimate can vary with the complexity of the shot. During a revision the previous draft stays visible. Once a candidate passes validation, you can watch the frame count and preview as the app renders.
 

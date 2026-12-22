@@ -503,7 +503,8 @@ function projectedX(
 	roll: number,
 	ids: string[],
 	report?: (id: string, message: string, center?: number[]) => void,
-	speed = 100
+	speed = 100,
+	aspect = 16 / 9
 ) {
 	const { eye, target, fov } = pose.camera.folder;
 	const origin = eye.parameter.Vec3;
@@ -531,7 +532,7 @@ function projectedX(
 			if (
 				depth <= 0 ||
 				Math.abs(y) > slope * depth + height / 2 ||
-				Math.abs(dot(point, right)) > slope * depth * 2 + height / 2
+				Math.abs(dot(point, right)) > slope * depth * aspect + height / 2
 			)
 				report(id, 'may be outside the shot.', obj.position.parameter.Vec3);
 			else if (Math.abs(y) + height * 0.5 > slope * depth && Math.abs(y) > height * 0.2)
@@ -632,7 +633,8 @@ function analyzeShots(
 					issues.push('Frame ' + frame + ': ' + id + ' ' + message + aim);
 				seen.add(id + message);
 			},
-			request.background_speed
+			request.background_speed,
+			request.frameSize ? request.frameSize.width / request.frameSize.height : undefined
 		);
 	});
 	const screenX = Object.fromEntries(ids.map((id, i) => [id, positions.map((row) => row[i])]));

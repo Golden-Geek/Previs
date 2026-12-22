@@ -1,6 +1,6 @@
 // The same direction and timeline are used for the live run and the hand-authored comparison.
 export const description =
-	'Inside an empty old-fashioned train carriage. Panoramic 8:3. Wood paneling, burgundy seats, luggage on the high rack above real open windows. Hills and trees race by outside. Nobody on board. +X is the front. Camera fixed at [0,1.58,-0.2]. Side walls at Z +/-1.8, end door at X=4.5. Use short JS loops for repeated boxes. Make window openings between a low sill, thin posts and a header. Keep aisle clear. No solid wall across windows. Limit to 64 objects after expansion.';
+	'Inside an empty old-fashioned train carriage. Wood paneling, burgundy seats, luggage on the high rack above real open windows. Hills and trees race by outside. Nobody on board. +X is the front. Camera fixed at [0,1.58,-0.2]. Side walls at Z +/-1.8, end door at X=4.5. Use short JS loops for repeated boxes. Make window openings between a low sill, thin posts and a header. Keep aisle clear. No solid wall across windows. Limit to 64 objects after expansion.';
 export const cues = [
 	{
 		at: 0,

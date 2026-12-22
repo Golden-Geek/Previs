@@ -48,6 +48,25 @@ test('directions use only anonymous indices and omit unused fields', () => {
 		{ index: 0, at: 0 }
 	]);
 });
+test('requested controls stay optional, non-exclusive and present during repairs', () => {
+	const empty = prepare({ ...brief, adjustable: '  ' });
+	assert(!('adjustable' in JSON.parse(empty.input)));
+	for (const previous of [undefined, plan]) {
+		const request = prepare({
+			...brief,
+			previous,
+			adjustable: '  background speed and wheel color  ',
+			fps: 24,
+			frameSize: { width: 1080, height: 1920 }
+		});
+		const input = JSON.parse(request.input);
+		assert.equal(input.fps, 24);
+		assert.equal(input.frameRatio, '9:16');
+		assert.equal(input.adjustable, 'background speed and wheel color');
+		assert.equal(input.backgroundSpeedKmh, 100);
+		assert.match(request.instructions, /at least the requested controls/);
+	}
+});
 test('refuse empty directions and invalid cue ordering before inference', () => {
 	assert.throws(() => prepare({ ...brief, cues: [] }), /description/);
 	for (const at of [0, -1, 13, NaN, Infinity])

@@ -138,6 +138,17 @@ const proposal = schema.record([
 const frame = schema.integer(0, 86400000);
 const reviewFrames = schema.list(frame, 8, 1);
 const brief = schema.record([
+	schema.field(
+		'frameSize',
+		schema.record([
+			schema.field('width', schema.integer(1, 16384)),
+			schema.field('height', schema.integer(1, 16384))
+		]),
+		false
+	),
+	schema.field('adjustable', schema.string(4096), false),
+	schema.field('shake', schema.number(0, 5), false),
+	schema.field('shake_speed', schema.number(0.1, 8), false),
 	schema.field('allow_script', schema.boolean(), false),
 	schema.field('fps', schema.integer(1, 1000), false),
 	schema.field('roll', schema.number(-360, 360), false),
@@ -345,7 +356,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.12.0',
+	version: '0.13.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -380,7 +391,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 9 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 10 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -472,6 +483,17 @@ export default defineExtension({
 								id: 'description',
 								label: 'Scene',
 								help: 'Describe the world and visual intent. Add timed changes on cues.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Str: '' },
+									constraints: { policy: 'Reject' }
+								}
+							},
+							{
+								id: 'adjustable',
+								label: 'What should be adjustable?',
+								help: 'List any controls you know you need, such as background speed, shake or seat color. Other settings can stay editable too.',
 								required: true,
 								definition: {
 									kind: 'parameter',
@@ -1456,14 +1478,18 @@ export default defineExtension({
 				editor: 'stage',
 				generation: {
 					service: key,
+					frameSize: true,
 					settings: [
 						['directions', 'description'],
+						['directions', 'adjustable'],
 						['directions', 'follow'],
 						['directions', 'seed'],
 						['directions', 'visual_review'],
 						['directions', 'review_rounds'],
 						['directions', 'allow_script'],
 						['world', 'background_speed'],
+						['camera', 'shake'],
+						['camera', 'shake_speed'],
 						['camera', 'roll']
 					],
 					cueFields: [['scene'], ['motion'], ['camera'], ['cut']]
