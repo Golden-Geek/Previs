@@ -483,6 +483,10 @@ fn pixel(in: Output) -> @location(0) vec4f {
     if wire_only { paint = vec3f(0.016,0.024,0.045); }
     let edges = smoothstep(vec3f(0),wire_step*frame[21].x,in.edge);
     let wire = 1.0-min(edges.x,min(edges.y,edges.z));
-    let result = mix(paint,frame[19].rgb,wire*select(frame[20].x,1.0,wire_only));
+    // Fade the overlay when adjacent edges cover the whole triangle.
+    // Preserve full coverage in wire-only mode.
+    let altitude = 1.0/max(wire_step.x,max(wire_step.y,wire_step.z));
+    let overlay = frame[20].x*smoothstep(0.5,4.0,altitude);
+    let result = mix(paint,frame[19].rgb,wire*select(overlay,1.0,wire_only));
     return vec4f(mix(result,mist,fog),1);
 }

@@ -46,7 +46,16 @@ const server = createServer(async (req, res) => {
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) {
 		assert(
-			['visual', 'lens review', 'camera revision', 'auto-visual', 'opening-jump'].includes(stage)
+			[
+				'visual',
+				'lens review',
+				'camera revision',
+				'auto-visual',
+				'opening-jump',
+				'review-lost',
+				'review-late',
+				'review-fit'
+			].includes(stage)
 		);
 		assert.equal(content.length, 2);
 		images.push(content[0].image_url.url);
@@ -106,7 +115,36 @@ const server = createServer(async (req, res) => {
 	// Keep the repeated-error case ambiguous so no local path can be inferred.
 	if (stage === 'repeat') output.objects.push({ ...output.objects[0], id: 'second' });
 	if (stage === 'opening-jump' && input.repair) output.objects[0].position = [0, 1, 0];
+	if (input.repair && stage === 'review-late') output.actions[0].end = 21;
+	if (input.repair && stage === 'review-lost') {
+		// Complex choreography must not be rewritten as a simple crossing.
+		output.actions.push({
+			target: 'ball',
+			channel: 'color',
+			start: 6,
+			end: 18,
+			from: [1, 0, 0],
+			to: [0, 1, 1]
+		});
+		output.cameras[0].target[0] = output.cameras[0].eye[0] = 40;
+	}
+	if (stage === 'review-fit') {
+		output.actions[0].to[0] = 5.6;
+		output.cameras[1].target[0] = output.cameras[1].eye[0] = 5.6;
+		if (!input.repair) output.cameras[0].target[0] = output.cameras[0].eye[0] = 2.3;
+	}
 	if (stage === 'auto-cancel' && input.repair) return;
+	if (stage === 'auto-early') {
+		// Repeat a move in the wrong interval and aim the cut away from its destination.
+		output.objects[0].position = [-5, 1.5, -20];
+		Object.assign(output.actions[0], {
+			start: 0,
+			end: 6,
+			from: output.objects[0].position,
+			to: [5, 1.5, 20]
+		});
+		Object.assign(output.cameras[1], { eye: [0, 1, -5], target: [0, 1, -10] });
+	}
 	if (stage === 'auto-bounds') {
 		assert.equal(input.requestedObjectCount, 1);
 		output.objects.push({
@@ -663,7 +701,9 @@ try {
 	assert.equal(objects()[0].uuid, original);
 	const reviewText = await dialog.innerText();
 	if (live && reviewText.includes('previous valid proposal')) {
-		assert.match(reviewText, /jumps between frames|repair failed validation\. No actions/i);
+		// The previous proposal can survive several kinds of failed revisions.
+		// Demand an explicit reason, identical frames and all edit checks below.
+		assert.match(reviewText, /repair failed validation\. [^\n]{8,}/i);
 		assert.equal(before, after);
 	} else assert.match(reviewText, /model (revised|returned)/i);
 	const usage = await tokenReadout();
@@ -967,6 +1007,86 @@ try {
 			layers().map((l) => l.uuid),
 			priorLayers
 		);
+		const earlyStart = await startAuto('auto-early', 1);
+		await dialog.getByText(/Fitted the move between the two cues/).waitFor();
+		await review();
+		await save('early');
+		const earlyFrames = await pixels();
+		assert.equal(calls.length, earlyStart + 2);
+		assert.match(calls.at(-1).repair.diagnostics.join(' '), /behind the camera at frame 1080/);
+		assert(
+			earlyFrames.every((p) => p.margin > 0 && p.redPixels > 30),
+			JSON.stringify(earlyFrames)
+		);
+		assert.equal(earlyFrames[0].centerX, earlyFrames[2].centerX);
+		assert(
+			earlyFrames[2].centerX < earlyFrames[3].centerX &&
+				earlyFrames[3].centerX < earlyFrames[4].centerX
+		);
+		assert(earlyFrames[5].subjectHeight > 0.6);
+		proof.automatic.early = {
+			pixels: earlyFrames,
+			diagnostics: calls.at(-1).repair.diagnostics,
+			status: await dialog.innerText()
+		};
+		await button('Cancel').click();
+		await closed();
+		const sentSheets = [];
+		proof.revisionChecks = {};
+		for (const [name, reason] of [
+			['review-lost', /Frame 0.*outside/],
+			['review-late', /move by 18s/],
+			['review-fit', /Reframed the opening/]
+		]) {
+			stage = name;
+			await open(media);
+			await button('Generate').click();
+			await review();
+			const prior = await save(name + '-prior');
+			sentSheets.push(prior);
+			const start = calls.length;
+			await button('Review frames').click();
+			await dialog.getByText(reason).first().waitFor({ timeout: 15000 });
+			const status = await dialog.innerText();
+			const retained = await save(name);
+			const samples = await pixels();
+			assert.equal(images.at(-1), prior);
+			assert.equal(calls.length, start + 1);
+			assert.equal(await button('Apply changes').count(), 1);
+			if (name === 'review-fit') {
+				assert.notEqual(retained, prior);
+				assert(samples.every((p) => p.margin > 0 && p.redPixels > 30));
+				assert(samples[2].centerX < samples[3].centerX && samples[3].centerX < samples[4].centerX);
+			} else {
+				assert.match(status, /previous valid proposal/i);
+				assert.equal(retained, prior);
+			}
+			proof.revisionChecks[name] = { sameSheet: prior === retained, status, samples };
+			await refresh();
+			assert.equal(objects()[0].uuid, replacement);
+			assert.deepEqual(
+				layers().map((l) => l.uuid),
+				priorLayers
+			);
+			if (name === 'review-late') {
+				await button('Apply changes').click();
+				await closed();
+				await until(() => objects()[0]?.uuid !== replacement);
+				const accepted = child(items(layers()[1], 'clip')[0], 'timing');
+				assert.equal(child(accepted, 'start_ms').data.param.value.Float, 6000);
+				assert.equal(child(accepted, 'length_ms').data.param.value.Float, 12000);
+				await intent({ kind: 'undo' });
+				await until(() => objects()[0]?.uuid === replacement);
+				assert.deepEqual(
+					layers().map((l) => l.uuid),
+					priorLayers
+				);
+				proof.revisionChecks[name].applyAndUndo = true;
+			} else {
+				await button('Cancel').click();
+				await closed();
+			}
+		}
 		stage = 'enamel';
 		const enamel = await create('enamel');
 		const lens = () => child(child(settings(enamel), 'camera'), 'lens').data.param.value.Float;
@@ -994,7 +1114,14 @@ try {
 		stage = 'lens review';
 		await button('Review frames').click();
 		await review();
-		assert.deepEqual(images, [before, originalSheet, ...approved, staged, lensSheet]);
+		assert.deepEqual(images, [
+			before,
+			originalSheet,
+			...approved,
+			staged,
+			...sentSheets,
+			lensSheet
+		]);
 		assert.deepEqual(calls.at(-1).previous, { fov: 64 });
 		assert.equal(await button('Review frames').count(), 0);
 		await button('Cancel').click();

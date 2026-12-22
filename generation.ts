@@ -250,6 +250,26 @@ export function requestedCount(brief: Brief) {
 		return 1;
 }
 
+export function objectCountWarning(brief: Brief, proposal: Proposal) {
+	const count = requestedCount(brief);
+	if (count !== undefined) {
+		const actual = proposal.objects.reduce(
+			(n, o) => n + (lamps.includes(o.shape) ? 0 : instanceCount(o.shape)),
+			0
+		);
+		if (actual !== count)
+			return (
+				'Expected exactly ' +
+				count +
+				' object' +
+				(count === 1 ? '' : 's') +
+				', found ' +
+				actual +
+				' after expansion. Exclude lights from this count. The floor and sky are built in.'
+			);
+	}
+}
+
 export function stageWarnings(brief: Brief, proposal: Proposal) {
 	const requested = stageRequests(brief);
 	const warnings: string[] = [];
@@ -269,23 +289,8 @@ export function stageWarnings(brief: Brief, proposal: Proposal) {
 				'Omit disabled or removed IDs unless explicitly requested: ' + restored.join(', ')
 			);
 	}
-	const count = requestedCount(brief);
-	if (count !== undefined) {
-		const actual = proposal.objects.reduce(
-			(n, o) => n + (lamps.includes(o.shape) ? 0 : instanceCount(o.shape)),
-			0
-		);
-		if (actual !== count)
-			warnings.push(
-				'Expected exactly ' +
-					count +
-					' object' +
-					(count === 1 ? '' : 's') +
-					', found ' +
-					actual +
-					' after expansion. Exclude lights from this count. The floor and sky are built in.'
-			);
-	}
+	const mismatch = objectCountWarning(brief, proposal);
+	if (mismatch) warnings.push(mismatch);
 	const id = namedSubject(brief);
 	for (const name of requested.lightTypes)
 		if (!proposal.objects.some((o) => o.shape === name))

@@ -28,25 +28,31 @@ export function turn(camera: string) {
 	return { sign: right ? 1 : -1, angle };
 }
 
-export function cueWarnings(
+export function cueFindings(
 	brief: Brief,
 	proposal: Proposal,
 	fps: number,
 	view: (frame: number) => View
 ) {
-	const warnings: string[] = [];
+	const findings: {
+		cue: number;
+		rule: 'lens' | 'cut' | 'turn' | 'motion' | 'start';
+		message: string;
+	}[] = [];
 	const last = Math.round(brief.duration * fps) - 1;
 	const moves = proposal.actions.filter((a) => a.channel === 'position');
 	const moving = new Set(moves.map((a) => a.target));
 	for (const [i, cue] of brief.cues.entries()) {
-		if (warnings.length >= 8) break;
+		const report = (rule: (typeof findings)[number]['rule'], message: string) =>
+			findings.push({ cue: i, rule, message });
 		const next = brief.cues[i + 1];
 		const start = Math.round(cue.at * fps);
 		if (start > last) continue;
 		const label = 'Cue ' + i + ' at ' + cue.at + 's';
 		const fov = cue.camera.match(/\bfov\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)/i);
 		if (fov && Math.abs(Number(fov[1]) - view(start).fov) > 1)
-			warnings.push(
+			report(
+				'lens',
 				label + ' needs FOV ' + fov[1] + ' degrees. Check the lens at frame ' + start + '.'
 			);
 		if (cue.cut && start > 0) {
@@ -56,7 +62,8 @@ export function cueWarnings(
 				Math.abs(a.fov - b.fov) < 0.01 &&
 				[...a.eye, ...a.target].every((v, k) => Math.abs(v - [...b.eye, ...b.target][k]) < 1e-4)
 			)
-				warnings.push(
+				report(
+					'cut',
 					label + ' has a cut but the camera pose and FOV do not change. Check the incoming shot.'
 				);
 		}
@@ -74,7 +81,8 @@ export function cueWarnings(
 					sign * actual < 1 ||
 					(angle && Math.abs(actual - sign * angle) > Math.max(3, angle * 0.08))
 				)
-					warnings.push(
+					report(
+						'turn',
 						label +
 							' to ' +
 							next.at +
@@ -116,11 +124,23 @@ export function cueWarnings(
 		const segments = moves.filter(
 			(m) => m.target === id && Math.round(m.start * fps) < end && Math.round(m.end * fps) > start
 		);
+		if (
+			/\b(?:start|begin)s? (?:moving|walking|running|sliding|traveling|travelling)\b/i.test(
+				cue.motion
+			) &&
+			!/\b(?:never|not|avoid|later|after|don't)\b/i.test(cue.motion) &&
+			!segments.some(
+				(m) =>
+					Math.round(m.start * fps) === start && m.from.some((x, k) => Math.abs(x - m.to[k]) > 1e-4)
+			)
+		)
+			report('start', label + ' asks ' + id + ' to start moving at frame ' + start + '.');
 		const reaches = segments.some(
 			(m) => Math.round(m.end * fps) <= end && m.from.some((x, k) => Math.abs(x - m.to[k]) > 1e-4)
 		);
 		if (!reaches || segments.some((m) => Math.round(m.end * fps) > end))
-			warnings.push(
+			report(
+				'motion',
 				label +
 					' asks ' +
 					id +
@@ -133,5 +153,5 @@ export function cueWarnings(
 					' and finish by the next cue.'
 			);
 	}
-	return warnings;
+	return findings;
 }

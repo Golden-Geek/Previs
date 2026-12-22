@@ -13,6 +13,9 @@ import type { Brief, Proposal } from './generation.ts';
 import {
 	problems,
 	floorWarnings,
+	namedSubject,
+	objectCountWarning,
+	floorHeight,
 	extentAlong,
 	stageWarnings,
 	prepare,
@@ -20,7 +23,7 @@ import {
 	routingWarnings
 } from './generation.ts';
 import { initialPose } from './pose.ts';
-import { cueWarnings, turn } from './cue-checks.ts';
+import { cueFindings, turn } from './cue-checks.ts';
 
 // Only the approved local directions become model input. Keep the host guard
 // and the persistent cue IDs with the caller for admission and retiming.
@@ -599,7 +602,12 @@ function projectedX(
 	pose: ReturnType<typeof sampleGeneration>['settings'],
 	roll: number,
 	ids: string[],
-	report?: (id: string, message: string, center?: number[]) => void,
+	report?: (
+		id: string,
+		message: string,
+		center: number[] | undefined,
+		severity: 'small' | 'cropped' | 'hidden'
+	) => void,
 	speed = 100,
 	aspect?: number,
 	subject?: string
@@ -619,23 +627,32 @@ function projectedX(
 				Math.abs(y) > slope * depth + height / 2 ||
 				Math.abs(dot(point, right)) > slope * depth * (aspect ?? 16 / 9) + height / 2
 			)
-				report(id, 'may be outside the shot.', obj.position.parameter.Vec3);
-			else if (crop) report(id, 'may be cropped ' + crop + '.', obj.position.parameter.Vec3);
+				report(id, 'may be outside the shot.', obj.position.parameter.Vec3, 'hidden');
+			else if (crop)
+				report(id, 'may be cropped ' + crop + '.', obj.position.parameter.Vec3, 'cropped');
 			else if (
 				obj.shape.parameter.Int === 10 &&
 				Math.abs(y) + height * 0.5 > slope * depth &&
 				Math.abs(y) > height * 0.2
 			)
-				report(id, 'may be cropped vertically.', obj.position.parameter.Vec3);
+				report(id, 'may be cropped vertically.', obj.position.parameter.Vec3, 'cropped');
 			else if (height / (2 * slope * depth) < (obj.shape.parameter.Int === 10 ? 0.12 : 0.03))
 				report(
 					id,
 					obj.shape.parameter.Int === 10
 						? 'is under 12% of frame height. Move the camera closer.'
-						: 'is under 3% of frame height. Check subject scale.'
+						: 'is under 3% of frame height. Check subject scale.',
+					undefined,
+					'small'
 				);
 			const blocker = depth > 0 && obstruction(pose.objects.collection, origin, point, speed, obj);
-			if (blocker) report(id, 'is blocked by ' + blocker + '. Clear the camera sightline.');
+			if (blocker)
+				report(
+					id,
+					'is blocked by ' + blocker + '. Clear the camera sightline.',
+					undefined,
+					'hidden'
+				);
 		}
 		return depth <= 0 ? null : Number((dot(point, right) / (slope * depth)).toFixed(3));
 	});
@@ -688,6 +705,19 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 					start +
 					'. Fit the whole path in the opening view.'
 			];
+		const arrival = request.cues.find((c) => Math.round(c.at * fps) === end + 1);
+		const destination = arrival?.scene
+			.match(/^\s*(?:end|finish)s? on (?:the )?(left|right)\b/i)?.[1]
+			.toLowerCase();
+		if (destination === (right ? 'right' : 'left') && b * direction <= 0.02)
+			return [
+				move.target +
+					' must end on the ' +
+					destination +
+					' of frame ' +
+					end +
+					'. Fit both endpoints of the move.'
+			];
 		return [];
 	}
 	return [
@@ -707,7 +737,7 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 }
 
 // On a revision only, solve a simple wide shot locally when the model
-// still projects the motion backwards. Leave the path and any cut intact.
+// clips either endpoint or projects the motion backwards. Keep the path and cut.
 export function reframeMove<P extends Proposal>(
 	request: Parameters<typeof prepare>[0],
 	proposal: P
@@ -718,7 +748,6 @@ export function reframeMove<P extends Proposal>(
 	if (
 		!request.previous ||
 		!direction ||
-		!directionWarnings(request, proposal).length ||
 		request.follow?.trim() ||
 		request.roll ||
 		proposal.objects.length !== 1 ||
@@ -726,10 +755,17 @@ export function reframeMove<P extends Proposal>(
 		move.channel !== 'position' ||
 		!cue ||
 		!/^\s*(?:wide(?: shot)?[.]?)?\s*$/i.test(cue.camera) ||
-		/\b(camera|eye|target|pan|track|orbit|dolly|overhead|angle|locked|fov)\b/i.test(
+		/\b(camera|eye|target|pan|track|orbit|dolly|overhead|angle|locked|fixed|lens|fov)\b/i.test(
 			request.description + ' ' + cue.scene
 		) ||
 		(next && (!next.cut || move.end > next.at))
+	)
+		return;
+	const draft = compiled(proposal, request, request.fps ?? 60);
+	const edges = motionEdges(move, request.fps ?? 60);
+	if (
+		!directionWarnings(request, proposal).length &&
+		!visibility(request, draft, edges, move.target).size
 	)
 		return;
 	const { from, to } = move;
@@ -742,7 +778,12 @@ export function reframeMove<P extends Proposal>(
 	const aspect = request.frameSize ? request.frameSize.width / request.frameSize.height : 16 / 9;
 	const radius = Math.hypot(...proposal.objects[0].size) / 2;
 	const halfHeight = Math.max((span / 2 + radius) / aspect, Math.abs(to[1] - from[1]) / 2 + radius);
-	const distance = radius + (1.12 * halfHeight) / Math.tan((shot.fov * Math.PI) / 360);
+	// Long crossings can push the whole path into the stage mist. With an
+	// unconstrained lens, widen up to 82 degrees to keep the near edge
+	// within 14 m (about 80% contrast in the default atmosphere).
+	const extent = 1.12 * halfHeight;
+	const fov = Math.max(shot.fov, Math.min(82, (360 * Math.atan(extent / 14)) / Math.PI));
+	const distance = radius + extent / Math.tan((fov * Math.PI) / 360);
 	// +Y is up. Project the path onto camera right, reversing for leftward motion.
 	const eye = [
 		target[0] + (direction * dz * distance) / span,
@@ -752,7 +793,7 @@ export function reframeMove<P extends Proposal>(
 	if (eye.some((n) => !Number.isFinite(n) || Math.abs(n) > 1000)) return;
 	return {
 		...proposal,
-		cameras: proposal.cameras.map((c) => (c.cue === 0 ? { ...c, eye, target } : c))
+		cameras: proposal.cameras.map((c) => (c.cue === 0 ? { ...c, eye, target, fov } : c))
 	};
 }
 
@@ -791,7 +832,6 @@ function missedCloseCuts(request: Parameters<typeof prepare>[0], proposal: Propo
 			const view = projection(sample, request.roll ?? 0);
 			const { dot, relative, forward, slope } = view;
 			const depth = dot(relative(center), forward);
-			if (depth <= 0) return;
 			const size = subject.size.parameter.Vec3;
 			// A sphere fits inside its longest diameter. Using the box diagonal
 			// for it can put the corrected camera back in the wide shot.
@@ -801,12 +841,23 @@ function missedCloseCuts(request: Parameters<typeof prepare>[0], proposal: Propo
 				? request.frameSize.width / request.frameSize.height
 				: undefined;
 			const crop = cropAxis(view, relative(center), subject, aspect);
-			const scale = radius / (slope * depth);
+			const scale = depth > 0 ? radius / (slope * depth) : 0;
 			return { center, radius, scale, crop, coverage: scale / Math.min(1, aspect ?? 1) };
 		};
 		const before = measure(at - 1, pose),
 			after = measure(at, pose);
 		if (!before || !after) continue;
+		if (!after.scale) {
+			problems.push({
+				cue: i,
+				center: after.center,
+				radius: after.radius,
+				message:
+					id + ' is behind the camera at frame ' + at + '. Aim the incoming shot at the subject.'
+			});
+			continue;
+		}
+		if (!before.scale) continue;
 		// 1.5 times the projected area is a modest, visible step in scale.
 		const ratio = after.scale / before.scale;
 		// A tiny subject may grow substantially yet still read as a wide shot.
@@ -883,7 +934,7 @@ export function reframeClose<P extends Proposal>(
 
 function assessCues(request: Parameters<typeof prepare>[0], proposal: Proposal, draft: Draft) {
 	const cache = new Map<number, { eye: number[]; target: number[]; fov: number }>();
-	return cueWarnings(request, proposal, request.fps ?? 60, (frame) => {
+	return cueFindings(request, proposal, request.fps ?? 60, (frame) => {
 		const prior = cache.get(frame);
 		if (prior) return prior;
 		// The first layer owns the camera. Skip object motion when checking only the lens and orientation.
@@ -911,6 +962,117 @@ function assessCues(request: Parameters<typeof prepare>[0], proposal: Proposal, 
 		cache.set(frame, view);
 		return view;
 	});
+}
+
+function motionEdges(move: Proposal['actions'][number], fps: number) {
+	return [Math.round(move.start * fps), Math.round(move.end * fps) - 1];
+}
+
+type RevisionRequest = Parameters<typeof prepare>[0];
+
+// Visibility is ordered by how much of the shot survives. Compare at the
+// same frame, including frames that fell off one of the two contact sheets.
+function visibility(request: RevisionRequest, draft: Draft, frames: number[], id: string) {
+	const pose = copySettings(draft);
+	const aspect = request.frameSize ? request.frameSize.width / request.frameSize.height : undefined;
+	const issues = new Map<number, { rank: number; message: string }>();
+	for (const frame of frames) {
+		projectedX(
+			evaluatePose(draft, frame, pose),
+			request.roll ?? 0,
+			[id],
+			(_, msg, _center, severity) => {
+				const rank = { small: 1, cropped: 2, hidden: 3 }[severity];
+				if (rank > (issues.get(frame)?.rank ?? 0))
+					issues.set(frame, { rank, message: 'Frame ' + frame + ': ' + id + ' ' + msg });
+			},
+			request.background_speed,
+			aspect,
+			id
+		);
+	}
+	return issues;
+}
+
+function primarySubject(request: RevisionRequest, proposal: Proposal) {
+	const explicit = request.follow?.trim() || namedSubject(request);
+	if (explicit && proposal.objects.some((o) => o.id === explicit)) return explicit;
+	const movers = new Set(
+		proposal.actions
+			.filter((a) => a.channel === 'position' && movesSubject(proposal, a.target))
+			.map((a) => a.target)
+	);
+	if (movers.size === 1) return [...movers][0];
+	const people = proposal.objects.filter((o) => o.shape === 'traveler');
+	if (people.length === 1) return people[0].id;
+	const geometry = proposal.objects.filter((o) => !lamps.includes(o.shape));
+	if (geometry.length === 1) return geometry[0].id;
+}
+
+// Compare fully composed revisions, including local camera corrections and
+// baked actions. An invalid previous reply was never a usable alternative.
+export function revisionRegression(
+	request: RevisionRequest,
+	previous: Proposal,
+	proposal: Proposal
+) {
+	const fps = request.fps ?? 60;
+	let before: Draft;
+	try {
+		before = materialize(previous, request, fps);
+	} catch {
+		return;
+	}
+	const after = compiled(proposal, request, fps);
+	const prior = assessCues(request, previous, before);
+	for (const finding of assessCues(request, proposal, after))
+		if (!prior.some((old) => old.cue === finding.cue && old.rule === finding.rule))
+			return finding.message;
+
+	const count = objectCountWarning(request, proposal);
+	if (count && !objectCountWarning(request, previous)) return count;
+	const oldSubject = primarySubject(request, previous);
+	const subject =
+		oldSubject && proposal.objects.some((o) => o.id === oldSubject)
+			? oldSubject
+			: primarySubject(request, proposal);
+	const named = request.follow?.trim() || namedSubject(request);
+	if (named && oldSubject === named && subject !== named)
+		return 'The revision lost the requested subject ' + named + '.';
+	if (oldSubject && subject) {
+		const old = previous.objects.find((o) => o.id === oldSubject)!;
+		const updated = proposal.objects.find((o) => o.id === subject)!;
+		if (
+			old.position[1] >= floorHeight(old) - 0.001 &&
+			updated.position[1] < floorHeight(updated) - 0.001
+		)
+			return subject + ' now extends below the ground in the opening pose.';
+		const frames = new Set([
+			...reviewFrames(request, before.layers, fps),
+			...reviewFrames(request, after.layers, fps)
+		]);
+		for (const [scene, id] of [
+			[previous, oldSubject],
+			[proposal, subject]
+		] as const) {
+			const moves = scene.actions.filter((a) => a.target === id && a.channel === 'position');
+			if (moves.length === 1) for (const edge of motionEdges(moves[0], fps)) frames.add(edge);
+		}
+		const samples = [...frames].sort((a, b) => a - b);
+		const current = visibility(request, after, samples, subject);
+		if (current.size) {
+			const earlier = visibility(request, before, samples, oldSubject);
+			for (const [frame, issue] of current)
+				if (issue.rank > (earlier.get(frame)?.rank ?? 0)) return issue.message;
+		}
+	}
+	const direction = directionWarnings(request, proposal);
+	if (direction.length && !directionWarnings(request, previous).length) return direction[0];
+	const misses = missedCloseCuts(request, proposal, after);
+	if (misses.length) {
+		const original = missedCloseCuts(request, previous, before);
+		return misses.find((m) => !original.some((old) => old.cue === m.cue))?.message;
+	}
 }
 
 function analyzeShots(
@@ -993,7 +1155,9 @@ function checkDraft(
 		...routingWarnings(proposal),
 		...issues,
 		...directionWarnings(request, proposal),
-		...assessCues(request, proposal, draft),
+		...assessCues(request, proposal, draft)
+			.slice(0, 8)
+			.map((f) => f.message),
 		...missedCloseCuts(request, proposal, draft).map((m) => m.message),
 		...stageWarnings(request, proposal),
 		...floorWarnings(proposal)

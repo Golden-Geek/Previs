@@ -14,6 +14,7 @@ import {
 	planRequest,
 	sampleGeneration,
 	reframeMove,
+	revisionRegression,
 	reframeClose
 } from './materialize.ts';
 
@@ -330,7 +331,27 @@ function adjustSubject<P extends Draft>(request: Request, proposal: P) {
 		return;
 	const single = { ...proposal, objects: [obj] };
 	const path = crossing(request, single);
-	if (!path || path.start !== move.start || path.end !== move.end) return;
+	if (!path) return;
+	const previous = request.previous;
+	const prior = previous?.actions[0];
+	// A repeated interval miss can be snapped to the only explicit interval.
+	// Never change timing that was already valid in the staged version.
+	const misses = (action: Proposal['actions'][number]) =>
+		action.start < 0 ||
+		action.end <= action.start ||
+		action.end <= path.start ||
+		action.end > path.end;
+	const retime =
+		misses(move) &&
+		previous &&
+		!previous.script &&
+		!previous.baked &&
+		previous.actions.length === 1 &&
+		prior?.channel === 'position' &&
+		prior.target === id &&
+		misses(prior) &&
+		!!crossing(request, previous);
+	if (!retime && (path.start !== move.start || path.end !== move.end)) return;
 	const text = [request.description, ...request.cues.flatMap((c) => [c.scene, c.motion])].join(' ');
 	const y = floorHeight(obj);
 	const lift =
@@ -339,14 +360,19 @@ function adjustSubject<P extends Draft>(request: Request, proposal: P) {
 		!/\b(?:bur\w*|sink\w*|submerg\w*|half|partially|below|underground|under|through|penetrat\w*|height|floor|ground|float\w*|hover\w*|lower\w*|deep|embed\w*|intersect\w*)\b/i.test(
 			text
 		);
-	if (!isolate && !lift) return;
+	if (!isolate && !lift && !retime) return;
+	const timed = retime ? { ...move, start: path.start, end: path.end } : move;
 	const from = [move.from[0], y, move.from[2]],
 		to = [move.to[0], y, move.to[2]];
 	return {
-		proposal: lift
-			? { ...single, objects: [{ ...obj, position: from }], actions: [{ ...move, from, to }] }
-			: single,
+		retimed: !!retime,
+		proposal: {
+			...single,
+			objects: lift ? [{ ...obj, position: from }] : single.objects,
+			actions: [lift ? { ...timed, from, to } : timed]
+		},
 		note:
+			(retime ? ' Fitted the move between the two cues.' : '') +
 			(isolate ? ' Removed unrequested static props from the draft.' : '') +
 			(lift ? ' Raised the subject and both motion endpoints to ground level.' : '')
 	};
@@ -354,10 +380,14 @@ function adjustSubject<P extends Draft>(request: Request, proposal: P) {
 
 function fitCameras<P extends Draft>(request: Request, proposal: P) {
 	const draft = composeGeneration({ request, result: { proposal } });
-	if (draft.issues.length || !draft.warnings.length || !request.previous) return draft;
+	if ((!draft.issues.length && !draft.warnings.length) || !request.previous) return draft;
 	if (request.references?.length || request.currentScene) return draft;
 	const subject = adjustSubject(request, proposal);
 	const candidate = subject?.proposal ?? proposal;
+	// Never sample an invalid scene. A repeated out-of-range block may be
+	// corrected before compilation, but the result must pass all checks.
+	if (draft.issues.length && (!subject?.retimed || problems(candidate, request).length))
+		return draft;
 	const opening = reframeMove(request, candidate);
 	const close = reframeClose(request, opening ?? candidate);
 	const revised = close ?? opening ?? subject?.proposal;
@@ -365,7 +395,9 @@ function fitCameras<P extends Draft>(request: Request, proposal: P) {
 	const checked = composeGeneration({ request, result: { proposal: revised } });
 	if (
 		checked.issues.length ||
-		checked.warnings.length >= draft.warnings.length ||
+		(draft.issues.length
+			? checked.warnings.length > 0
+			: checked.warnings.length >= draft.warnings.length) ||
 		checked.warnings.some((w) => !draft.warnings.some((prior) => prior === w))
 	)
 		return draft;
@@ -380,6 +412,28 @@ function fitCameras<P extends Draft>(request: Request, proposal: P) {
 }
 
 export async function composeScript<P extends Draft>(
+	input: { request: Request; result: { proposal: P } },
+	scripts?: Bake
+) {
+	const output = await composeCandidate(input, scripts);
+	const { previous } = input.request;
+	if (output.issues.length || !previous || previous.scriptIssue) return output;
+	const regression = revisionRegression(
+		input.request,
+		expanded(previous),
+		expanded(output.proposal)
+	);
+	if (!regression) return output;
+	return {
+		proposal: output.proposal,
+		issues: [regression.slice(0, 200)],
+		warnings: [],
+		summary: 'The scene needs corrections.',
+		repairLimit: output.repairLimit
+	};
+}
+
+async function composeCandidate<P extends Draft>(
 	{ request, result }: { request: Request; result: { proposal: P } },
 	scripts?: Bake
 ) {
