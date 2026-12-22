@@ -1,15 +1,23 @@
-# Previs 0.16.0
+# Previs 0.17.0
 
-Install [Previs](dist/Previs-0.16.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.12` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.17.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.13` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
 ## Try a shot
 
 1. Create a Previs media. Open its Sequence Editor from the media row. Double-click the cue bar and select the new cue. Write Scene, Animation and Camera directions in the Inspector. Mark a hard change of shot with Camera cut.
-2. Open the 3D Editor from the same row. Select the subject or the camera. Adjust the transform or edit Media Parameters. Add more object rows with unique IDs. Use the [shape index](#procedural-models) for the Shape control. Size gives the full dimensions in meters.
+2. Open the 3D Editor from the same row. Press **+** beside the scene search field and choose a cube, sphere or another preset. Adjust the transform or edit the selected object in the Inspector. Use the [shape index](#procedural-models) for the Shape control. Size gives the full dimensions in meters.
 3. Edit the sky, floor, sun and grid. Render style 0 shades the scene, 1 uses flat colors and 2 draws wireframe. Use wire opacity to overlay edges on shaded or flat geometry.
 4. Color starts enabled. Enable Depth separately in Channels, set the far distance above the near distance and invert if needed. The shader uses linear distance along the camera's forward axis. Configure any recording manually.
+
+### Editing the scene
+
+The outliner uses object IDs to label unnamed rows. Search for either the displayed name or the ID. The camera button on a row shows or hides that object in the rendered output. The eye controls its editor gizmo. The trash button removes the object. Add another object first if only one remains. Undo restores removed objects and their motion. Avoid reusing a removed ID manually because its tracks stay in the timeline.
+
+Use **Generate with AI → Edit selection** to change the selected cube or refer to its ID, such as `@cube1`. The selection list reflects added and removed objects. A full generation still replaces the scene and animation.
+
+In the Sequence Editor, default cue labels pick up a short title from your directions. Double-click the label to give the cue a name you want to keep. Generation preserves custom names.
 
 ### Train carriage example
 

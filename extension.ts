@@ -415,7 +415,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.16.0',
+	version: '0.17.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -450,7 +450,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 12 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 13 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -1579,6 +1579,7 @@ export default defineExtension({
 				editor: 'stage',
 				generation: {
 					referenceImages: true,
+					cueTitles: true,
 					focus: {
 						service: focusKey,
 						collection: ['objects'],
@@ -1730,6 +1731,101 @@ export default defineExtension({
 					],
 					instancesPerRow: 2,
 					spatial: {
+						items: {
+							key: 'key',
+							visibility: 'visible',
+							minimum: 1,
+							presets: [
+								{
+									id: 'cube',
+									label: 'Cube',
+									values: [
+										{ field: 'shape', value: { Int: 0 } },
+										{ field: 'group', value: { Str: 'props' } }
+									]
+								},
+								{
+									id: 'sphere',
+									label: 'Sphere',
+									values: [
+										{ field: 'shape', value: { Int: 1 } },
+										{ field: 'group', value: { Str: 'props' } }
+									]
+								},
+								{
+									id: 'cylinder',
+									label: 'Cylinder',
+									values: [
+										{ field: 'shape', value: { Int: 2 } },
+										{ field: 'group', value: { Str: 'props' } }
+									]
+								},
+								{
+									id: 'cone',
+									label: 'Cone',
+									values: [
+										{ field: 'shape', value: { Int: 3 } },
+										{ field: 'group', value: { Str: 'props' } }
+									]
+								},
+								{
+									id: 'ring',
+									label: 'Ring',
+									values: [
+										{ field: 'shape', value: { Int: 4 } },
+										{ field: 'group', value: { Str: 'props' } }
+									]
+								},
+								{
+									id: 'terrain',
+									label: 'Terrain',
+									values: [
+										{ field: 'shape', value: { Int: 5 } },
+										{ field: 'group', value: { Str: 'environment' } }
+									]
+								},
+								{
+									id: 'pine',
+									label: 'Pine',
+									values: [
+										{ field: 'shape', value: { Int: 6 } },
+										{ field: 'group', value: { Str: 'environment' } }
+									]
+								},
+								{
+									id: 'rock',
+									label: 'Rock',
+									values: [
+										{ field: 'shape', value: { Int: 7 } },
+										{ field: 'group', value: { Str: 'environment' } }
+									]
+								},
+								{
+									id: 'cloud',
+									label: 'Cloud',
+									values: [
+										{ field: 'shape', value: { Int: 8 } },
+										{ field: 'group', value: { Str: 'environment' } }
+									]
+								},
+								{
+									id: 'bird',
+									label: 'Bird',
+									values: [
+										{ field: 'shape', value: { Int: 9 } },
+										{ field: 'group', value: { Str: 'actors' } }
+									]
+								},
+								{
+									id: 'traveler',
+									label: 'Traveler',
+									values: [
+										{ field: 'shape', value: { Int: 10 } },
+										{ field: 'group', value: { Str: 'actors' } }
+									]
+								}
+							]
+						},
 						objects: [
 							{ path: ['objects'], position: ['position'], rotation: ['rotation'], scale: ['size'] }
 						],
