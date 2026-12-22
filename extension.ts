@@ -1,4 +1,5 @@
 import { defineExtension, schema } from '@golden/sdk';
+import { focusPrompt, validateFocus } from './focus';
 import { problems } from './generation';
 import { composeScript, sampleScript, prepareScript } from './custom';
 
@@ -353,10 +354,58 @@ const composed = schema.record([
 	schema.field('layers', schema.list(layerValue, 66), false),
 	schema.field('clips', schema.list(clipValue, 161), false)
 ]);
+const focusKey = 'studio.previs.focus@1';
+const focusFields = ['position', 'rotation', 'size', 'color', 'roughness', 'emission'];
+const focusNames = ['position', 'rotation', 'size', 'color', 'roughness', 'emission', 'from', 'to'];
+const numbers = schema.list(schema.number(-1000000, 1000000), 4, 1);
+const focusInput = schema.record([
+	schema.field('prompt', schema.string(8192)),
+	schema.field(
+		'rows',
+		schema.list(
+			schema.record([
+				schema.field('name', schema.string(1024)),
+				schema.field('group', schema.string(1024), false),
+				schema.field('property', schema.string(128), false),
+				schema.field('start', schema.number(0, 86400), false),
+				schema.field('duration', schema.number(0, 86400), false),
+				schema.field(
+					'values',
+					schema.record([
+						schema.field('position', numbers, false),
+						schema.field('rotation', numbers, false),
+						schema.field('size', numbers, false),
+						schema.field('color', numbers, false),
+						schema.field('roughness', numbers, false),
+						schema.field('emission', numbers, false),
+						schema.field('from', numbers, false),
+						schema.field('to', numbers, false)
+					])
+				)
+			]),
+			256,
+			1
+		)
+	)
+]);
+const updates = schema.record([
+	schema.field(
+		'changes',
+		schema.list(
+			schema.record([
+				schema.field('slot', schema.integer(0, 255)),
+				schema.field('field', schema.enum(focusNames)),
+				schema.field('value', numbers)
+			]),
+			512
+		)
+	)
+]);
+const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 400 };
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.14.0',
+	version: '0.15.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -391,7 +440,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 10 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 11 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -404,9 +453,51 @@ export default defineExtension({
 	],
 	ui: [{ entry: 'guide.ts', path: 'ui/guide.js' }],
 	usesServices: [
+		{ owner, key: focusKey, methods: ['prepare', 'finish', 'compose-generation'] },
 		{ owner, key, methods: ['prepare', 'finish', 'compose-generation', 'sample-generation'] }
 	],
 	publishesServices: [
+		{
+			owner,
+			key: focusKey,
+			minor: 0,
+			effect: 'readOnly',
+			cancellation: 'cancel',
+			methods: [
+				{
+					id: 'prepare',
+					handler: 'focus-prepare',
+					scope,
+					budget: focusBudget,
+					input: schema.document(focusInput),
+					output: schema.document(
+						schema.record([
+							schema.field('instructions', schema.string(2048)),
+							schema.field('input', schema.string(131072)),
+							schema.field('imageCount', schema.integer(0, 0))
+						])
+					)
+				},
+				{
+					id: 'finish',
+					handler: 'focus-finish',
+					scope,
+					budget: focusBudget,
+					input: schema.document(updates),
+					output: schema.document(updates)
+				},
+				{
+					id: 'compose-generation',
+					handler: 'focus-compose',
+					scope,
+					budget: focusBudget,
+					input: schema.document(
+						schema.record([schema.field('request', focusInput), schema.field('result', updates)])
+					),
+					output: schema.document(updates)
+				}
+			]
+		},
 		{
 			owner,
 			key,
@@ -1477,6 +1568,14 @@ export default defineExtension({
 				output: 'triangles',
 				editor: 'stage',
 				generation: {
+					focus: {
+						service: focusKey,
+						collection: ['objects'],
+						key: 'key',
+						group: 'group',
+						fields: focusFields,
+						tracks: { target: 'target', property: 'property', fields: ['from', 'to'] }
+					},
 					service: key,
 					frameSize: true,
 					settings: [
@@ -1645,6 +1744,9 @@ export default defineExtension({
 		}
 	],
 	activate(ctx) {
+		ctx.services.bind('focus-prepare', focusPrompt);
+		ctx.services.bind('focus-finish', (value) => value);
+		ctx.services.bind('focus-compose', validateFocus);
 		ctx.services.bind('prepare', (brief) => prepareScript(brief));
 		ctx.services.bind('finish', (proposal) => ({
 			proposal,

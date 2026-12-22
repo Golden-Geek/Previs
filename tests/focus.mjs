@@ -1,0 +1,363 @@
+// Run from the repository root with a fresh evidence path and an optional LM Studio model.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { animatedScene } from './animated-scene.mjs';
+import { materialize } from '../materialize.ts';
+
+const live = process.argv[3];
+const model = live || 'fixture/small';
+let stage = 'startup',
+	result;
+const calls = [];
+const server = createServer(async (req, res) => {
+	res.setHeader('content-type', 'application/json');
+	if (req.url === '/api/v1/models')
+		return res.end(
+			JSON.stringify({
+				models: [
+					{
+						type: 'llm',
+						key: model,
+						capabilities: { vision: true },
+						loaded_instances: [{ id: model }]
+					}
+				]
+			})
+		);
+	assert.equal(req.url, '/v1/chat/completions');
+	let raw = '';
+	for await (const chunk of req) raw += chunk;
+	const payload = JSON.parse(raw);
+	calls.push({ input: JSON.parse(payload.messages[1].content), bytes: Buffer.byteLength(raw) });
+	res.end(
+		JSON.stringify({
+			choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }],
+			usage: { prompt_tokens: 110, completion_tokens: 10 }
+		})
+	);
+});
+const {
+	native,
+	root,
+	proof,
+	errors,
+	post,
+	intent,
+	set,
+	refresh,
+	node,
+	children,
+	child,
+	verifyHost,
+	page,
+	operation,
+	items,
+	seq,
+	seek,
+	enabled,
+	undo,
+	create,
+	ballScene
+} = await animatedScene(false, [{ name: 'enamel' }]);
+const dialog = page
+	.locator('.gc-confirmation-dialog')
+	.filter({ has: page.locator('#media-generation-title') });
+const button = (name) => dialog.getByRole('button', { name, exact: true });
+const open = async (media, name = 'Generate with AI') => {
+	await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
+	await page
+		.locator(
+			'section[data-panel-id="media-manager"] [data-tree-node-id="' + node(media).node_id + '"]'
+		)
+		.first()
+		.getByRole('button', { name, exact: true })
+		.click();
+};
+const snapshot = (media) => operation('mediaGenerationInputs', { media, focus: true });
+const begin = async (media) => {
+	await open(media);
+	await button('Edit selection').click({ timeout: 5000 });
+	await dialog.getByLabel('Requested changes').waitFor({ timeout: 3000 });
+};
+proof.runs = [];
+async function review(prompt, changes, names) {
+	result = { changes };
+	await dialog.getByLabel('Requested changes').fill(prompt);
+	const start = performance.now();
+	await button('Suggest changes').click({ timeout: 3000 });
+	await button('Apply selection').waitFor({ timeout: live ? 180000 : 5000 });
+	const ms = Math.round(performance.now() - start);
+	const usage = await dialog.locator('small').filter({ hasText: 'input tokens' }).innerText();
+	const run = { stage, ms, usage };
+	if (!live) {
+		const { input, bytes } = calls.at(-1);
+		assert.deepEqual(Object.keys(input).sort(), ['prompt', 'rows']);
+		assert.equal(input.prompt, prompt);
+		assert(input.rows.every((r) => !r.id && !r.clip && !r.label));
+		if (names)
+			assert.deepEqual(
+				input.rows.map((r) => r.name),
+				names
+			);
+		run.bytes = bytes;
+	}
+	proof.runs.push(run);
+	console.log(run);
+	await dialog.screenshot({ path: path.join(root, stage + '.png') });
+	await button('Apply selection').click();
+	await dialog.waitFor({ state: 'hidden', timeout: 3000 });
+	await refresh();
+}
+try {
+	await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
+	const providers = (await post('snapshot', { scope: 'wholeGraph' })).nodes.find(
+		(n) => n.decl_id === 'ai_providers'
+	);
+	await refresh();
+	const local = child(providers, 'lm_studio');
+	assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
+	if (!live) {
+		server.listen(0, '127.0.0.1');
+		await once(server, 'listening');
+		await set(child(local, 'port'), { Int: server.address().port });
+	} else await set(child(local, 'skip_reasoning'), { Bool: true });
+	await set(child(local, 'model'), { Str: model });
+	proof.model = model;
+	stage = 'setup';
+	const { media, settings, ref, guard, input, proposal, cues } = await ballScene();
+	for (const x of [-4, 4])
+		proposal.objects.push({
+			...proposal.objects[0],
+			id: x < 0 ? 'west' : 'east',
+			position: [x, 1, 1],
+			shape: 'box'
+		});
+	const draft = materialize(proposal, input, input.fps);
+	for (const object of draft.settings.objects.collection.slice(1))
+		object.group = { parameter: { Str: 'pair' } };
+	await operation('applyExtensionPatch', { media, guard, ...draft });
+	await refresh();
+	const subject = children(child(node(settings.uuid), 'objects'))[0];
+	const position = child(subject, 'position');
+	await seek(ref, 720);
+	await operation('editSpatialMotion', {
+		media,
+		sequence: seq(ref).uuid,
+		at: (await operation('spatialScene', { media: node(media).node_id })).motion.at,
+		key: true,
+		values: [{ parameter: position.uuid, value: [0.5, 1, 0] }]
+	});
+	await refresh();
+	const rows = async () => (await snapshot(media)).focusRows;
+	const original = await rows();
+
+	const size = original.find((r) => r.property?.toLowerCase() === 'size');
+	const move = original.find((r) => r.property?.toLowerCase() === 'position');
+	await enabled(node(size.clip), false);
+	await refresh();
+	const invariant = () => {
+		const lane = children(node(move.clip)).find(
+			(c) => c.node_type === 'mapgyver.sequence.animation'
+		);
+		const keys = children(lane)
+			.filter((n) => n.node_type === 'animation_curve')
+			.map((axis) =>
+				children(axis)
+					.filter((n) => child(n, 'position'))
+					.map((k) => [k.uuid, children(k).map((p) => [p.decl_id, p.data.param?.value])])
+			);
+		assert.deepEqual(
+			keys.map((k) => k.length),
+			[3, 3, 3]
+		);
+		return {
+			keys,
+			cues: cues().map((c) => [c.uuid, child(c, 'time_ms').data.param.value]),
+			disabled: node(size.clip).meta.enabled,
+			clips: items(seq(ref), 'clips').flatMap((l) =>
+				items(l, 'clip').map((c) => [
+					c.uuid,
+					l.uuid,
+					c.meta.enabled,
+					child(c, 'follow_cues').data.param.value.Bool,
+					['start_ms', 'length_ms', 'offset_ms', 'fade_in_ms', 'fade_out_ms'].map(
+						(id) => child(child(c, 'timing'), id).data.param.value.Float
+					)
+				])
+			)
+		};
+	};
+	const locked = invariant();
+	assert.equal(locked.disabled, false);
+	const expected = await rows();
+	const check = async () => {
+		assert.deepEqual(await rows(), expected);
+		assert.deepEqual(invariant(), locked);
+	};
+	stage = 'selection';
+	await open(media, 'Open 3D Editor');
+	await page
+		.locator(
+			'[data-panel-id="scene-editor"] [role="treeitem"][data-tree-node-id="' +
+				subject.node_id +
+				'"] .outliner-item-label'
+		)
+		.click();
+	await begin(media);
+	const picked = dialog.locator('.targets input:checked');
+	assert.equal(await picked.count(), 1);
+	assert.match(await dialog.locator('.targets label:has(input:checked)').innerText(), /ball/);
+	await dialog.screenshot({ path: path.join(root, 'selection-input.png') });
+	await review(
+		'Change only the selected object color to pure green RGBA [0,1,0,1].',
+		[{ slot: 0, field: 'color', value: [0, 1, 0, 1] }],
+		['ball']
+	);
+	expected[0].values.color = { Color: [0, 1, 0, 1] };
+	await check();
+	await undo();
+	await refresh();
+	assert.deepEqual((await rows())[0].values.color, original[0].values.color);
+	await intent({ kind: 'redo' });
+	await refresh();
+	await check();
+	const mention = async () => {
+		await begin(media);
+		while (await picked.count()) await picked.first().uncheck();
+	};
+	stage = 'group';
+	await mention();
+	const request = dialog.getByLabel('Requested changes');
+	await request.fill('Adjust @missing');
+	assert(await button('Suggest changes').isDisabled());
+	await request.fill('Adjust @track:camera.Eye');
+	assert(await button('Suggest changes').isDisabled());
+	await review(
+		'Set emission to 2 on both objects in @group:pair. Change nothing else.',
+		[0, 1].map((slot) => ({ slot, field: 'emission', value: [2] })),
+		['west', 'east']
+	);
+	for (const row of expected.slice(1, 3)) row.values.emission = { Float: 2 };
+	await check();
+	await undo();
+	await refresh();
+	assert.deepEqual((await rows()).slice(1, 3), original.slice(1, 3));
+	await intent({ kind: 'redo' });
+	await refresh();
+	await check();
+	stage = 'track';
+	await mention();
+	await review(
+		'Change only the to endpoint of @track:ball.Position to [3,1,0].',
+		[{ slot: 0, field: 'to', value: [3, 1, 0] }],
+		['ball']
+	);
+	expected.find((r) => r.id === move.id).values.to = { Vec3: [3, 1, 0] };
+	await check();
+	const pose = (await operation('spatialScene', { media: node(media).node_id })).motion.pose;
+	assert(Math.abs(pose[node(position.uuid).node_id].Vec3[0] - 1.5) < 1e-5);
+	stage = 'guards';
+	const current = await snapshot(media);
+	const change = { slot: 0, field: 'emission', before: { Float: 0 }, value: { Float: 1 } };
+	const patch = {
+		media,
+		guard: current.guard,
+		settings: {},
+		focus: { scope: [subject.uuid], changes: [change] }
+	};
+	const validate = (p) => operation('validateExtensionPatch', p);
+	await validate(patch);
+	for (const invalid of [
+		{ slot: 1 },
+		{ field: 'key' },
+		{ value: { Int: 1 } },
+		{ before: { Float: 2 } },
+		{ value: { Float: 30 } }
+	]) {
+		await assert.rejects(
+			validate({ ...patch, focus: { ...patch.focus, changes: [{ ...change, ...invalid }] } }),
+			/scope|constraint/
+		);
+	}
+	await assert.rejects(
+		validate({ ...patch, focus: { ...patch.focus, changes: [change, change] } }),
+		/Duplicate/
+	);
+	await assert.rejects(validate({ ...patch, layers: [] }), /cannot replace/);
+	await assert.rejects(operation('applyExtensionPatch', { ...patch, guard }), /inputs changed/);
+	await refresh();
+	await check();
+	proof.guards = [
+		'slot',
+		'field',
+		'type',
+		'previous value',
+		'bounds',
+		'duplicate',
+		'replacement',
+		'stale'
+	];
+	stage = 'reopen';
+	const project = path.join(root, 'focused.mapgyver');
+	assert((await post('project-save', { path: project })).ok);
+	await post('project-new', {});
+	await post('project-load', { path: project });
+	await refresh();
+	await check();
+	proof.preserved = {
+		manualKeys: locked.keys.map((k) => k.length),
+		cues: locked.cues.length,
+		clips: locked.clips.length,
+		rows: expected.length,
+		disabled: true,
+		midpointX: 1.5,
+		undoRedo: true,
+		reopen: true
+	};
+	if (!live) {
+		stage = 'enamel';
+		const tile = await create('enamel');
+		await begin(tile.media);
+		await dialog.locator('.targets input').first().check();
+		await review('Set tile z to 0.75', [{ slot: 0, field: 'z', value: [0.75] }]);
+		assert.equal((await snapshot(tile.media)).focusRows[0].values.z.Float, 0.75);
+	}
+	stage = 'full';
+	await open(media);
+	result = { ...proposal, script: '' };
+	const start = performance.now();
+	await button('Generate').click();
+	await button('Apply changes').waitFor({ timeout: live ? 200000 : 6000 });
+	const ms = Math.round(performance.now() - start);
+	proof.runs.push({
+		stage,
+		ms,
+		usage: await dialog.locator('small').filter({ hasText: 'input tokens' }).innerText(),
+		bytes: live ? undefined : calls.at(-1).bytes
+	});
+	if (!live) {
+		assert.equal(calls.length, 5);
+		assert(proof.runs.slice(0, 3).every((r) => r.bytes < calls.at(-1).bytes));
+	}
+	await button('Cancel').click();
+	await refresh();
+	await check();
+	await verifyHost();
+	assert.deepEqual(errors, []);
+	await writeFile(path.join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
+	console.log(JSON.stringify(proof));
+} catch (error) {
+	await page.screenshot({ path: path.join(root, 'failed.png') }).catch(() => {});
+	await writeFile(
+		path.join(root, 'failure.log'),
+		stage + '\n' + native.log() + '\n' + errors.join('\n')
+	);
+	throw Error(stage + ' ' + (await dialog.allInnerTexts()).join(' '), { cause: error });
+} finally {
+	server.closeAllConnections();
+	server.close();
+	await native.close();
+}

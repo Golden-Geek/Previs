@@ -14,7 +14,7 @@ export function accountEffort() {
 	return effort;
 }
 
-export async function animatedScene(linkedAccount = false) {
+export async function animatedScene(linkedAccount = false, extras = []) {
 	const {
 		native,
 		root,
@@ -30,7 +30,7 @@ export async function animatedScene(linkedAccount = false) {
 		child,
 		verifyHost
 	} = await openInstalledMedia(
-		[{ name: 'previs', directory: 'extensions/previs' }, { name: 'fold' }],
+		[{ name: 'previs', directory: 'extensions/previs' }, { name: 'fold' }, ...extras],
 		{ linkedAccount }
 	);
 	const { page, base } = native;

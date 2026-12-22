@@ -336,13 +336,24 @@ try {
 		let attempts = 0;
 		await check(ref, label, (measurement) => ++attempts >= 3 && ready(measurement));
 	};
-	for (const n of [0, 300, 600, 660, 720, 865, 1079]) await sample(n, 'frame-' + n);
-	await set(camera('shake'), { Float: 0 });
 	// Preview refresh is asynchronous. Wait for the changed pose before
 	// comparing exact JPEG hashes, including after reloading the project.
 	const same = (name, value) => JSON.stringify(proof.samples[name]) === JSON.stringify(value);
 	const reference = !model || controlled;
-	await sample(865, 'steady', (value) => !reference || !same('frame-865', value));
+	// Each reference seek has a distinct shake pose. A slow render can return
+	// the previous JPEG several times, even after three preview requests.
+	let previous;
+	for (const n of [0, 300, 600, 660, 720, 865, 1079]) {
+		const label = 'frame-' + n;
+		await sample(n, label, (value) => !reference || !previous || !same(previous, value));
+		previous = label;
+	}
+	await set(camera('shake'), { Float: 0 });
+	await sample(
+		865,
+		'steady',
+		(value) => !reference || (!same('frame-1079', value) && !same('frame-865', value))
+	);
 	await set(camera('shake'), { Float: 0.31 });
 	await set(camera('shake_speed'), { Float: 2.3 });
 	await sample(

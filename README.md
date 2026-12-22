@@ -1,6 +1,6 @@
-# Previs 0.14.0
+# Previs 0.15.0
 
-Install [Previs](dist/Previs-0.14.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.10` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.15.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.11` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -60,6 +60,18 @@ For visual review of a structured scene, the model can return all camera shots a
 - **Apply changes** replaces the camera pose, objects and clip layers in one undo step. Directions, cues and render settings remain in place. **Cancel** discards the proposal.
 
 Changing Visual review while a proposal is open invalidates the request. Close the dialog and generate again with the new setting. With sharing off, you can still enlarge frames, request text repairs and apply changes.
+
+## Edit a selection with AI
+
+Select an object in the 3D Editor or a block in the Sequence Editor, then use **Generate with AI → Edit selection** on the media row. You can also start there with no selection. Filter the list, check the rows you want or type mentions. Checked rows and mentions are combined. Clear any rows you want to leave out.
+
+- `Turn @ball green` changes the object's base color. Use `@"front panel"` for names containing spaces.
+- `Set emission to 2 on @group:lamps` addresses every object in that group.
+- `Change the end of @track:ball.Position to [3,1,0]` edits motion. If several blocks match, choose the rows by start time. Select tracks explicitly when an animation overrides a base value.
+
+Check **Values shared** before **Suggest changes**. Only the request and the selected rows go to the configured model. This mode sends no images or project identifiers. Review the old and new values, then **Apply selection** or **Revise request**. Undo restores the whole edit. A stale proposal requires a fresh request.
+
+You can adjust position, rotation, size, color, roughness, emission and motion endpoints. Existing manual key offsets still apply. Use the timeline for timing and the original procedural controls for clock, cycle and passing speed. Use full generation for new objects or a different scene structure.
 
 ## Procedural models
 
@@ -175,6 +187,7 @@ node extensions/previs/tests/procedural.mjs .local-previs-traveler
 node extensions/previs/tests/procedural.mjs .local-previs-traveler-live google/gemma-4-12b-qat
 node extensions/previs/tests/playback.mjs .local-previs-playback
 node extensions/previs/tests/grouping.mjs .local-previs-grouping
+node extensions/previs/tests/focus.mjs .local-previs-focus
 node extensions/previs/tests/viewport.mjs .local-previs-viewport
 node extensions/previs/tests/workbench.mjs .local-previs-dialog --progress
 node extensions/previs/tests/workbench.mjs .local-previs-live google/gemma-4-12b-qat
