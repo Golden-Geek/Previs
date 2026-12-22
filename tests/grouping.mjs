@@ -115,7 +115,16 @@ async function drag(handle, dx) {
 	await page.mouse.move(x + dx, y, { steps: 10 });
 	await page.mouse.up();
 }
-const undo = () => intent({ kind: 'undo' });
+async function undo() {
+	// A snapshot can contain the final parameter edits while the viewport
+	// is still awaiting the group's endEdit acknowledgement.
+	for (let i = 0; i < 80; i++) {
+		const { history } = await post('snapshot', { scope: 'wholeGraph' });
+		if (!history.active_edit_session) return intent({ kind: 'undo' });
+		await delay(60);
+	}
+	throw Error('Edit session did not finish during ' + stage);
+}
 const enable = (n, enabled) => intent({ kind: 'patchMeta', node: n.node_id, patch: { enabled } });
 try {
 	await session();

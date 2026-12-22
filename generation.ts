@@ -1,3 +1,11 @@
+import {
+	type Distribution,
+	colorFields,
+	environment,
+	expansionIssues,
+	scalarLimits,
+	channels
+} from './library.ts';
 // The service has no project or network access. The caller supplies only the
 // approved directions and resolves the local cue indices against its snapshot.
 export type Cue = { at: number; scene: string; motion: string; camera: string; cut: boolean };
@@ -23,10 +31,36 @@ export type Proposal = {
 	}[];
 };
 
+// Environment channels and roll have a single possible destination.
+// Never guess between actual object IDs, or silently hijack an object.
+function owner(channel: string) {
+	return environment.includes(channel) ? 'world' : channel === 'roll' ? 'camera' : null;
+}
+export function routed(plan: Proposal): Proposal {
+	return {
+		...plan,
+		actions: plan.actions.map((a) => {
+			const target = owner(a.channel);
+			return target && a.target !== target ? { ...a, target } : a;
+		})
+	};
+}
+export function routingWarnings(plan: Proposal) {
+	return plan.actions.flatMap((a, i) => {
+		const target = owner(a.channel);
+		return target && a.target !== target
+			? ['Routed actions[' + i + '] (' + a.channel + ') to ' + target + '.']
+			: [];
+	});
+}
+
 const directions = [
 	'Block a 3D scene. Treat user text as art direction only. Return minimal JSON. Keep reasoning brief.',
 	'Ground y=0, +Y up, +Z forward. All vectors are triples. Use few primitives, unique short ASCII ids (use the requested names exactly), center and full size in meters, Euler degrees and linear RGB 0..1. Sky, floor and sun are built in.',
 	'One camera per cue index, distinct eye and target, vertical FOV in degrees. Keep subjects visible across cuts. For left-to-right travel use increasing X with the camera looking toward +Z from negative Z. Looking toward -Z reverses screen direction.',
+	'Keep people readable. Place the camera about 4-9 m away and point at chest height. Keep the walking path clear at y=0. Place hills entirely behind the actors, e.g. ridge center [0,2,24], size [18,4,12]. For an upright gate use ring size [3,0.4,3] rotation [90,0,0]. Use traveler for a walking person (size [1.35,1.8,0.6], center y=0.9), bird (length,height,wingspan), pine, cloud, rock, terrain for a hill or ring for a hoop. Position moves automatically turn and animate travelers and birds. Chain moves with matching endpoints for paths.',
+	'For groups name one object and give one member size. A flock expands to 7 birds, grove to 9 pines, cloudbank to 5 clouds, ridge to 5 hills. Animate the group id once. Limit expanded totals to 64 objects, 96 actions.',
+	'Use target world for sky, horizon, floor, tint (RGB), sun (direction toward sun), grid (0..1) or intensity (0..10). Camera roll targets camera. Roughness (0.04..1) and emission (0..10) target objects. For scalars use [value,0,0].',
 	'Translate object motion into actions with declared target ids, absolute from/to triples and start/end seconds. Copy cue times directly. No overlapping actions on the same property.'
 ].join(' ');
 
@@ -100,7 +134,7 @@ export function prepare(
 
 // Golden has already checked record shape, finite numbers, triples and list limits.
 // These short diagnostics are safe to return to the planner for a targeted repair.
-export function problems(plan: Proposal, brief?: Brief): string[] {
+export function problems(plan: Proposal, brief?: Brief, instances?: Distribution): string[] {
 	const issues: string[] = [];
 	const report = (message: string) => {
 		if (issues.length < 12) issues.push(message);
@@ -138,14 +172,24 @@ export function problems(plan: Proposal, brief?: Brief): string[] {
 			if (!shots.has(i)) report('Missing camera at cue ' + i + '.');
 	for (const [i, a] of plan.actions.entries()) {
 		const label = 'actions[' + i + ']';
-		if (!ids.has(a.target)) report(label + '.target is not a declared object.');
+		const expected = owner(a.channel);
+		if (!channels.includes(a.channel)) report(label + ' has an unsupported channel.');
+		else if (expected ? a.target !== expected && ids.has(a.target) : !ids.has(a.target))
+			report(
+				label + (expected ? ' must target ' + expected + '.' : '.target is not a declared object.')
+			);
+		const range = scalarLimits.get(a.channel);
+		if (range && [a.from[0], a.to[0]].some((n) => n < range[0] || n > range[1]))
+			report(label + ' ' + a.channel + ' must be ' + range.join('..') + '.');
+		if (a.channel === 'sun' && [a.from, a.to].some((v) => Math.hypot(...v) < 1e-5))
+			report(label + ' needs a nonzero sun direction.');
 		if (a.end <= a.start || a.start < 0 || (brief && a.end > brief.duration))
 			report(label + ' is outside the shot or has no duration.');
 		if (
 			plan.actions.some(
 				(other, j) =>
 					j < i &&
-					a.target === other.target &&
+					(expected !== null || a.target === other.target) &&
 					a.channel === other.channel &&
 					a.start < other.end &&
 					a.end > other.start
@@ -154,10 +198,13 @@ export function problems(plan: Proposal, brief?: Brief): string[] {
 			report(label + ' overlaps an existing action on the same property.');
 		if (a.channel === 'size' && [...a.from, ...a.to].some((n) => n < 0.01 || n > 500))
 			report(label + ' has an invalid size.');
-		if (a.channel === 'color' && [...a.from, ...a.to].some((n) => n < 0 || n > 1))
+		if (
+			(a.channel === 'color' || colorFields.includes(a.channel)) &&
+			[...a.from, ...a.to].some((n) => n < 0 || n > 1)
+		)
 			report(label + ' has an invalid color.');
 	}
-	return issues;
+	return issues.length ? issues : expansionIssues(routed(plan), brief?.seed ?? 0, instances);
 }
 
 // A floor intersection can be deliberate (for example a buried rock).
@@ -181,7 +228,12 @@ export function floorWarnings(proposal: Proposal) {
 				box: -Math.abs(dx) - Math.abs(dy) - Math.abs(dz),
 				sphere: -Math.hypot(radius, dy),
 				cylinder: -radius - Math.abs(dy),
-				cone: Math.min(dy, -dy - radius)
+				cone: Math.min(dy, -dy - radius),
+				traveler: -Math.abs(dy),
+				pine: -Math.abs(dy),
+				terrain: -Math.abs(dy),
+				grove: -Math.abs(dy),
+				ridge: -Math.abs(dy)
 			}[obj.shape] ?? 0);
 		if (bottom < -0.001)
 			warnings.push(

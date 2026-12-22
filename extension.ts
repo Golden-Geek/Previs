@@ -18,7 +18,26 @@ const proposal = schema.record([
 		schema.list(
 			schema.record([
 				schema.field('id', id),
-				schema.field('shape', schema.enum(['box', 'sphere', 'cylinder', 'cone'])),
+				schema.field(
+					'shape',
+					schema.enum([
+						'box',
+						'sphere',
+						'cylinder',
+						'cone',
+						'ring',
+						'terrain',
+						'pine',
+						'rock',
+						'cloud',
+						'bird',
+						'traveler',
+						'grove',
+						'flock',
+						'cloudbank',
+						'ridge'
+					])
+				),
 				schema.field('position', triple),
 				schema.field('rotation', triple),
 				schema.field('size', triple),
@@ -46,7 +65,25 @@ const proposal = schema.record([
 		schema.list(
 			schema.record([
 				schema.field('target', id),
-				schema.field('channel', schema.enum(['position', 'rotation', 'size', 'color'])),
+				schema.field(
+					'channel',
+					schema.enum([
+						'position',
+						'rotation',
+						'size',
+						'color',
+						'emission',
+						'roughness',
+						'sky',
+						'horizon',
+						'floor',
+						'tint',
+						'sun',
+						'intensity',
+						'grid',
+						'roll'
+					])
+				),
 				schema.field('start', seconds),
 				schema.field('end', seconds),
 				schema.field('from', triple),
@@ -94,28 +131,83 @@ const vectorValue = schema.record([
 const textValue = schema.record([
 	schema.field('parameter', schema.record([schema.field('Str', id)]))
 ]);
+const colorValue = schema.record([
+	schema.field(
+		'parameter',
+		schema.record([schema.field('Color', schema.list(schema.number(0, 1), 4, 4))])
+	)
+]);
+const worldFields = schema.record([
+	schema.field('sky', colorValue, false),
+	schema.field('horizon', colorValue, false),
+	schema.field('floor', colorValue, false),
+	schema.field('sun_tint', colorValue, false),
+	schema.field('sun', vectorValue, false),
+	schema.field(
+		'intensity',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0, 10))]))
+		]),
+		false
+	),
+	schema.field(
+		'grid',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0, 1))]))
+		]),
+		false
+	)
+]);
 const objectValue = schema.record([
 	schema.field('key', textValue),
+	schema.field('group', textValue, false),
 	schema.field(
 		'shape',
 		schema.record([
-			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 3))]))
+			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 10))]))
 		])
 	),
 	schema.field('position', vectorValue),
 	schema.field('rotation', vectorValue),
 	schema.field('size', vectorValue),
+	schema.field('color', colorValue),
 	schema.field(
-		'color',
+		'variant',
 		schema.record([
-			schema.field(
-				'parameter',
-				schema.record([schema.field('Color', schema.list(schema.number(0, 1), 4, 4))])
-			)
-		])
+			schema.field('parameter', schema.record([schema.field('Int', schema.integer(0, 65535))]))
+		]),
+		false
+	),
+	schema.field(
+		'cycle',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(-1000, 1000))]))
+		]),
+		false
+	),
+	schema.field(
+		'emission',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0, 10))]))
+		]),
+		false
+	),
+	schema.field(
+		'roughness',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(0.04, 1))]))
+		]),
+		false
 	)
 ]);
 const cameraFields = schema.record([
+	schema.field(
+		'roll',
+		schema.record([
+			schema.field('parameter', schema.record([schema.field('Float', schema.number(-360, 360))]))
+		]),
+		false
+	),
 	schema.field('eye', vectorValue),
 	schema.field('target', vectorValue),
 	schema.field(
@@ -135,7 +227,7 @@ const trackValue = schema.record([
 	schema.field('to', vectorValue)
 ]);
 const clipValue = schema.record([
-	schema.field('layer', schema.integer(0, 64)),
+	schema.field('layer', schema.integer(0, 65)),
 	schema.field('label', schema.string(128)),
 	schema.field('startFrame', schema.integer(0, 86400000)),
 	schema.field('endFrame', schema.integer(1, 86400000)),
@@ -154,6 +246,7 @@ const layerValue = schema.record([
 	schema.field('fields', schema.record([schema.field('group', textValue)]))
 ]);
 const pose = schema.record([
+	schema.field('world', schema.record([schema.field('folder', worldFields)]), false),
 	schema.field('camera', schema.record([schema.field('folder', cameraFields)])),
 	schema.field(
 		'objects',
@@ -168,13 +261,13 @@ const composed = schema.record([
 	schema.field('repairLimit', schema.integer(0, 5)),
 	schema.field('settings', pose, false),
 	schema.field('reviewFrames', reviewFrames, false),
-	schema.field('layers', schema.list(layerValue, 65), false),
+	schema.field('layers', schema.list(layerValue, 66), false),
 	schema.field('clips', schema.list(clipValue, 161), false)
 ]);
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.5.0',
+	version: '0.6.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -183,6 +276,10 @@ export default defineExtension({
 		tags: ['Previsualization', '3D', 'Camera', 'Animation', 'Timeline'],
 		icon: 'assets/icon.png',
 		screenshots: [
+			{
+				path: 'assets/traveler.jpg',
+				caption: 'A traveler walks toward a glowing gate as a flock crosses the mountain pass.'
+			},
 			{
 				path: 'assets/primitives.jpg',
 				caption:
@@ -197,6 +294,7 @@ export default defineExtension({
 	},
 	assets: [
 		'assets/icon.png',
+		'assets/traveler.jpg',
 		'assets/primitives.jpg',
 		'assets/wire.jpg',
 		'assets/depth.jpg',
@@ -682,12 +780,12 @@ export default defineExtension({
 							{
 								id: 'shape',
 								label: 'Shape',
-								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone.',
+								help: '0 Box, 1 Sphere, 2 Cylinder, 3 Cone, 4 Ring, 5 Terrain, 6 Pine, 7 Rock, 8 Cloud, 9 Bird, 10 Traveler.',
 								required: true,
 								definition: {
 									kind: 'parameter',
 									default: { Int: 1 },
-									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 3 } }
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 10 } }
 								}
 							},
 							{
@@ -743,6 +841,31 @@ export default defineExtension({
 									kind: 'parameter',
 									default: { Float: 0.34 },
 									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0.04, max: 1 } }
+								}
+							},
+							{
+								id: 'cycle',
+								label: 'Motion cycle',
+								help: 'One full stride or wing beat per unit.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Float: 0 },
+									constraints: {
+										policy: 'Reject',
+										range: { kind: 'uniform', min: -1000, max: 1000 }
+									}
+								}
+							},
+							{
+								id: 'variant',
+								label: 'Variation',
+								help: 'Seed for the procedural model.',
+								required: true,
+								definition: {
+									kind: 'parameter',
+									default: { Int: 0 },
+									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 0, max: 65535 } }
 								}
 							},
 							{
@@ -866,6 +989,12 @@ export default defineExtension({
 											{ variant_id: 'target', label: 'Target', value: { Enum: 'Target' } },
 											{ variant_id: 'fov', label: 'Fov', value: { Enum: 'Fov' } },
 											{ variant_id: 'roll', label: 'Roll', value: { Enum: 'Roll' } },
+											{ variant_id: 'sky', label: 'Sky', value: { Enum: 'Sky' } },
+											{ variant_id: 'horizon', label: 'Horizon', value: { Enum: 'Horizon' } },
+											{ variant_id: 'floor', label: 'Floor', value: { Enum: 'Floor' } },
+											{ variant_id: 'tint', label: 'Tint', value: { Enum: 'Tint' } },
+											{ variant_id: 'grid', label: 'Grid', value: { Enum: 'Grid' } },
+											{ variant_id: 'cycle', label: 'Cycle', value: { Enum: 'Cycle' } },
 											{ variant_id: 'sun', label: 'Sun', value: { Enum: 'Sun' } },
 											{ variant_id: 'intensity', label: 'Intensity', value: { Enum: 'Intensity' } },
 											{ variant_id: 'emission', label: 'Emission', value: { Enum: 'Emission' } },
@@ -971,6 +1100,12 @@ export default defineExtension({
 							{ target: 'camera', property: 'Target', path: ['camera', 'target'], mode: 'linear' },
 							{ target: 'camera', property: 'Fov', path: ['camera', 'fov'], mode: 'linear' },
 							{ target: 'camera', property: 'Roll', path: ['camera', 'roll'], mode: 'linear' },
+							{ target: 'world', property: 'Sky', path: ['world', 'sky'], mode: 'linear' },
+							{ target: 'world', property: 'Horizon', path: ['world', 'horizon'], mode: 'linear' },
+							{ target: 'world', property: 'Floor', path: ['world', 'floor'], mode: 'linear' },
+							{ target: 'world', property: 'Tint', path: ['world', 'sun_tint'], mode: 'linear' },
+							{ target: 'world', property: 'Grid', path: ['world', 'grid'], mode: 'linear' },
+							{ property: 'Cycle', path: ['cycle'], mode: 'linear' },
 							{ target: 'world', property: 'Sun', path: ['world', 'sun'], mode: 'linear' },
 							{
 								target: 'world',
@@ -1019,9 +1154,11 @@ export default defineExtension({
 						['size'],
 						['color'],
 						['roughness'],
-						['emission']
+						['emission'],
+						['cycle'],
+						['variant']
 					],
-					instancesPerRow: 1,
+					instancesPerRow: 2,
 					spatial: {
 						objects: [
 							{ path: ['objects'], position: ['position'], rotation: ['rotation'], scale: ['size'] }

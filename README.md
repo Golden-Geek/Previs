@@ -1,13 +1,13 @@
-# Previs 0.5.0
+# Previs 0.6.0
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.5.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.8` and `golden.video.triangles@1`. The renderer uses the media resolution.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.6.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.8` and `golden.video.triangles@1`. The renderer uses the media resolution.
 
-![Example scene rendered with the four primitives](assets/primitives.jpg)
+![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
 ## Try a shot
 
 1. Create a Previs media. Open its Sequence Editor from the media row. Double-click the cue bar and select the new cue. Write Scene, Animation and Camera directions in the Inspector. Mark a hard change of shot with Camera cut.
-2. Open the 3D Editor from the same row. Select the subject or the camera. Adjust the transform or edit Media Parameters. Add more object rows with unique IDs. Shape values 0 through 3 select box, sphere, cylinder and cone. Size gives the full dimensions in meters.
+2. Open the 3D Editor from the same row. Select the subject or the camera. Adjust the transform or edit Media Parameters. Add more object rows with unique IDs. Use the [shape index](#procedural-models) for the Shape control. Size gives the full dimensions in meters.
 3. Edit the sky, floor, sun and grid. Render style 0 shades the scene, 1 uses flat colors and 2 draws wireframe. Use wire opacity to overlay edges on shaded or flat geometry.
 4. Color starts enabled. Enable Depth separately in Channels, set the far distance above the near distance and invert if needed. The shader uses linear distance along the camera's forward axis. Configure any recording manually.
 
@@ -19,10 +19,29 @@ Select **Generate with AI** on the media row. Check the destination and inputs, 
 
 The app renders up to eight frames locally, including action samples and pairs around camera cuts. Select **Enlarge frames** to inspect the sheet. Check the motion direction, framing, layer names, block counts and warnings.
 
+Previs checks sampled shots for a traveler who is extremely small, outside the shot or obscured by unrotated terrain. These checks are approximate. Inspect the sheet for other occluders. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
+
 - **Request repair** sends directions, the previous proposal and diagnostics without images.
 - **Review frames** sends the displayed sheet as one JPEG along with the proposal and directions. Choose a vision-capable model for this step. The package supplies frame numbers and projected positions of moving objects. Review the revised sheet yourself. A model can miss mistakes.
 - **Review rounds** limits both kinds of requests together. It defaults to two. Set it to zero for local preview only after generation. The dialog reports cumulative token use.
 - **Apply changes** replaces the camera pose, objects and clip layers in one undo step. Directions, cues and render settings remain in place. **Cancel** discards the proposal.
+
+## Procedural models
+
+For a 12-second example, ask for a traveler in a red jacket walking across a mountain pass toward a glowing ring. Add a cue at 0 seconds for a wide tracking shot. At 4 seconds bring the sun up behind a ridge and have a flock fly overhead. At 8 seconds turn on **Camera cut** and ask for a closer view of the traveler and gate. [See the eight review frames](../../docs/progress/evidence/previs-traveler-2026-12-22.jpg).
+
+| Shape | Model | Editing notes |
+| --- | --- | --- |
+| 0–3 | Box, sphere, cylinder, cone | Use **Size** to scale the three axes independently. |
+| 4 | Ring | Its axis is Y. Rotate 90° around X for an upright hoop. |
+| 5 | Terrain | Place the center half its height above the ground. **Variation** changes the ridgeline. |
+| 6–8 | Pine, rock, cloud | Change **Variation** for different crowns, stone contours or cloud lobes. |
+| 9 | Bird | Set length, height and wingspan. **Motion cycle** controls the wings. |
+| 10 | Traveler | Try a size of 1.35 × 1.8 × 0.6 m with the center at y = 0.9 m. **Motion cycle** controls the gait. |
+
+A **flock** creates seven birds, a **grove** nine pines, a **cloudbank** five clouds and a **ridge** five hills. Describe one member’s size and the center of the group. The package uses the object ID and scene seed to place the members. The first member keeps the original ID. Every member gets its own editable row, with the original ID as its group. Changing the seed affects the next generation. The generation limit is 64 objects and 96 actions after expansion.
+
+Give a traveler or bird a path with consecutive position actions. Previs adds motion cycle and heading tracks to the same block. Each leg eases to a stop at its endpoint. The heading follows the path unless the proposal includes a rotation action. Moving a cue retimes all the tracks. If you change the travel distance by hand, adjust the cycle endpoints too. A full walking stride covers 0.72 times the nominal height. A wing beat covers 1.6 times the wingspan.
 
 ## Edit playback offline
 
@@ -32,13 +51,13 @@ Edit a track's **From**, **To** and **Progress** curve to change the move. The d
 
 | Target | Properties |
 | --- | --- |
-| Object ID | Position, Rotation, Size, Color, Roughness, Emission |
+| Object ID | Position, Rotation, Size, Color, Roughness, Emission, Cycle |
 | `camera` | Eye, Target, Fov, Roll |
-| `world` | Sun, Intensity |
+| `world` | Sky, Horizon, Floor, Grid, Sun, Tint, Intensity |
 
 Use degrees for angles and linear RGB for color. Scalar properties read the first component. Drop the media into another Sequence to play it at the parent block's local time, including the source offset. This leaves the original playhead alone.
 
-The current generator creates camera shots and object position, rotation, size and color actions. Other bindings can be authored by hand.
+For a sunrise, animate **Sun** from a low direction toward the horizon to a higher direction, increase **Intensity**, and shift **Tint** from orange to pale yellow. Sky, horizon and floor colors can change independently. Projected shadows follow the animated meshes on the ground plane. They are excluded from Depth.
 
 ## Edit motion in 3D
 
@@ -70,7 +89,9 @@ Choose **Show source clips** or double-click a grouped block to edit an individu
 Run from the repository root with the pinned Node version and installed workspace dependencies. The native check needs a built MapGyver executable and Golden's extension archive tool. Set `MAPGYVER_TEST_BINARY` and `GOLDEN_EXTENSION_ARCHIVE` to override the default debug binaries. Use a fresh directory per run.
 
 ```powershell
-node --test extensions/previs/tests/generation.test.mjs
+node --test extensions/previs/tests/generation.test.mjs extensions/previs/tests/library.test.mjs
+node extensions/previs/tests/procedural.mjs .local-previs-traveler
+node extensions/previs/tests/procedural.mjs .local-previs-traveler-live google/gemma-4-12b-qat
 node extensions/previs/tests/playback.mjs .local-previs-playback
 node extensions/previs/tests/grouping.mjs .local-previs-grouping
 node extensions/previs/tests/viewport.mjs .local-previs-viewport
@@ -81,6 +102,8 @@ node extensions/previs/tests/native.mjs .local-previs-replay --replay
 node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qat
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
+
+The procedural check exercises the full generation dialog with a controlled model reply, then checks the applied motion against review frames. Its optional model argument runs a separate live test that sends the synthetic traveler directions and a rendered review sheet to LM Studio. Use an optimized QuickJS build for large scenes.
 
 The offline playback check compares staged frames with applied media and tests cue movement, curves, fades, nesting and reopening. The workbench checks drive the desktop dialog against a simulated service and a live local model respectively. The live workbench test opts into sending one synthetic contact sheet to LM Studio. The first two `native.mjs` runs require no model. Replay uses a previously recorded Gemma response. The last two runs select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
 

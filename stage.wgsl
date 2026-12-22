@@ -1,12 +1,12 @@
-// Previs stage. Each row generates one mesh. The first draw also supplies the
+// Previs stage. Each row generates a mesh and its projected silhouette. The first draw also supplies the
 // sky and ground, so clearing an object leaves a useful framing reference.
 struct Solid {
     center: vec4f, // xyz position, w shape
-    angles: vec4f,
-    size: vec4f,
+    angles: vec4f, // motion cycles in w
+    size: vec4f, // model variation in w
     paint: vec4f,
     surface: vec4f, // roughness, emission, visible
-    shade: vec4f, // projected shadow center and radius
+    shade: vec4f, // projection per meter of height, sun elevation and contact radius
 }
 @group(0) @binding(0) var<uniform> frame: array<vec4f,25>;
 @group(0) @binding(1) var<storage, read_write> pool: array<Solid>;
@@ -21,18 +21,18 @@ fn unit(v: vec3f, fallback: vec3f) -> vec3f {
 @compute @workgroup_size(64)
 fn advance(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= u32(frame[1].x) { return; }
-    let i = i32(id.x);
+    let i = i32(id.x/2u);
     let at = textureLoad(rows, vec2i(2,i), 0).xyz;
     let size = max(textureLoad(rows, vec2i(4,i), 0), vec4f(0.01));
     let sun = unit(frame[15].xyz, vec3f(0,1,0));
-    let shadow = at.xz - sun.xz * max(at.y,0.0) / max(0.15,sun.y);
+    let shadow = -sun.xz/max(0.23,sun.y);
     pool[id.x] = Solid(
         vec4f(at,textureLoad(rows,vec2i(1,i),0).x),
-        textureLoad(rows,vec2i(3,i),0),
-        size,
+        vec4f(textureLoad(rows,vec2i(3,i),0).xyz,textureLoad(rows,vec2i(8,i),0).x),
+        vec4f(size.xyz,textureLoad(rows,vec2i(9,i),0).x),
         textureLoad(rows,vec2i(5,i),0),
         vec4f(textureLoad(rows,vec2i(6,i),0).x,textureLoad(rows,vec2i(7,i),0).x,textureLoad(rows,vec2i(0,i),0).x,0),
-        vec4f(shadow, max(size.x,size.z)*0.82, sun.y)
+        vec4f(shadow, sun.y, min(size.x,size.z)*0.58)
     );
 }
 
@@ -107,6 +107,126 @@ fn corner(shape: u32, v: u32, uv: vec2f) -> Corner {
     return Corner(vec3f(radius*cos(phi),dir*0.5,radius*sin(phi)),vec3f(0,dir,0));
 }
 
+// The same mesh and pose feed the editor, color and depth. Parts are in
+// local object space. No clock or random state is sampled during drawing.
+struct Part { p: vec3f, n: vec3f, tint: vec3f }
+fn model(c: Corner, tint: vec3f) -> Part {
+    return Part(c.p,c.n,tint);
+}
+fn blob(v: u32, uv: vec2f, center: vec3f, radii: vec3f, tint: vec3f) -> Part {
+    let a = (f32(v/6u%8u)+uv.x)*0.78539816;
+    let b = (f32(v/48u)+uv.y-2.0)*0.78539816;
+    let n = vec3f(cos(a)*cos(b),sin(b),sin(a)*cos(b));
+    return Part(center+n*radii,n/radii,tint);
+}
+fn brick(v: u32, uv: vec2f, center: vec3f, size: vec3f, tint: vec3f) -> Part {
+    let c = corner(0u,v%36u,uv);
+    return Part(center+c.p*size,c.n,tint);
+}
+fn bone(v: u32, uv: vec2f, a: vec3f, b: vec3f, width: f32, tint: vec3f) -> Part {
+    let part = brick(v,uv,vec3f(0),vec3f(width,length(b-a)+0.018,width),tint);
+    let y = normalize(b-a);
+    let x = normalize(cross(y,vec3f(0,0,1)));
+    let basis = mat3x3f(x,y,cross(x,y));
+    return Part((a+b)*0.5+basis*part.p,basis*part.n,tint);
+}
+
+// Travel along local X. Each foot stays planted over half of the 0.72-height
+// stride, then returns on a lifted arc. Solve a two-link knee for each ankle.
+fn traveler(v: u32, uv: vec2f, phase: f32, paint: vec3f) -> Part {
+    let tau = 6.2831853;
+    let bob = 0.011*(1.0-cos(phase*2.0*tau));
+    let dark = vec3f(0.038,0.06,0.086);
+    let skin = vec3f(0.66,0.34,0.18);
+    let chest = vec3f(0.017,0.675+bob,0);
+    if v<192u { return blob(v,uv,chest+vec3f(0.025,0.196,0),vec3f(0.059,0.074,0.059),skin); }
+    if v<384u { return blob(v-192u,uv,chest+vec3f(0.012,0.244,0),vec3f(0.071,0.052,0.065),paint*0.53); }
+    if v<576u { return blob(v-384u,uv,chest,vec3f(0.081,0.165,0.121),paint); }
+    if v<768u { return blob(v-576u,uv,chest-vec3f(0.014,0.141,0),vec3f(0.069,0.075,0.095),dark); }
+    if v<804u { return brick(v,uv,chest+vec3f(-0.109,0.01,0),vec3f(0.094,0.215,0.152),vec3f(0.12,0.18,0.15)); }
+    if v<840u { return brick(v,uv,chest+vec3f(0.088,0.223,0),vec3f(0.091,0.013,0.109),paint*0.4); }
+    if v<876u { return brick(v,uv,chest+vec3f(0,0.123,0),vec3f(0.138,0.04,0.164),paint*1.35); }
+    if v<912u { return brick(v,uv,chest+vec3f(-0.12,0.111,0),vec3f(0.087,0.058,0.196),vec3f(0.27,0.32,0.25)); }
+    let left = v<1128u;
+    let side = select(-1.0,1.0,left);
+    let step = fract(phase+select(0.5,0.0,left));
+    let swing = max(0.0,step*2.0-1.0);
+    let reach = select(0.18-step*0.72,-0.18+0.36*smoothstep(0.0,1.0,swing),step>0.5);
+    let ankle = vec3f(reach,0.048+0.078*sin(swing*3.14159265),side*0.054);
+    let hip = vec3f(0,0.492+bob,ankle.z);
+    let d = hip-ankle;
+    let knee = (hip+ankle)*0.5 + normalize(vec3f(d.y,-d.x,0))*sqrt(max(0.0,0.060025-dot(d,d)*0.25));
+    let shoulder = chest+vec3f(0.013,0.076,side*0.111);
+    let arm = 0.084*cos(step*tau);
+    let elbow = shoulder+vec3f(-0.03-arm,-0.151,side*0.012);
+    let hand = elbow+vec3f(0.071-arm*0.82,-0.124,0);
+    let part = ((v-912u)/36u)%6u;
+    if part==0u {return bone(v,uv,hip,knee,0.083,dark);}
+    if part==1u {return bone(v,uv,knee,ankle,0.064,dark*1.4);}
+    if part==2u {return brick(v,uv,ankle+vec3f(0.028,-0.021,0),vec3f(0.148,0.054,0.079),vec3f(0.028));}
+    if part==3u {return bone(v,uv,shoulder,elbow,0.069,paint*0.8);}
+    if part==4u {return bone(v,uv,elbow,hand,0.054,paint*0.65);}
+    return brick(v,uv,hand,vec3f(0.05,0.067,0.042),skin);
+}
+
+fn bird(v: u32, uv: vec2f, phase: f32, paint: vec3f) -> Part {
+    if v<192u { return blob(v,uv,vec3f(0),vec3f(0.33,0.23,0.078),paint); }
+    if v<384u { return blob(v-192u,uv,vec3f(0.26,0.12,0),vec3f(0.145,0.19,0.064),paint*0.69); }
+    if v<420u { return brick(v,uv,vec3f(0.415,0.12,0),vec3f(0.17,0.075,0.034),vec3f(0.86,0.44,0.03)); }
+    if v<456u { return brick(v,uv,vec3f(-0.35,0,0),vec3f(0.3,0.066,0.176),paint*0.68); }
+    let side = select(-1.0,1.0,v<648u);
+    let angle = side*(0.14+sin(phase*6.2831853)*0.72);
+    let rot = rotation(vec3f(degrees(angle),0,0));
+    let wing = blob((v-456u)%192u,uv,vec3f(0,0,side*0.225),vec3f(0.224,0.076,0.238),paint);
+    let p = rot*wing.p;
+    return Part(vec3f(-0.3*abs(p.z),0.065,side*0.037)+p,rot*wing.n,paint*(1.1-abs(p.z)));
+}
+
+fn hill(xz: vec2f, seed: f32) -> vec3f {
+    let edge = (1.0-xz.x*xz.x)*(1.0-xz.y*xz.y);
+    let ridges = sin(xz.x*6.0+seed)*cos(xz.y*5.0-seed);
+    let rock = sin(dot(xz,vec2f(18,9))+seed)*cos(xz.y*14.0);
+    return vec3f(xz.x*0.5,edge*(0.8+0.15*ridges+0.05*rock)-0.5,xz.y*0.5);
+}
+fn landscape(shape: u32, v: u32, uv: vec2f, seed: f32, paint: vec3f) -> Part {
+    if shape==4u {
+        let a = (f32(v/6u%24u)+uv.x)*6.2831853/24.0;
+        let b = (f32(v/144u)+uv.y)*0.62831853;
+        let ring = vec3f(cos(a),0,sin(a));
+        let n = ring*cos(b)+vec3f(0,sin(b),0);
+        return Part(ring*0.37+n*vec3f(0.13,0.5,0.13),n*vec3f(1,0.26,1),paint);
+    }
+    if shape==5u {
+        let base = vec2f(f32(v/6u%15u),f32(v/90u));
+        let xz = (base+uv)/7.5-1.0;
+        let p = hill(xz,seed);
+        let start = (base+vec2f(select(0.0,1.0,v%6u>=3u)))/7.5-1.0;
+        let sign = select(1.0,-1.0,v%6u>=3u);
+        let origin = hill(start,seed);
+        let n = cross(hill(start+vec2f(0,sign/7.5),seed)-origin,hill(start+vec2f(sign/7.5,0),seed)-origin);
+        return Part(p,n,paint*(0.68+(p.y+0.5)*0.6));
+    }
+    if shape==6u {
+        if v<288u {
+            let trunk = corner(2u,v,uv);
+            return Part(trunk.p*vec3f(0.14,0.55,0.14)-vec3f(0,0.225,0),trunk.n,vec3f(0.16,0.066,0.024));
+        }
+        let tier = f32((v-288u)/216u);
+        let c = corner(3u,(v-288u)%216u,uv);
+        let scale = vec3f(1.0-tier*0.218,0.42,1.0-tier*0.218);
+        return Part(c.p*scale+vec3f(0,-0.11+tier*0.2,0),c.n/scale,paint*(0.74+0.22*tier+0.09*sin(seed)));
+    }
+    if shape==7u {
+        let c = corner(1u,v,uv);
+        let noise = sin(dot(c.n,vec3f(6.0,3.0,4.0))+seed)*cos(dot(c.n,vec3f(2,6,-3)));
+        return Part(c.p*(0.9+0.099*noise),c.n,paint*(0.9+0.19*noise));
+    }
+    let i = f32(v/192u);
+    let center = vec3f((i-3.0)*0.118,0.084*cos(i*2.1+seed),0.18*sin(i+seed));
+    let radii = vec3f(0.145,0.255+0.16*cos((i-3.0)*0.5),0.31);
+    return blob(v%192u,uv,center,radii,paint*(1.0+0.1*sin(i+seed)));
+}
+
 struct Output {
     @builtin(position) clip: vec4f,
     @location(0) world: vec3f,
@@ -128,30 +248,56 @@ fn vertex(@builtin(vertex_index) v: u32, @builtin(instance_index) index: u32) ->
         let ray = cam.forward+cam.slope*(cam.right*cam.aspect*xy.x+cam.up*xy.y);
         return Output(vec4f(xy,0.999999,1),ray,blank,blank,vec3f(3,0,0),blank);
     }
-    if index==0u && v>=1440u && v<1446u {
-        let xz = (uv-0.5)*1500.0+cam.eye.xz;
+    // Keep near-plane intersections on short edges so large terrain
+    // triangles cannot lose depth precision and cover contact shadows.
+    if index==1u && v>=1440u {
+        let tile = (v-1440u)/6u;
+        let stops = array<f32,5>(-750.0,-32.0,0.0,32.0,750.0);
+        let xz = vec2f(stops[tile%4u+u32(uv.x)],stops[tile/4u+u32(uv.y)]) + cam.eye.xz;
         let ground = vec3f(xz.x,0,xz.y);
         return Output(project(cam,ground),ground,blank,blank,vec3f(1,0,0),blank);
     }
     let hidden = Output(vec4f(0,0,-1,1),blank,blank,blank,blank,blank);
     if solid.surface.z<0.5 { return hidden; }
-    if v>=1446u && v<1452u && frame[6].x<0.5 {
+    let shape = u32(solid.center.w);
+    let shadow = index%2u==1u;
+    if shadow && (frame[6].x>0.5 || shape==5u || shape==8u || solid.shade.z<=0.0 || frame[18].x>1.5) {return hidden;}
+    if !shadow && v>=1446u && v<1452u && frame[6].x<0.5 && shape!=5u && shape!=8u && shape!=9u && solid.center.y<solid.size.y*0.52 {
         let q = uv*2.0-1.0;
-        let xz = solid.shade.xy+q*solid.shade.z;
+        let xz = solid.center.xz+q*solid.shade.w;
         let p = vec3f(xz.x,0.0,xz.y);
         var clip = project(cam,p);
-        clip.z -= 0.00001*clip.w;
+        clip.z -= 0.000004*clip.w;
         return Output(clip,p,blank,blank,vec3f(2,q),blank);
     }
-    let shape = u32(solid.center.w);
-    let count = array<u32,4>(36u,1440u,288u,216u);
-    if v>=count[min(shape,3u)] { return hidden; }
-    let c = corner(shape,v,uv);
+    let count = array<u32,11>(36u,1440u,288u,216u,1440u,1350u,936u,1440u,1344u,840u,1344u);
+    if v>=count[min(shape,10u)] { return hidden; }
+    var c: Part;
+    if shape==10u {
+        c = traveler(v,uv,solid.angles.w,solid.paint.xyz);
+        // Model the skeleton in units of height, then fit the declared bounds.
+        let extent = vec3f(0.75,1,0.33333);
+        c.p = (c.p-vec3f(0,0.5,0))/extent;
+        c.n = c.n*extent;
+    } else if shape==9u {
+        c = bird(v,uv,solid.angles.w,solid.paint.xyz);
+    } else if shape>=4u {
+        c = landscape(shape,v,uv,solid.size.w*0.016,solid.paint.xyz);
+    } else {
+        c = model(corner(shape,v,uv),solid.paint.xyz);
+    }
     let rot = rotation(solid.angles.xyz);
     let pos = solid.center.xyz + rot*(c.p*solid.size.xyz);
+    if shadow {
+        let xz = pos.xz + solid.shade.xy*max(pos.y,0.0);
+        let point = vec3f(xz.x,0,xz.y);
+        var clip = project(cam,point);
+        clip.z -= 0.000008*clip.w;
+        return Output(clip,point,blank,blank,vec3f(2,0,0),blank);
+    }
     let n = normalize(rot*(c.n/solid.size.xyz));
     let bary = array<vec3f,3>(vec3f(1,0,0),vec3f(0,1,0),vec3f(0,0,1));
-    return Output(project(cam,pos),pos,n,solid.paint.xyz,vec3f(0,solid.surface.xy),bary[v%3u]);
+    return Output(project(cam,pos),pos,n,c.tint,vec3f(0,solid.surface.xy),bary[v%3u]);
 }
 
 @fragment
@@ -181,7 +327,8 @@ fn pixel(in: Output) -> @location(0) vec4f {
         let d = abs(fract(in.world.xz-0.5)-0.5)/grid_step;
         let grid = (1.0-smoothstep(0.0,1.25,min(d.x,d.y)))*(1.0-smoothstep(0.1,0.8,max(grid_step.x,grid_step.y)));
         let falloff = select(0.0,1.0-smoothstep(0.16,1.0,length(in.style.yz)),in.style.x>1.5);
-        let light = vec3f(0.28) + max(0.0,sun.y)*power*(1.0-0.87*falloff);
+        let ambient = vec3f(0.28) * mix(vec3f(1),vec3f(0.44,0.54,0.74),falloff);
+        let light = ambient + max(0.0,sun.y)*power*(1.0-0.9*falloff);
         return vec4f(mix((frame[13].rgb+grid*frame[14].x*0.24)*light,mist,fog),1);
     }
     let n = normalize(in.normal);

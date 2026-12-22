@@ -1,5 +1,6 @@
+import { type Distribution, colorFields, locomotion, worldField, surface } from './library.ts';
 import type { Brief, Proposal } from './generation.ts';
-import { problems, floorWarnings, prepare } from './generation.ts';
+import { problems, floorWarnings, prepare, routed, routingWarnings } from './generation.ts';
 import { initialPose } from './pose.ts';
 
 // Only the approved local directions become model input. Keep the host guard
@@ -37,8 +38,18 @@ export function directions({ settings, timeline }: Snapshot): Brief {
 
 const params = <T extends Record<string, unknown>>(fields: T) =>
 	Object.fromEntries(Object.entries(fields).map(([key, parameter]) => [key, { parameter }])) as {
-		[K in keyof T]: { parameter: T[K] };
+		[K in keyof T]: { parameter: NonNullable<T[K]> };
 	};
+type WorldParam = { parameter: { Color: number[] } | { Vec3: number[] } | { Float: number } };
+function light(channel: string, value: readonly number[]): WorldParam {
+	return {
+		parameter: colorFields.includes(channel)
+			? { Color: [...value, 1] }
+			: channel === 'sun'
+				? { Vec3: [...value] }
+				: { Float: value[0] }
+	};
+}
 const track = (target: string, property: string, from: readonly number[], to: readonly number[]) =>
 	params({
 		target: { Str: target },
@@ -66,9 +77,22 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 	const frame = (seconds: number) => Math.round(seconds * fps);
 	const end = frame(brief.duration);
 	if (!Number.isSafeInteger(end) || end <= 0) throw Error('The sequence needs at least one frame.');
-	const pose = initialPose(proposal, brief);
+	const instances: Distribution = [];
+	const pose = initialPose(proposal, brief, instances);
 	const objects = pose.objects.map((obj) => params(obj));
-	const settings = { camera: { folder: params(pose.camera) }, objects: { collection: objects } };
+	const world: Record<string, WorldParam> = {};
+	const normalized = routed(proposal);
+	const actions = (id: string) =>
+		normalized.actions.filter((a) => a.target === id).sort((a, b) => a.start - b.start);
+	const lighting = actions('world');
+	for (const a of lighting) world[worldField(a.channel)] ??= light(a.channel, a.from);
+	const roll = actions('camera');
+	const camera = { ...pose.camera, ...(roll.length ? { roll: { Float: roll[0].from[0] } } : {}) };
+	const settings = {
+		camera: { folder: params(camera) },
+		objects: { collection: objects },
+		...(lighting.length ? { world: { folder: world } } : {})
+	};
 	const cameras = [...proposal.cameras].sort((a, b) => a.cue - b.cue);
 	const cameraBlocks: ReturnType<typeof block>[] = [];
 	const shot = (start: number, stop: number, index: number, next: number) => {
@@ -91,17 +115,44 @@ export function materialize(proposal: Proposal, brief: Brief, fps: number) {
 		// Hold through the last frame before a cut. The next shot owns the cut frame.
 		shot(start, next ? frame(next.at) : end, i, next && !next.cut ? i + 1 : i);
 	}
+	const single = (a: Proposal['actions'][number]) =>
+		block(a.target + ' ' + a.channel, frame(a.start), frame(a.end), [
+			track(a.target, a.channel, a.from, a.to)
+		]);
+	cameraBlocks.push(...roll.map(single));
 	const layers = [layer('Camera', 'camera', cameraBlocks)];
-	for (const obj of proposal.objects) {
-		const clips = proposal.actions
-			.filter((a) => a.target === obj.id)
-			.sort((a, b) => a.start - b.start)
-			.map((a) =>
-				block(obj.id + ' ' + a.channel, frame(a.start), frame(a.end), [
-					track(a.target, a.channel, a.from, a.to)
-				])
-			);
-		if (clips.length) layers.push(layer(obj.id, obj.id, clips));
+	if (lighting.length) layers.push(layer('Environment', 'world', lighting.map(single)));
+	let index = 0;
+	for (const [i, obj] of proposal.objects.entries()) {
+		const moves = actions(obj.id);
+		for (const instance of instances[i]) {
+			const { id, shape, size, group } = instance;
+			const objFields = objects[index++];
+			const rig = shape === 'traveler' || shape === 'bird';
+			let phase = instance.phase;
+			const turn = rig && !moves.some((a) => a.channel === 'rotation');
+			const clips = moves.map((spec) => {
+				const a = instance.move(spec);
+				const tracks = [track(id, a.channel, a.from, a.to)];
+				if (surface.includes(a.channel) && !(a.channel in objFields))
+					Object.assign(objFields, params({ [a.channel]: { Float: a.from[0] } }));
+				if (rig && a.channel === 'position') {
+					const { heading, cycles } = locomotion(shape, size, a.from, a.to);
+					if (phase + cycles > 1000)
+						throw Error(
+							'Travel exceeds 1000 cycles. Reduce the distance or increase the subject size.'
+						);
+					tracks.push(track(id, 'cycle', [phase, 0, 0], [phase + cycles, 0, 0]));
+					phase += cycles;
+					if (turn && cycles > 1e-6) {
+						const yaw = [0, heading, 0];
+						tracks.push(track(id, 'rotation', yaw, yaw));
+					}
+				}
+				return block(id + ' ' + a.channel, frame(a.start), frame(a.end), tracks);
+			});
+			if (clips.length) layers.push(layer(id, group ?? id, clips));
+		}
 	}
 	return { settings, layers };
 }
@@ -116,15 +167,21 @@ export function composeGeneration<P extends Proposal>({
 	result: { proposal: P };
 }) {
 	const { proposal } = result;
-	const issues = problems(proposal, request);
+	const issues: string[] = [];
 	const response = { proposal, issues, repairLimit: request.review_rounds ?? 2 };
-	if (issues.length) return { ...response, warnings: [], summary: 'The scene needs corrections.' };
+
 	try {
-		const draft = materialize(proposal, request, request.fps ?? 60);
-		const warnings = [...directionWarnings(request, proposal), ...floorWarnings(proposal)].slice(
-			0,
-			12
-		);
+		const draft = compiled(proposal, request, request.fps ?? 60);
+		const frames = reviewFrames(request, draft.layers, request.fps ?? 60);
+		const visibility = proposal.objects.some((o) => o.shape === 'traveler')
+			? analyzeShots(request, proposal, frames).issues
+			: [];
+		const warnings = [
+			...routingWarnings(proposal),
+			...visibility,
+			...directionWarnings(request, proposal),
+			...floorWarnings(proposal)
+		].slice(0, 12);
 		const clips = draft.layers.flatMap(({ clips }, layer) =>
 			clips.map((clip) => ({ ...clip, layer }))
 		);
@@ -133,11 +190,11 @@ export function composeGeneration<P extends Proposal>({
 			...response,
 			warnings,
 			settings: draft.settings,
-			reviewFrames: reviewFrames(request, draft.layers, request.fps ?? 60),
+			reviewFrames: frames,
 			layers: draft.layers.map(({ label, fields }) => ({ label, fields })),
 			clips,
 			summary:
-				count(proposal.objects.length, 'object') +
+				count(draft.settings.objects.collection.length, 'object') +
 				', ' +
 				count(draft.layers.length, 'layer') +
 				' and ' +
@@ -147,7 +204,10 @@ export function composeGeneration<P extends Proposal>({
 	} catch (error) {
 		return {
 			...response,
-			issues: [error instanceof Error ? error.message.slice(0, 200) : 'Invalid scene.'],
+			issues: (error instanceof Error ? error.message : 'Invalid scene.')
+				.split('\n')
+				.slice(0, 12)
+				.map((x) => x.slice(0, 200)),
 			warnings: [],
 			summary: 'The scene needs corrections.'
 		};
@@ -221,6 +281,22 @@ function rotationAt(from: number[], to: number[], t: number) {
 
 // Evaluate the same frame-aligned, non-overlapping tracks used by the draft.
 // Completed motion holds its last value until a later block takes ownership.
+// A contact sheet samples one draft repeatedly under the host's short
+// service time slices. Retain at most one expansion. Only pose values
+// change while sampling. The key excludes prompts and review images.
+let cache: { key: string; draft: ReturnType<typeof materialize> } | undefined;
+function compiled(proposal: Proposal, brief: Brief, fps: number) {
+	const key = JSON.stringify([
+		proposal,
+		brief.seed,
+		brief.duration,
+		fps,
+		brief.cues.map((c) => [c.at, c.cut, !!c.motion.trim()])
+	]);
+	if (cache?.key !== key) cache = { key, draft: materialize(proposal, brief, fps) };
+	return cache.draft;
+}
+
 export function sampleGeneration({
 	request,
 	proposal,
@@ -233,7 +309,9 @@ export function sampleGeneration({
 	const fps = request.fps ?? 60;
 	if (!Number.isInteger(frame) || frame < 0 || frame >= Math.round(request.duration * fps))
 		throw Error('Review frame outside the shot.');
-	const { settings, layers } = materialize(proposal, request, fps);
+	const draft = compiled(proposal, request, fps);
+	const layers = draft.layers;
+	const settings: typeof draft.settings = JSON.parse(JSON.stringify(draft.settings));
 	const camera = settings.camera.folder;
 	const objects = new Map(settings.objects.collection.map((obj) => [obj.key.parameter.Str, obj]));
 	for (const layer of layers)
@@ -254,7 +332,11 @@ export function sampleGeneration({
 					if (property === 'Eye') camera.eye.parameter.Vec3 = value;
 					else if (property === 'Target') camera.target.parameter.Vec3 = value;
 					else if (property === 'Fov') camera.fov.parameter.Float = value[0];
+					else if (property === 'Roll') camera.roll = { parameter: { Float: value[0] } };
 					else throw Error('Unsupported camera track.');
+				} else if (field.target.parameter.Str === 'world' && settings.world) {
+					const channel = property.toLowerCase();
+					settings.world.folder[worldField(channel)] = light(channel, value);
 				} else {
 					const obj = objects.get(field.target.parameter.Str);
 					if (!obj) throw Error('Missing motion target.');
@@ -262,6 +344,8 @@ export function sampleGeneration({
 					else if (property === 'Rotation') obj.rotation.parameter.Vec3 = value;
 					else if (property === 'Size') obj.size.parameter.Vec3 = value;
 					else if (property === 'Color') obj.color.parameter.Color = [...value, 1];
+					else if (['Emission', 'Roughness', 'Cycle'].includes(property))
+						Object.assign(obj, params({ [property.toLowerCase()]: { Float: value[0] } }));
 					else throw Error('Unsupported object track.');
 				}
 			}
@@ -269,12 +353,38 @@ export function sampleGeneration({
 	return { settings };
 }
 
+type StagePose = ReturnType<typeof sampleGeneration>['settings'];
+type StageObject = StagePose['objects']['collection'][number];
+
+// Test the sightline against the lower envelope of the stage's tessellated
+// hills. Only flag unrotated terrain. Gaps between samples can miss a hill,
+// so the contact sheet remains authoritative for visibility.
+function obstruction(objects: StageObject[], origin: number[], point: number[]) {
+	for (const obj of objects) {
+		if (obj.shape.parameter.Int !== 5 || obj.rotation.parameter.Vec3.some((n) => n !== 0)) continue;
+		const [x, y, z] = obj.position.parameter.Vec3;
+		const [w, h, d] = obj.size.parameter.Vec3;
+		for (let i = 1; i <= 12; i++) {
+			const t = i / 12;
+			const u = (2 * Math.abs(origin[0] + point[0] * t - x)) / w;
+			const v = (2 * Math.abs(origin[2] + point[2] * t - z)) / d;
+			// Allow one full mesh cell for interpolation on each axis.
+			const a = u + 2 / 15,
+				b = v + 2 / 15;
+			if (a >= 1 || b >= 1) continue;
+			const low = y + h * (0.6 * (1 - a * a) * (1 - b * b) - 0.5);
+			if (origin[1] + point[1] * t < low) return obj.group?.parameter.Str ?? obj.key.parameter.Str;
+		}
+	}
+}
+
 // Match the camera basis in stage.wgsl. The horizontal displacement is in
 // half-heights, so its sign is independent of the media aspect ratio.
 function projectedX(
 	pose: ReturnType<typeof sampleGeneration>['settings'],
 	roll: number,
-	ids: string[]
+	ids: string[],
+	report?: (id: string, message: string) => void
 ) {
 	const { eye, target, fov } = pose.camera.folder;
 	const origin = eye.parameter.Vec3;
@@ -288,13 +398,28 @@ function projectedX(
 	const [x, y, z] = forward;
 	const side = unit([z, 0, -x], [1, 0, 0]);
 	const up = [y * side[2], z * side[0] - x * side[2], -y * side[0]];
-	const angle = (roll * Math.PI) / 180;
+	const angle = ((pose.camera.folder.roll?.parameter.Float ?? roll) * Math.PI) / 180;
 	const right = side.map((s, i) => s * Math.cos(angle) + up[i] * Math.sin(angle));
+	const vertical = up.map((u, i) => u * Math.cos(angle) - side[i] * Math.sin(angle));
 	const slope = Math.tan((fov.parameter.Float * Math.PI) / 360);
 	return ids.map((id) => {
 		const obj = pose.objects.collection.find((o) => o.key.parameter.Str === id)!;
 		const point = relative(obj.position.parameter.Vec3);
 		const depth = dot(point, forward);
+		if (report && obj.shape.parameter.Int === 10) {
+			const y = dot(point, vertical);
+			const height = obj.size.parameter.Vec3[1];
+			if (
+				depth <= 0 ||
+				Math.abs(y) > slope * depth + height / 2 ||
+				Math.abs(dot(point, right)) > slope * depth * 2 + height / 2
+			)
+				report(id, 'may be outside the shot. Aim the camera at the walker.');
+			else if (height / (2 * slope * depth) < 0.12)
+				report(id, 'is under 12% of frame height. Move the camera closer.');
+			const blocker = obstruction(pose.objects.collection, origin, point);
+			if (blocker) report(id, 'is blocked by ' + blocker + '. Move the terrain behind the path.');
+		}
 		return depth <= 0 ? null : Number((dot(point, right) / (slope * depth)).toFixed(3));
 	});
 }
@@ -346,28 +471,58 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 	];
 }
 
-export function planRequest(request: Parameters<typeof prepare>[0]) {
-	const prompt = prepare(request);
-	const { previous, reviewFrames } = request;
-	if (!previous) return prompt;
-	const input = JSON.parse(prompt.input);
-	if (!problems(previous, request).length) {
-		const issues = directionWarnings(request, previous);
-		input.repair.diagnostics = [...issues, ...input.repair.diagnostics].slice(0, 12);
-		prompt.input = JSON.stringify(input);
-	}
-	if (!reviewFrames?.length) return prompt;
+function analyzeShots(
+	request: Parameters<typeof prepare>[0],
+	proposal: Proposal,
+	frames: number[]
+) {
 	const ids = [
-		...new Set(previous.actions.filter((a) => a.channel === 'position').map((a) => a.target))
+		...new Set([
+			...proposal.objects.filter((o) => o.shape === 'traveler').map((o) => o.id),
+			...proposal.actions.filter((a) => a.channel === 'position').map((a) => a.target)
+		])
 	].slice(0, 8);
-	if (!ids.length) return prompt;
-	const positions = reviewFrames.map((frame) =>
+	if (!ids.length) return { issues: [], screenX: undefined };
+	const seen = new Set<string>();
+	const issues: string[] = [];
+	const positions = frames.map((frame) =>
 		projectedX(
-			sampleGeneration({ request, proposal: previous, frame }).settings,
+			sampleGeneration({ request, proposal, frame }).settings,
 			request.roll ?? 0,
-			ids
+			ids,
+			(id, message) => {
+				if (!seen.has(id + message)) issues.push('Frame ' + frame + ': ' + id + ' ' + message);
+				seen.add(id + message);
+			}
 		)
 	);
 	const screenX = Object.fromEntries(ids.map((id, i) => [id, positions.map((row) => row[i])]));
-	return { ...prompt, input: JSON.stringify({ ...input, screenX }) };
+	return { issues, screenX };
+}
+
+export function planRequest(request: Parameters<typeof prepare>[0]) {
+	const prompt = prepare(request);
+	const { previous, reviewFrames: frames } = request;
+	if (!previous || problems(previous, request).length) return prompt;
+	const input = JSON.parse(prompt.input);
+	try {
+		const draft = compiled(previous, request, request.fps ?? 60);
+		const review =
+			frames ??
+			(previous.objects.some((o) => o.shape === 'traveler')
+				? reviewFrames(request, draft.layers, request.fps ?? 60)
+				: []);
+		const { issues, screenX } = analyzeShots(request, previous, review);
+		if (frames && screenX) input.screenX = screenX;
+		input.repair.diagnostics = [
+			...issues,
+			...directionWarnings(request, previous),
+			...input.repair.diagnostics
+		].slice(0, 12);
+	} catch (error) {
+		input.repair.diagnostics.unshift(
+			error instanceof Error ? error.message.slice(0, 200) : 'Invalid scene.'
+		);
+	}
+	return { ...prompt, input: JSON.stringify(input) };
 }
