@@ -1,7 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { carriage, cues, description } from './carriage-scene.mjs';
-import { composeGeneration, sampleGeneration } from '../materialize.ts';
+import { composeGeneration, planRequest, sampleGeneration } from '../materialize.ts';
+
+test('reviewing a large shot out of order matches independent frame samples', () => {
+	const previous = carriage();
+	previous.actions.find((action) => action.target === 'pine2').start = 4;
+	const request = { seed: 42, cues, duration: 18, description, fps: 60, previous };
+	const project = (reviewFrames) =>
+		JSON.parse(planRequest({ ...request, reviewFrames }).input).screenX;
+	const frames = [720, 0, 600, 0, 360, 1079];
+	const initial = project([0]);
+	assert.ok(initial.pine2);
+	const batch = project(frames);
+	for (const [i, frame] of frames.entries()) {
+		const single = project([frame]);
+		for (const id of Object.keys(single)) assert.equal(batch[id][i], single[id][0]);
+	}
+	assert.deepEqual(project([0]), initial);
+});
 
 test('a seated observer turns exactly right at ten seconds while the countryside passes', () => {
 	const request = { seed: 42, cues, duration: 18, description, fps: 60 };

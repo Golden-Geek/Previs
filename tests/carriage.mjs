@@ -2,14 +2,57 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { accountEffort, animatedScene, selectModel } from './animated-scene.mjs';
 import { inspectMotion, timer } from './live-metrics.mjs';
-import { materialize } from '../materialize.ts';
+import { composeGeneration, materialize } from '../materialize.ts';
 import { carriage, cues, description } from './carriage-scene.mjs';
-const model = process.argv.slice(3).find((a) => !a.startsWith('--'));
+const controlled = process.argv.includes('--fixture');
+const selected = process.argv.slice(3).find((a) => !a.startsWith('--'));
+if (controlled) assert(!selected && !accountEffort(), 'The fixture uses only its local provider');
+const model = controlled ? 'fixture/carriage' : selected;
+const calls = [];
+const server = controlled
+	? createServer(async (req, res) => {
+			res.setHeader('content-type', 'application/json');
+			if (req.url === '/api/v1/models')
+				return res.end(
+					JSON.stringify({
+						models: [
+							{
+								type: 'llm',
+								key: model,
+								capabilities: { vision: true },
+								loaded_instances: [{ id: model }]
+							}
+						]
+					})
+				);
+			assert.equal(req.url, '/v1/chat/completions');
+			let raw = '';
+			for await (const chunk of req) raw += chunk;
+			const payload = JSON.parse(raw);
+			assert.equal(payload.model, model);
+			const input = payload.messages[1].content;
+			calls.push(Array.isArray(input) ? 'review' : 'draft');
+			const content = JSON.stringify(carriage());
+			res.end(
+				JSON.stringify({
+					choices: [{ finish_reason: 'stop', message: { content } }],
+					usage: { prompt_tokens: 128, completion_tokens: 1024 }
+				})
+			);
+		})
+	: null;
+function valueCount(v) {
+	return v && typeof v === 'object'
+		? 1 + Object.values(v).reduce((sum, child) => sum + valueCount(child), 0)
+		: 1;
+}
 const scene = await animatedScene(!!accountEffort());
 const {
 	root,
@@ -41,6 +84,11 @@ try {
 	await refresh();
 	if (model) {
 		assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
+		if (server) {
+			server.listen(0, '127.0.0.1');
+			await once(server, 'listening');
+			await set(child(child(providers, 'lm_studio'), 'port'), { Int: server.address().port });
+		}
 		proof.skipReasoning = process.argv.includes('--skip-reasoning');
 		if (proof.skipReasoning)
 			await set(child(child(providers, 'lm_studio'), 'skip_reasoning'), { Bool: true });
@@ -198,6 +246,22 @@ try {
 	}));
 	assert((await post('project-save', { path: project })).ok);
 	proof.authored = await inspectMotion(scene, ref);
+	if (controlled) {
+		const result = composeGeneration({ request: input, result: { proposal: carriage() } });
+		const encoded = JSON.stringify(result);
+		proof.composition = {
+			calls,
+			values: valueCount(JSON.parse(encoded)),
+			bytes: Buffer.byteLength(encoded)
+		};
+		assert(proof.composition.values > 4096);
+		assert.deepEqual(calls, ['draft', 'review']);
+		assert.match(proof.rounds.at(-1), /The model returned the same proposal/);
+		assert.equal(proof.objects.length, 64);
+		assert.equal(proof.authored.layers, result.layers.length);
+		assert.equal(proof.authored.blocks, result.clips.length);
+		assert.equal(proof.authored.curveEdits, 1);
+	}
 	await save();
 	const sample = async (n, label) => {
 		await seek(ref, n);
@@ -223,12 +287,14 @@ try {
 		proof.cameraSamples[label] = createHash('sha256').update(bytes).digest('hex');
 	}
 	assert.equal(proof.cameraSamples.reopened, proof.cameraSamples['frame-865']);
-	if (!model) assert.equal(new Set(Object.values(proof.cameraSamples)).size, 3);
+	if (!model || controlled) assert.equal(new Set(Object.values(proof.cameraSamples)).size, 3);
 	await verifyHost();
 	assert.deepEqual(errors, []);
 	proof.cases = ['applied', 'sampled', 'shake controls', 'reopened'];
 	assert(!proof.objects.some((o) => o.shape === 10), 'Expected an empty carriage');
 } finally {
+	server?.close();
+	server?.closeAllConnections();
 	await save();
 	await native.close();
 }

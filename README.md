@@ -1,6 +1,8 @@
-# Previs 0.11.0
+# Previs 0.11.1
 
-This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.11.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+This development preview supports manual blocking and scene generation from timed directions. Install [the archive](dist/Previs-0.11.1.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.9` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript) introduced in Golden `f065c23f`.
+
+For large generated scenes, update the host as well as the package. Hosts before Golden `69a0389b` reject extension messages with more than 4,096 JSON values. This version also reuses a private scene pose while projecting successive review frames.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -149,6 +151,7 @@ Run from the repository root with the pinned Node version and installed workspac
 ```powershell
 node --test extensions/previs/tests/*.test.mjs
 node extensions/previs/tests/carriage.mjs .local-previs-carriage
+node extensions/previs/tests/carriage.mjs .local-previs-carriage-fixture --fixture
 node extensions/previs/tests/carriage.mjs .local-previs-carriage-live google/gemma-4-26b-a4b-qat
 node extensions/previs/tests/custom.mjs .local-previs-kite
 node extensions/previs/tests/custom-live.mjs .local-previs-kite-live google/gemma-4-12b-qat
@@ -165,7 +168,7 @@ node extensions/previs/tests/native.mjs .local-previs-plan google/gemma-4-12b-qa
 node extensions/previs/tests/native.mjs .local-previs-review google/gemma-4-12b-qat --review
 ```
 
-The carriage check generates an editable reference project. Append `--preview` to the offline command to also encode a 512 × 192, 30 fps MP4 with FFmpeg using the local review renderer. Append `--skip-reasoning` to the live command to compare the same brief. Inspect the frames even when all technical checks pass.
+The carriage check generates an editable reference project. Use `--fixture` to send the full 64-object reference through Generate, visual review, a curve edit and reopen with a simulated provider. Append `--preview` to the offline command to also encode a 512 × 192, 30 fps MP4 with FFmpeg using the local review renderer. Append `--skip-reasoning` to the live command to compare the same brief. Inspect the frames even when all technical checks pass.
 
 The custom check uses a simulated provider with the installed package and real QuickJS runtime. It covers invalid scripts, deterministic baking, visual review, playback and edits to mesh vertices and motion curves. The live variant sends synthetic directions and a rendered review sheet to the selected LM Studio model. It uses the model's usual settings. Append `--skip-reasoning` to compare with the same directions in a separate test profile.
 

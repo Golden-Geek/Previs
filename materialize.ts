@@ -260,7 +260,7 @@ export function composeGeneration<P extends Proposal>({
 		const draft = compiled(proposal, request, request.fps ?? 60);
 		const frames = reviewFrames(request, draft.layers, request.fps ?? 60);
 		const visibility = proposal.objects.some((o) => o.shape === 'traveler')
-			? analyzeShots(request, proposal, frames).issues
+			? analyzeShots(request, proposal, frames, draft).issues
 			: [];
 		const warnings = [
 			...routingWarnings(proposal),
@@ -398,8 +398,15 @@ export function sampleGeneration({
 	if (!Number.isInteger(frame) || frame < 0 || frame >= Math.round(request.duration * fps))
 		throw Error('Review frame outside the shot.');
 	const draft = compiled(proposal, request, fps);
+	return { settings: evaluatePose(draft, frame, copySettings(draft)) };
+}
+
+type Draft = ReturnType<typeof materialize>;
+function copySettings(draft: Draft): Draft['settings'] {
+	return JSON.parse(JSON.stringify(draft.settings));
+}
+function evaluatePose(draft: Draft, frame: number, settings: Draft['settings']) {
 	const layers = draft.layers;
-	const settings: typeof draft.settings = JSON.parse(JSON.stringify(draft.settings));
 	const camera = settings.camera.folder;
 	const objects = new Map(settings.objects.collection.map((obj) => [obj.key.parameter.Str, obj]));
 	for (const layer of layers)
@@ -439,7 +446,7 @@ export function sampleGeneration({
 				}
 			}
 		}
-	return { settings };
+	return settings;
 }
 
 type StagePose = ReturnType<typeof sampleGeneration>['settings'];
@@ -565,7 +572,8 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 function analyzeShots(
 	request: Parameters<typeof prepare>[0],
 	proposal: Proposal,
-	frames: number[]
+	frames: number[],
+	draft: Draft
 ) {
 	const ids = [
 		...new Set([
@@ -576,9 +584,17 @@ function analyzeShots(
 	if (!ids.length) return { issues: [], screenX: undefined };
 	const seen = new Set<string>();
 	const issues: string[] = [];
-	const positions = frames.map((frame) =>
-		projectedX(
-			sampleGeneration({ request, proposal, frame }).settings,
+	// Each track writes an absolute value. A forward pass can reuse a private
+	// pose since completed tracks hold, and only the projections escape.
+	// Restart from the initial pose if a caller requests an earlier frame.
+	let pose: Draft['settings'] | undefined;
+	const end = Math.round(request.duration * (request.fps ?? 60));
+	const positions = frames.map((frame, index) => {
+		if (!Number.isInteger(frame) || frame < 0 || frame >= end)
+			throw Error('Review frame outside the shot.');
+		if (!pose || frame < frames[index - 1]) pose = copySettings(draft);
+		return projectedX(
+			evaluatePose(draft, frame, pose),
 			request.roll ?? 0,
 			ids,
 			(id, message, center) => {
@@ -591,8 +607,8 @@ function analyzeShots(
 					issues.push('Frame ' + frame + ': ' + id + ' ' + message + aim);
 				seen.add(id + message);
 			}
-		)
-	);
+		);
+	});
 	const screenX = Object.fromEntries(ids.map((id, i) => [id, positions.map((row) => row[i])]));
 	return { issues, screenX };
 }
@@ -609,7 +625,7 @@ export function planRequest(request: Parameters<typeof prepare>[0]) {
 			(previous.objects.some((o) => o.shape === 'traveler')
 				? reviewFrames(request, draft.layers, request.fps ?? 60)
 				: []);
-		const { issues, screenX } = analyzeShots(request, previous, review);
+		const { issues, screenX } = analyzeShots(request, previous, review, draft);
 		if (frames && screenX) input.screenX = screenX;
 		input.repair.diagnostics = [
 			...issues,
