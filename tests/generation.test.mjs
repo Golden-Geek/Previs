@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepare, problems } from '../generation.ts';
 import { initialPose } from '../pose.ts';
+import { composeScript } from '../custom.ts';
 import { materialize, composeGeneration, sampleGeneration, planRequest } from '../materialize.ts';
 
 const first = { at: 0, scene: '  sunrise ', motion: '', camera: 'wide', cut: false };
@@ -33,6 +34,23 @@ const plan = {
 	cameras: [{ ...shot, cue: 1, eye: [0, 1, -3] }, shot],
 	actions: [action]
 };
+
+test('a single explicitly named object has a stable requested ID through repair', () => {
+	const request = { ...brief, description: 'A red sphere named ball.' };
+	assert.equal(JSON.parse(prepare(request).input).requestedObjectId, 'ball');
+	const proposal = {
+		...plan,
+		objects: [{ ...ball, id: 'b1' }],
+		actions: [{ ...action, target: 'b1' }]
+	};
+	const result = composeGeneration({ request, result: { proposal } });
+	assert.match(result.warnings[0], /requested object id "ball"/);
+	assert.deepEqual(
+		JSON.parse(planRequest({ ...request, previous: proposal }).input).repair.diagnostics,
+		result.warnings
+	);
+	assert.deepEqual(composeGeneration({ request, result: { proposal: plan } }).warnings, []);
+});
 
 test('directions use only anonymous indices and omit unused fields', () => {
 	const input = JSON.parse(
@@ -269,6 +287,83 @@ test('a reversed screen move produces the same warning in review and in a text r
 		draft.warnings
 	);
 	assert.deepEqual(composeGeneration({ request, result: { proposal: plan } }).warnings, []);
+});
+
+test('check cue deadlines, stationary motion and cut poses without treating a warning as an invalid scene', () => {
+	const request = {
+		...brief,
+		cues: [{ ...first, motion: 'Move ball by the next cue.' }, brief.cues[1]],
+		fps: 24
+	};
+	for (const change of [{ end: 7 }, { to: action.from }, { start: 6, end: 8 }]) {
+		const proposal = {
+			...plan,
+			cameras: [shot, { ...shot, cue: 1 }],
+			actions: [{ ...action, ...change }]
+		};
+		const draft = composeGeneration({ request, result: { proposal } });
+		assert.deepEqual(draft.issues, []);
+		assert.match(draft.warnings.join(' '), /ball to move by 6s.*0 to 144/);
+		assert.match(draft.warnings.join(' '), /cut but the camera pose/);
+		assert.deepEqual(
+			JSON.parse(planRequest({ ...request, previous: proposal }).input).repair.diagnostics,
+			draft.warnings
+		);
+	}
+	assert.deepEqual(composeGeneration({ request, result: { proposal: plan } }).warnings, []);
+});
+
+test('sample a blocked moving object and check horizontal framing at the authored aspect', () => {
+	const screen = { ...ball, id: 'screen', shape: 'box', position: [0, 1, -2], size: [4, 2, 0.2] };
+	const check = (proposal, frameSize) =>
+		composeGeneration({ request: { ...brief, frameSize }, result: { proposal } }).warnings;
+	assert.match(
+		check({ ...plan, objects: [ball, screen] })[0],
+		/Frame 0: ball is blocked by screen/
+	);
+	assert.deepEqual(check({ ...plan, objects: [ball, { ...screen, position: [0, 1, 5] }] }), []);
+	assert(
+		check(plan, { width: 1920, height: 1080 }).some((w) => w.includes('cropped horizontally'))
+	);
+	assert(
+		!check(plan, { width: 1920, height: 720 }).some((w) => w.includes('cropped horizontally'))
+	);
+	const pan = {
+		...plan,
+		cameras: plan.cameras.map((c) => ({ ...c, eye: [-2, 1, -6], target: [-2, 1, 0] }))
+	};
+	assert(check(pan, { width: 360, height: 720 }).some((w) => w.includes('outside the shot')));
+	assert(!check(pan, { width: 1920, height: 720 }).some((w) => w.includes('outside the shot')));
+});
+
+test('repair an explicit single-subject screen move locally without changing the path, cut or constrained shots', async () => {
+	for (const sign of [-1, 1]) {
+		const proposal = {
+			...plan,
+			cameras: [
+				{ ...shot, eye: [0, 1, 6 * sign] },
+				{ ...plan.cameras[0], target: action.to, fov: 65 }
+			]
+		};
+		const request = {
+			...brief,
+			description: sign === 1 ? 'Move left to right.' : 'Move right to left.',
+			frameSize: { width: 720, height: 1280 }
+		};
+		const run = (changes) =>
+			composeScript({ request: { ...request, ...changes }, result: { proposal } });
+		assert.match((await run({})).warnings.join(' '), /Expected/);
+		const revision = await run({ previous: proposal });
+		assert.deepEqual(revision.warnings, []);
+		assert.match(revision.summary, /Reframed/);
+		assert.deepEqual(revision.proposal.actions, proposal.actions);
+		assert.deepEqual(revision.proposal.cameras[1], proposal.cameras[1]);
+		const fixed = await run({
+			previous: proposal,
+			description: request.description + ' Locked camera.'
+		});
+		assert.deepEqual(fixed.proposal, proposal);
+	}
 });
 
 test('review samples take the short arc across the angle seam', () => {

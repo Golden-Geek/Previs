@@ -356,7 +356,7 @@ const composed = schema.record([
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.13.0',
+	version: '0.14.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -422,7 +422,7 @@ export default defineExtension({
 					input: schema.document(brief),
 					output: schema.document(
 						schema.record([
-							schema.field('instructions', schema.string(4096)),
+							schema.field('instructions', schema.string(8192)),
 							schema.field('input', schema.string(49152)),
 							schema.field('imageCount', schema.integer(0, 1))
 						])

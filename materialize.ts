@@ -9,6 +9,7 @@ import {
 	routingWarnings
 } from './generation.ts';
 import { initialPose } from './pose.ts';
+import { cueWarnings, turn } from './cue-checks.ts';
 
 // Only the approved local directions become model input. Keep the host guard
 // and the persistent cue IDs with the caller for admission and retiming.
@@ -267,16 +268,7 @@ export function composeGeneration<P extends Proposal>({
 	try {
 		const draft = compiled(proposal, request, request.fps ?? 60);
 		const frames = reviewFrames(request, draft.layers, request.fps ?? 60);
-		const visibility = proposal.objects.some((o) => o.shape === 'traveler')
-			? analyzeShots(request, proposal, frames, draft).issues
-			: [];
-		const warnings = [
-			...routingWarnings(proposal),
-			...visibility,
-			...stageWarnings(request, proposal),
-			...directionWarnings(request, proposal),
-			...floorWarnings(proposal)
-		].slice(0, 12);
+		const { warnings } = checkDraft(request, proposal, frames, draft);
 		const clips = draft.layers.flatMap(({ clips }, layer) =>
 			clips.map((clip) => ({ ...clip, layer }))
 		);
@@ -327,6 +319,13 @@ function reviewFrames(
 			const at = Math.round(cue.at * fps);
 			add(at - 1, at);
 		}
+	for (const [i, cue] of request.cues.entries()) {
+		const next = request.cues[i + 1];
+		if (!next || !turn(cue.camera)) continue;
+		const a = Math.round(cue.at * fps),
+			b = Math.round(next.at * fps);
+		add(a, Math.floor((a + b) / 2), Math.min(last, b));
+	}
 	const actions = layers.slice(1).flatMap((l) => l.clips);
 	for (const { startFrame, endFrame } of actions) add(startFrame, Math.min(last, endFrame));
 	for (const { startFrame, endFrame } of actions) add(Math.floor((startFrame + endFrame) / 2));
@@ -477,9 +476,47 @@ export function stagePosition(obj: StageObject, speed: number) {
 // Test the sightline against the lower envelope of the stage's tessellated
 // hills. Only flag unrotated terrain. Gaps between samples can miss a hill,
 // so the contact sheet remains authoritative for visibility.
-function obstruction(objects: StageObject[], origin: number[], point: number[], speed: number) {
+function obstruction(
+	objects: StageObject[],
+	origin: number[],
+	point: number[],
+	speed: number,
+	subject: StageObject
+) {
 	for (const obj of objects) {
-		if (obj.shape.parameter.Int !== 5 || obj.rotation.parameter.Vec3.some((n) => n !== 0)) continue;
+		if (obj === subject || obj.rotation.parameter.Vec3.some((n) => n !== 0)) continue;
+		// Intersect the center sightline with opaque axis-aligned boxes.
+		// Exclude the camera and subject volumes at the ends of the ray.
+		if (obj.shape.parameter.Int === 0) {
+			const center = stagePosition(obj, speed);
+			const half = obj.size.parameter.Vec3.map((v) => v / 2);
+			let near = -Infinity,
+				far = Infinity;
+			for (let axis = 0; axis < 3; axis++) {
+				const v = point[axis],
+					c = center[axis] - origin[axis],
+					h = half[axis];
+				if (Math.abs(v) < 1e-8) {
+					if (Math.abs(c) >= h) {
+						far = -Infinity;
+						break;
+					}
+					continue;
+				}
+				const a = (c - h) / v,
+					b = (c + h) / v;
+				near = Math.max(near, Math.min(a, b));
+				far = Math.min(far, Math.max(a, b));
+			}
+			if (
+				near > 0 &&
+				near < far &&
+				far < 1 - Math.max(...subject.size.parameter.Vec3) / (2 * Math.hypot(...point))
+			)
+				return obj.key.parameter.Str;
+			continue;
+		}
+		if (obj.shape.parameter.Int !== 5) continue;
 		const [x, y, z] = stagePosition(obj, speed);
 		const [w, h, d] = obj.size.parameter.Vec3;
 		for (let i = 1; i <= 12; i++) {
@@ -504,7 +541,8 @@ function projectedX(
 	ids: string[],
 	report?: (id: string, message: string, center?: number[]) => void,
 	speed = 100,
-	aspect = 16 / 9
+	aspect?: number,
+	subject?: string
 ) {
 	const { eye, target, fov } = pose.camera.folder;
 	const origin = eye.parameter.Vec3;
@@ -526,35 +564,61 @@ function projectedX(
 		const obj = pose.objects.collection.find((o) => o.key.parameter.Str === id)!;
 		const point = relative(stagePosition(obj, speed));
 		const depth = dot(point, forward);
-		if (report && obj.shape.parameter.Int === 10) {
+		if (report && (obj.shape.parameter.Int === 10 || id === subject)) {
 			const y = dot(point, vertical);
 			const height = obj.size.parameter.Vec3[1];
 			if (
 				depth <= 0 ||
 				Math.abs(y) > slope * depth + height / 2 ||
-				Math.abs(dot(point, right)) > slope * depth * aspect + height / 2
+				Math.abs(dot(point, right)) > slope * depth * (aspect ?? 16 / 9) + height / 2
 			)
 				report(id, 'may be outside the shot.', obj.position.parameter.Vec3);
-			else if (Math.abs(y) + height * 0.5 > slope * depth && Math.abs(y) > height * 0.2)
+			// Distance to the sloping left and right frustum planes, in world units.
+			else if (
+				aspect !== undefined &&
+				obj.shape.parameter.Int === 1 &&
+				id === subject &&
+				Math.abs(dot(point, right)) +
+					Math.min(...obj.size.parameter.Vec3) * 0.5 * Math.hypot(1, slope * aspect) >
+					slope * depth * aspect
+			)
+				report(id, 'may be cropped horizontally.', obj.position.parameter.Vec3);
+			else if (
+				obj.shape.parameter.Int === 10 &&
+				Math.abs(y) + height * 0.5 > slope * depth &&
+				Math.abs(y) > height * 0.2
+			)
 				report(id, 'may be cropped vertically.', obj.position.parameter.Vec3);
-			else if (height / (2 * slope * depth) < 0.12)
-				report(id, 'is under 12% of frame height. Move the camera closer.');
-			const blocker = obstruction(pose.objects.collection, origin, point, speed);
-			if (blocker) report(id, 'is blocked by ' + blocker + '. Move the terrain behind the path.');
+			else if (height / (2 * slope * depth) < (obj.shape.parameter.Int === 10 ? 0.12 : 0.03))
+				report(
+					id,
+					obj.shape.parameter.Int === 10
+						? 'is under 12% of frame height. Move the camera closer.'
+						: 'is under 3% of frame height. Check subject scale.'
+				);
+			const blocker = depth > 0 && obstruction(pose.objects.collection, origin, point, speed, obj);
+			if (blocker) report(id, 'is blocked by ' + blocker + '. Clear the camera sightline.');
 		}
 		return depth <= 0 ? null : Number((dot(point, right) / (slope * depth)).toFixed(3));
 	});
 }
 
-// An explicit screen direction is useful evidence only for a single move.
-// Keep this advisory and leave ambiguous, multi-action choreography to review.
-function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Proposal) {
-	const moves = proposal.actions.filter((a) => a.channel === 'position');
-	if (moves.length !== 1 || request.follow?.trim() === moves[0].target) return [];
+function screenDirection(request: Brief) {
 	const words = [request.description, ...request.cues.map((c) => c.motion)].join(' ');
 	const right = /\bleft[\s-]+to[\s-]+right\b/i.test(words);
 	const left = /\bright[\s-]+to[\s-]+left\b/i.test(words);
-	if (right === left) return [];
+	if (right === left || /\b(?:never|avoid|not|don't)\b[^.!?]*\b(?:left|right)\b/i.test(words))
+		return 0;
+	return right ? 1 : -1;
+}
+
+// An explicit screen direction is useful evidence only for a single move.
+function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Proposal) {
+	const moves = proposal.actions.filter((a) => a.channel === 'position');
+	if (moves.length !== 1 || request.follow?.trim() === moves[0].target) return [];
+	const direction = screenDirection(request);
+	if (!direction) return [];
+	const right = direction > 0;
 	const move = moves[0],
 		fps = request.fps ?? 60;
 	if (request.cues.some((c) => c.cut && c.at > move.start && c.at < move.end)) return [];
@@ -576,7 +640,22 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 				end +
 				'.'
 		];
-	if ((b - a) * (right ? 1 : -1) > 0.001) return [];
+	if ((b - a) * direction > 0.001) {
+		const opening = request.cues.find((c) => Math.round(c.at * fps) === start);
+		const side = opening?.scene
+			.match(/\bstarts? (?:on (?:the )?)?(left|right)\b/i)?.[1]
+			.toLowerCase();
+		if (side === (right ? 'left' : 'right') && a * direction >= -0.02)
+			return [
+				move.target +
+					' must start on the ' +
+					side +
+					' of frame ' +
+					start +
+					'. Fit the whole path in the opening view.'
+			];
+		return [];
+	}
 	return [
 		move.target +
 			' at frames ' +
@@ -593,14 +672,100 @@ function directionWarnings(request: Parameters<typeof prepare>[0], proposal: Pro
 	];
 }
 
+// On a revision only, solve a simple wide shot locally when the model
+// still projects the motion backwards. Leave the path and any cut intact.
+export function reframeMove<P extends Proposal>(
+	request: Parameters<typeof prepare>[0],
+	proposal: P
+) {
+	const direction = screenDirection(request);
+	const [cue, next] = request.cues;
+	const [move] = proposal.actions;
+	if (
+		!request.previous ||
+		!direction ||
+		request.follow?.trim() ||
+		request.roll ||
+		proposal.objects.length !== 1 ||
+		proposal.actions.length !== 1 ||
+		move.channel !== 'position' ||
+		!cue ||
+		!/^\s*(?:wide(?: shot)?[.]?)?\s*$/i.test(cue.camera) ||
+		/\b(camera|eye|target|pan|track|orbit|dolly|overhead|angle|locked|fov)\b/i.test(
+			request.description + ' ' + cue.scene
+		) ||
+		(next && (!next.cut || move.end > next.at))
+	)
+		return;
+	const { from, to } = move;
+	const dx = to[0] - from[0],
+		dz = to[2] - from[2];
+	const span = Math.hypot(dx, dz);
+	if (span < 0.01) return;
+	const target = from.map((v, i) => (v + to[i]) / 2);
+	const shot = proposal.cameras.find((c) => c.cue === 0)!;
+	const aspect = request.frameSize ? request.frameSize.width / request.frameSize.height : 16 / 9;
+	const radius = Math.hypot(...proposal.objects[0].size) / 2;
+	const halfHeight = Math.max((span / 2 + radius) / aspect, Math.abs(to[1] - from[1]) / 2 + radius);
+	const distance = radius + (1.12 * halfHeight) / Math.tan((shot.fov * Math.PI) / 360);
+	// +Y is up. Project the path onto camera right, reversing for leftward motion.
+	const eye = [
+		target[0] + (direction * dz * distance) / span,
+		target[1],
+		target[2] - (direction * dx * distance) / span
+	];
+	if (eye.some((n) => !Number.isFinite(n) || Math.abs(n) > 1000)) return;
+	return {
+		...proposal,
+		cameras: proposal.cameras.map((c) => (c.cue === 0 ? { ...c, eye, target } : c))
+	};
+}
+
+function assessCues(request: Parameters<typeof prepare>[0], proposal: Proposal, draft: Draft) {
+	const cache = new Map<number, { eye: number[]; target: number[]; fov: number }>();
+	return cueWarnings(request, proposal, request.fps ?? 60, (frame) => {
+		const prior = cache.get(frame);
+		if (prior) return prior;
+		// The first layer owns the camera. Skip object motion when checking only the lens and orientation.
+		const settings = {
+			camera: {
+				folder: params({
+					eye: { Vec3: [0, 0, 0] },
+					target: { Vec3: [0, 0, 0] },
+					fov: { Float: 0 },
+					shake_clock: { Vec3: [0, 0, 0] }
+				})
+			},
+			objects: { collection: [] }
+		};
+		const { eye, target, fov } = evaluatePose(
+			{ ...draft, layers: [draft.layers[0]] },
+			frame,
+			settings
+		).camera.folder;
+		const view = {
+			eye: eye.parameter.Vec3,
+			target: target.parameter.Vec3,
+			fov: fov.parameter.Float
+		};
+		cache.set(frame, view);
+		return view;
+	});
+}
+
 function analyzeShots(
 	request: Parameters<typeof prepare>[0],
 	proposal: Proposal,
 	frames: number[],
 	draft: Draft
 ) {
+	const movers = new Set(
+		proposal.actions.filter((a) => a.channel === 'position').map((a) => a.target)
+	);
+	const subject = request.follow?.trim() || (movers.size === 1 ? [...movers][0] : undefined);
 	const ids = [
 		...new Set([
+			...(subject ? [subject] : []),
 			...proposal.objects.filter((o) => o.shape === 'traveler').map((o) => o.id),
 			...proposal.actions
 				.filter((a) => a.channel === 'position' || a.channel === 'passing')
@@ -634,11 +799,40 @@ function analyzeShots(
 				seen.add(id + message);
 			},
 			request.background_speed,
-			request.frameSize ? request.frameSize.width / request.frameSize.height : undefined
+			request.frameSize ? request.frameSize.width / request.frameSize.height : undefined,
+			subject
 		);
 	});
 	const screenX = Object.fromEntries(ids.map((id, i) => [id, positions.map((row) => row[i])]));
 	return { issues, screenX };
+}
+
+function checkDraft(
+	request: Parameters<typeof prepare>[0],
+	proposal: Proposal,
+	frames: number[],
+	draft: Draft,
+	project = false
+) {
+	const inspect =
+		project ||
+		request.follow?.trim() ||
+		proposal.objects.some((o) => o.shape === 'traveler') ||
+		proposal.actions.some((a) => a.channel === 'position');
+	const { issues, screenX } = inspect
+		? analyzeShots(request, proposal, frames, draft)
+		: { issues: [], screenX: undefined };
+	const warnings = [
+		...routingWarnings(proposal),
+		...issues,
+		...directionWarnings(request, proposal),
+		...assessCues(request, proposal, draft),
+		...stageWarnings(request, proposal),
+		...floorWarnings(proposal)
+	]
+		.slice(0, 12)
+		.map((message) => message.slice(0, 200));
+	return { warnings, screenX };
 }
 
 export function planRequest(request: Parameters<typeof prepare>[0]) {
@@ -648,18 +842,10 @@ export function planRequest(request: Parameters<typeof prepare>[0]) {
 	const input = JSON.parse(prompt.input);
 	try {
 		const draft = compiled(previous, request, request.fps ?? 60);
-		const review =
-			frames ??
-			(previous.objects.some((o) => o.shape === 'traveler')
-				? reviewFrames(request, draft.layers, request.fps ?? 60)
-				: []);
-		const { issues, screenX } = analyzeShots(request, previous, review, draft);
+		const review = frames ?? reviewFrames(request, draft.layers, request.fps ?? 60);
+		const { warnings, screenX } = checkDraft(request, previous, review, draft, !!frames);
 		if (frames && screenX) input.screenX = screenX;
-		input.repair.diagnostics = [
-			...issues,
-			...directionWarnings(request, previous),
-			...input.repair.diagnostics
-		].slice(0, 12);
+		input.repair.diagnostics = warnings;
 	} catch (error) {
 		input.repair.diagnostics.unshift(
 			error instanceof Error ? error.message.slice(0, 200) : 'Invalid scene.'

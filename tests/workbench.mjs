@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 
 const live = process.argv.slice(3).find((a) => !a.startsWith('--'));
+const automatic = !!live && process.argv.includes('--auto');
 const progress = !live && process.argv.includes('--progress');
 const model = live || 'fixture/small';
 let stage = 'startup';
@@ -36,7 +37,7 @@ const server = createServer(async (req, res) => {
 	assert.equal(payload.model, model);
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) {
-		assert(['visual', 'lens review', 'camera revision'].includes(stage));
+		assert(['visual', 'lens review', 'camera revision', 'auto-visual'].includes(stage));
 		assert.equal(content.length, 2);
 		images.push(content[0].image_url.url);
 	}
@@ -48,7 +49,7 @@ const server = createServer(async (req, res) => {
 		await delay(stage === 'visual' ? 1400 : 1100);
 	const output =
 		'lens' in input
-			? { fov: 64 }
+			? { fov: stage === 'auto-enamel' && !input.previous ? 10 : 64 }
 			: {
 					script: '',
 					objects: [
@@ -83,6 +84,29 @@ const server = createServer(async (req, res) => {
 									}
 								]
 				};
+	if (stage === 'auto-cancel' && input.repair) return;
+	if (stage === 'auto-direction') output.cameras[0].eye[2] = 8;
+	if (stage === 'auto-visual' && input.repair) output.cameras[1].fov = 62;
+	if (['auto-text', 'auto-limit', 'auto-worse', 'auto-cancel'].includes(stage)) {
+		if (!input.repair) {
+			// A valid shot that misses the second cue and hides the ball behind a wall.
+			output.actions[0].end = 21;
+			output.objects.push({
+				id: 'panel',
+				shape: 'box',
+				position: [-1, 2, -3],
+				rotation: [0, 0, 0],
+				size: [4, 4, 0.2],
+				color: [0, 0, 1]
+			});
+			output.cameras[1].eye[0] = 10;
+			output.cameras[1].target[0] = 10;
+		} else if (stage === 'auto-worse') {
+			output.actions[0].target = 'missing';
+		} else if (input.repair.previous.objects.length === 2) {
+			output.actions[0].end = 21;
+		}
+	}
 	if (stage === 'camera revision') {
 		assert.match(payload.messages[0].content, /camera-only changes/);
 		output.objects = [];
@@ -186,6 +210,10 @@ try {
 	await refresh();
 	assert.equal(child(providers, 'provider').data.param.value.Enum, 'lm_studio');
 	const local = child(providers, 'lm_studio');
+	if (automatic && process.argv.includes('--skip-reasoning')) {
+		proof.skipReasoning = true;
+		await set(child(local, 'skip_reasoning'), { Bool: true });
+	}
 	if (!live) {
 		server.listen(0, '127.0.0.1');
 		await once(server, 'listening');
@@ -210,6 +238,8 @@ try {
 	const items = (parent, type) =>
 		children(parent).filter((n) => n.node_type === 'golden.timeline.' + type);
 	const cues = () => items(child(node(seq.uuid), 'cues'), 'cue');
+	const cutCue = () =>
+		cues().find((c) => child(child(c, 'extension_settings'), 'cut').data.param.value.Bool);
 	const layers = () => items(node(seq.uuid), 'clips');
 	const objects = () => children(child(settings(media), 'objects'));
 	const original = objects()[0].uuid;
@@ -299,7 +329,7 @@ try {
 		assert.equal(layers().length, 0);
 		stage = 'disclosure';
 		await open(media);
-		await set(child(child(cues()[1], 'extension_settings'), 'camera'), { Str: 'Near shot' });
+		await set(child(child(cutCue(), 'extension_settings'), 'camera'), { Str: 'Near shot' });
 		await button('Generate').click();
 		await dialog.getByText(/media or provider changed/).waitFor();
 		assert.equal(calls.length, 1);
@@ -368,7 +398,7 @@ try {
 		);
 		assert.match(denial, /Review images do not match/);
 		assert.equal(calls.length, countBefore);
-		await set(child(child(cues()[1], 'extension_settings'), 'camera'), { Str: 'Closer shot' });
+		await set(child(child(cutCue(), 'extension_settings'), 'camera'), { Str: 'Closer shot' });
 		await button('Apply changes').click();
 		await dialog.getByText(/Extension inputs changed/).waitFor();
 		await button('Close').click();
@@ -394,14 +424,27 @@ try {
 		await set(sharing(), { Bool: true });
 	}
 	stage = live ? 'live' : 'repair';
+	if (automatic) {
+		proof.requestedControls = 'Ball color and size, position endpoints and camera FOV';
+		await set(child(child(settings(media), 'directions'), 'adjustable'), {
+			Str: proof.requestedControls
+		});
+	}
 	await open(media);
 	const disclosure = await dialog.innerText();
 	assert(
 		disclosure.includes('Ball starts on the left.') && disclosure.includes('18.00 s'),
 		disclosure
 	);
+	if (automatic) await dialog.getByLabel('Auto-correct').selectOption({ label: 'Up to 1 pass' });
+	const started = performance.now();
 	await button('Generate').click();
 	await review();
+	if (automatic) {
+		proof.firstReviewSeconds = (performance.now() - started) / 1000;
+		proof.draftReview = await dialog.innerText();
+		await writeFile(path.join(root, 'first.json'), JSON.stringify(proof, null, 2));
+	}
 	if (!live) {
 		assert.equal(await button('Apply changes').count(), 0);
 		assert.equal(await button('Request repair').count(), 1);
@@ -458,6 +501,10 @@ try {
 	assert.equal(images.length, 0);
 	stage = 'visual';
 	revisions.push(await dialog.innerText());
+	if (automatic) {
+		const consent = dialog.getByRole('checkbox', { name: /Allow Review frames/ });
+		if (await consent.count()) await consent.check();
+	}
 	await button('Review frames').click();
 	if (progress) {
 		await dialog.getByAltText('Previous draft').waitFor({ timeout: 2000 });
@@ -471,12 +518,18 @@ try {
 		await review();
 	}
 	const after = await save('after');
+	if (automatic) proof.totalSeconds = (performance.now() - started) / 1000;
 	const finalPixels = await pixels();
 	assert(
 		finalPixels.every((p) => p.redPixels > 30),
 		JSON.stringify(finalPixels)
 	);
 	assert(finalPixels[0].centerX + 8 < finalPixels[4].centerX, JSON.stringify(finalPixels));
+	if (automatic)
+		assert(
+			finalPixels[0].centerX < 198 && finalPixels[4].centerX < 400,
+			JSON.stringify(finalPixels)
+		);
 	if (!live) {
 		assert.deepEqual(images, [before]);
 		assert.equal(initialPixels[0].redPixels, 0);
@@ -511,6 +564,14 @@ try {
 	assert.equal(child(objects()[0], 'shape').data.param.value.Int, 1);
 	const [red, green, blue] = child(objects()[0], 'color').data.param.value.Color;
 	assert(red > green && red > blue);
+	if (automatic) {
+		proof.controlValues = {
+			size: child(objects()[0], 'size').data.param.value.Vec3,
+			color: [red, green, blue],
+			fov: child(child(settings(media), 'camera'), 'fov').data.param.value.Float
+		};
+		assert(proof.controlValues.size.every((n) => n > 0) && proof.controlValues.fov > 0);
+	}
 	assert.deepEqual(count, [3, 1]);
 	const clip = items(layers()[1], 'clip')[0];
 	const track = children(child(child(clip, 'extension_settings'), 'tracks'))[0];
@@ -608,6 +669,95 @@ try {
 		assert.equal(items(layers()[1], 'clip')[0].uuid, clip.uuid);
 		proof.cases[0].regenerationUndo = true;
 		proof.cases[0].retainedSettings = true;
+		proof.automatic = {};
+		const auto = dialog.getByLabel('Auto-correct');
+		const startAuto = async (name, passes) => {
+			stage = name;
+			const start = calls.length;
+			await open(media);
+			await auto.selectOption({ label: 'Up to ' + passes + (passes === 1 ? ' pass' : ' passes') });
+			await button('Generate').click();
+			return start;
+		};
+		for (const name of ['auto-limit', 'auto-text', 'auto-worse']) {
+			const start = await startAuto(name, name === 'auto-limit' ? 1 : 5);
+			await dialog.getByText(/Automatic correction ·/).waitFor({ timeout: 30000 });
+			const requests = calls.slice(start);
+			const diagnostics = requests.slice(1).map((c) => c.repair.diagnostics);
+			assert.equal(requests.length, name === 'auto-text' ? 3 : 2);
+			assert(!requests.some((r) => r.frames));
+			assert.match(diagnostics[0].join(' '), /blocked by panel/);
+			assert.match(diagnostics[0].join(' '), /outside the shot/);
+			assert.match(diagnostics[0].join(' '), /move by 18s/);
+			const status = await dialog.innerText();
+			assert.equal(await button('Apply changes').count(), 1);
+			if (name === 'auto-worse') {
+				assert.match(status, /previous valid proposal/);
+				assert.equal(await button('Review frames').count(), 1);
+				assert.equal(await button('Request repair').count(), 0);
+				assert.equal((await pixels())[0].redPixels, 0);
+			} else if (name === 'auto-limit') {
+				assert.match(status, /1 unresolved/);
+				assert.equal(await button('Request repair').count(), 1);
+			} else {
+				assert.match(status, /2 passes · No reported issues/);
+				assert.equal(diagnostics[1].length, 1);
+				assert((await pixels()).every((p) => p.redPixels > 30));
+				await dialog.screenshot({ path: path.join(root, 'auto.png') });
+			}
+			proof.automatic[name] = { diagnostics, status };
+			await save(name);
+			await button('Cancel').click();
+			await closed();
+		}
+		const wrongWay = await startAuto('auto-direction', 1);
+		await until(() => calls.length > wrongWay);
+		assert.equal(calls[wrongWay].cues[0].camera, 'Wide shot');
+		await dialog.getByText(/Automatic correction · 1 pass · No reported issues/).waitFor();
+		const repaired = await pixels();
+		assert(repaired[0].centerX + 8 < repaired[4].centerX);
+		assert(repaired.every((p) => p.redPixels > 30));
+		assert.match(await dialog.innerText(), /Reframed the opening camera locally/);
+		assert.equal(calls.length, wrongWay + 2);
+		proof.automatic.reframe = {
+			pixels: repaired,
+			diagnostics: calls.at(-1).repair.diagnostics,
+			status: await dialog.innerText()
+		};
+		await save('reframed-locally');
+		await button('Cancel').click();
+		await closed();
+		const cancelled = await startAuto('auto-cancel', 2);
+		await until(() => calls.length === cancelled + 2);
+		await button('Cancel').click();
+		await closed();
+		assert.equal(images.length, 2);
+		proof.automatic.cancelled = true;
+		stage = 'auto-visual';
+		await open(media);
+		await button('Generate').click();
+		await review();
+		const first = await save('auto-visual-first');
+		const approval = dialog.getByRole('checkbox', { name: /Allow Review frames/ });
+		assert(!(await approval.isChecked()));
+		await approval.check();
+		await button('Review frames').click();
+		await dialog.getByText(/Visual review · 2 passes/).waitFor({ timeout: 30000 });
+		const last = await save('auto-visual-last');
+		assert.notEqual(first, last);
+		assert.deepEqual(images.slice(2), [first, last]);
+		assert.equal(await button('Review frames').count(), 0);
+		proof.automatic.visual = { exactSheets: 2, status: await dialog.innerText() };
+		await button('Cancel').click();
+		await closed();
+		await refresh();
+		assert.equal(objects()[0].uuid, replacement);
+		assert.deepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
+		const approved = images.slice(2);
+		assert.equal(approved.length, 2);
 		stage = 'enamel';
 		const enamel = await create('enamel');
 		const lens = () => child(child(settings(enamel), 'camera'), 'lens').data.param.value.Float;
@@ -635,9 +785,21 @@ try {
 		stage = 'lens review';
 		await button('Review frames').click();
 		await review();
-		assert.deepEqual(images, [before, originalSheet, lensSheet]);
+		assert.deepEqual(images, [before, originalSheet, ...approved, lensSheet]);
 		assert.deepEqual(calls.at(-1).previous, { fov: 64 });
 		assert.equal(await button('Review frames').count(), 0);
+		await button('Cancel').click();
+		await closed();
+		stage = 'auto-enamel';
+		await open(enamel);
+		await auto.selectOption({ label: 'Up to 5 passes' });
+		const mark = calls.length;
+		await button('Generate').click();
+		await dialog.getByText(/Automatic correction · 1 pass · No reported issues/).waitFor();
+		assert.equal(calls.length, mark + 2);
+		assert.deepEqual(calls.at(-1).previous, { fov: 10 });
+		assert.equal(await button('Review frames').count(), 0);
+		proof.automatic.enamel = { requests: 2, status: await dialog.innerText() };
 		await button('Cancel').click();
 		await closed();
 		proof.cases.push({

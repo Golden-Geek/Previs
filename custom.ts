@@ -1,6 +1,6 @@
 import { type Brief, type Proposal, stageRequests } from './generation.ts';
 import { channels, vocabulary } from './library.ts';
-import { composeGeneration, planRequest, sampleGeneration } from './materialize.ts';
+import { composeGeneration, planRequest, sampleGeneration, reframeMove } from './materialize.ts';
 
 type Bake = { bake(source: string, input: unknown): Promise<unknown> };
 type Additions = Pick<Proposal, 'objects' | 'actions'>;
@@ -188,6 +188,24 @@ function canReuseScene(request: Request) {
 	);
 }
 
+function structured<P extends Draft>(request: Request, proposal: P) {
+	const draft = composeGeneration({ request, result: { proposal } });
+	if (draft.issues.length || !draft.warnings.length || !request.previous) return draft;
+	const revised = reframeMove(request, proposal);
+	if (!revised) return draft;
+	const checked = composeGeneration({ request, result: { proposal: revised } });
+	if (
+		checked.issues.length ||
+		checked.warnings.length >= draft.warnings.length ||
+		checked.warnings.some((w) => !draft.warnings.some((prior) => prior === w))
+	)
+		return draft;
+	return {
+		...checked,
+		summary: checked.summary + ' Reframed the opening camera locally for screen direction.'
+	};
+}
+
 export async function composeScript<P extends Draft>(
 	{ request, result }: { request: Request; result: { proposal: P } },
 	scripts?: Bake
@@ -203,14 +221,14 @@ export async function composeScript<P extends Draft>(
 		!result.proposal.actions.length
 	) {
 		const proposal = { ...result.proposal, objects: previous.objects, actions: previous.actions };
-		return composeGeneration({ request, result: { proposal } });
+		return structured(request, proposal);
 	}
 	const proposal =
 		result.proposal.script?.trim() === '=' && previous?.baked && previous.script
 			? { ...result.proposal, script: previous.script }
 			: result.proposal;
 	const { script } = proposal;
-	if (!script?.trim()) return composeGeneration({ request, result: { proposal } });
+	if (!script?.trim()) return structured(request, proposal);
 	const reject = (scriptIssue: string) => ({
 		proposal: { ...proposal, scriptIssue },
 		issues: [scriptIssue],

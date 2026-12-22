@@ -1,6 +1,6 @@
-# Previs 0.13.0
+# Previs 0.14.0
 
-Install [Previs](dist/Previs-0.13.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.10` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.14.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.10` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -39,7 +39,15 @@ The generation dialog shows elapsed time while the model works. After two simila
 
 The app renders up to eight frames locally, including action samples and pairs around camera cuts. Select **Enlarge frames** to inspect the sheet. Check the motion direction, framing, layer names, block counts and warnings.
 
-Previs checks sampled shots for a traveler who appears very small, vertically cropped, outside the shot or obscured by unrotated terrain. For some framing problems the warning includes the traveler's position in meters at that frame. These checks are approximate. Inspect the sheet for other occluders. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
+### Check and correct a draft
+
+Previs checks each draft locally. Set **Auto-correct** before generating to let the app send the proposal and diagnostics back for up to five text-only corrections. It starts off. **Direction → Review rounds** can reduce the limit further. A clean report ends text correction. If the next attempt fails or leaves as many warnings, the previous valid proposal stays available. You still decide whether to apply it.
+
+Use explicit camera cues such as “Turn right 90 degrees” at the start of the move and “FOV 41” at the end. Previs compares the camera heading across those cues and checks whether a cut actually changes the camera. “Move ball by the next cue” checks for a position change and a deadline. Use object IDs when several objects move.
+
+On a revision, Previs can reframe a simple wide shot locally when a single subject moves left to right or right to left. It fits the opening camera to the motion path and the frame ratio, then checks the result again. This leaves the object, track, timing and subsequent cut in place. The review identifies a local camera change. Explicit camera constraints, tracking and more complex moves still need model or manual corrections.
+
+Previs samples framing and sightlines for travelers, a tracked subject or a single moving object. It checks for subjects outside the shot, very small subjects, vertical cropping of travelers and obstructions by unrotated terrain or boxes. The measurements are approximate. Inspect the sheet for partial occlusion, other shapes and complex choreography. A world-only channel such as Sun or a camera-only Roll action with an undeclared target is routed to its sole destination and listed in the warnings. Conflicts with declared objects still require repair.
 
 English directions naming a flock, grove, ridge or cloudbank help Previs check whether a group appeared. Ask to “animate the sun” to check for changes to the built-in light direction. These text checks can miss synonyms or misunderstand a request. They suggest corrections and leave the proposal editable.
 
@@ -48,6 +56,7 @@ For visual review of a structured scene, the model can return all camera shots a
 - **Request repair** sends directions, the previous proposal and diagnostics without images.
 - **Visual review** is off by default. To ask for visual feedback, enable **Direction → Visual review** before generating. Then select **Review frames** to send the displayed sheet as one JPEG along with the proposal and directions. Choose a vision-capable model for this step. The package supplies frame numbers and projected positions of moving objects. Review the revised sheet yourself. A model can miss mistakes.
 - **Review rounds** limits both kinds of requests together. It defaults to two. Set it to zero for local preview only after generation. The dialog reports cumulative token use.
+- **Review frames** normally sends only the displayed sheet. To let the model inspect its revisions as well, tick the checkbox showing the destination and maximum additional sheets before clicking **Review frames**. This permission applies only to that chain of revisions. An unchanged proposal stops the loop.
 - **Apply changes** replaces the camera pose, objects and clip layers in one undo step. Directions, cues and render settings remain in place. **Cancel** discards the proposal.
 
 Changing Visual review while a proposal is open invalidates the request. Close the dialog and generate again with the new setting. With sharing off, you can still enlarge frames, request text repairs and apply changes.

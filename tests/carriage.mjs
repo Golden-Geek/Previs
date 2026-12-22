@@ -331,17 +331,25 @@ try {
 		assert.equal(proof.authored.curveEdits, 1);
 	}
 	await save();
-	const sample = async (n, label) => {
+	const sample = async (n, label, ready = () => true) => {
 		await seek(ref, n);
 		let attempts = 0;
-		await check(ref, label, () => ++attempts >= 3);
+		await check(ref, label, (measurement) => ++attempts >= 3 && ready(measurement));
 	};
 	for (const n of [0, 300, 600, 660, 720, 865, 1079]) await sample(n, 'frame-' + n);
 	await set(camera('shake'), { Float: 0 });
-	await sample(865, 'steady');
+	// Preview refresh is asynchronous. Wait for the changed pose before
+	// comparing exact JPEG hashes, including after reloading the project.
+	const same = (name, value) => JSON.stringify(proof.samples[name]) === JSON.stringify(value);
+	const reference = !model || controlled;
+	await sample(865, 'steady', (value) => !reference || !same('frame-865', value));
 	await set(camera('shake'), { Float: 0.31 });
 	await set(camera('shake_speed'), { Float: 2.3 });
-	await sample(865, 'faster');
+	await sample(
+		865,
+		'faster',
+		(value) => !reference || (!same('steady', value) && !same('frame-865', value))
+	);
 	if (!model) proof.scenery = await checkScenery(scene, ref, settings, sample);
 	await post('project-new', {});
 	await post('project-load', { path: project });
@@ -352,7 +360,7 @@ try {
 	assert.equal(child(child(settings(), 'world'), 'background_speed').data.param.value.Float, 100);
 	assert.equal(camera('shake').data.param.value.Float, 0.31);
 	assert.equal(camera('shake_speed').data.param.value.Float, 1.15);
-	await sample(865, 'reopened');
+	await sample(865, 'reopened', (value) => same('frame-865', value));
 	proof.cameraSamples = {};
 	for (const label of ['frame-865', 'steady', 'faster', 'reopened']) {
 		const bytes = await readFile(path.join(root, label + '.jpg'));

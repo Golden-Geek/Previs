@@ -20,6 +20,27 @@ test('reviewing a large shot out of order matches independent frame samples', ()
 	assert.deepEqual(project([0]), initial);
 });
 
+test('check staged yaw and lens against a timed camera turn and feed back both measurements', () => {
+	const request = { seed: 42, cues, duration: 18, description, fps: 60 };
+	const proposal = carriage();
+	proposal.cameras[2].target = [-4, 1.58, -0.2];
+	proposal.cameras[2].fov = 65;
+	const result = composeGeneration({ request, result: { proposal } });
+	assert.match(result.warnings[0], /10s to 12s needs a 90 degree right turn.*yaw -90/);
+	assert.match(result.warnings[1], /FOV 41.*720/);
+	for (const frames of [undefined, result.reviewFrames]) {
+		const payload = JSON.parse(
+			planRequest({ ...request, previous: proposal, reviewFrames: frames }).input
+		);
+		assert.deepEqual(payload.repair.diagnostics, result.warnings);
+	}
+	const cut = { ...request, cues: cues.map((c, i) => ({ ...c, cut: i === 2 })) };
+	assert.match(
+		composeGeneration({ request: cut, result: { proposal: carriage() } }).warnings[0],
+		/incoming cut/
+	);
+});
+
 test('a seated observer turns exactly right at ten seconds while the countryside passes', () => {
 	const request = { seed: 42, cues, duration: 18, description, fps: 60 };
 	const proposal = carriage();

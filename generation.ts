@@ -152,6 +152,9 @@ function stageAdvice(requested: ReturnType<typeof stageRequests>) {
 export function stageWarnings(brief: Brief, proposal: Proposal) {
 	const requested = stageRequests(brief);
 	const warnings: string[] = [];
+	const id = namedSubject(brief);
+	if (id && !proposal.objects.some((o) => o.id === id))
+		warnings.push('Use the requested object id "' + id + '" and update its action targets.');
 	if (requested.passing && !proposal.actions.some((a) => a.channel === 'passing'))
 		warnings.push(
 			'Check the exterior motion. Only the passing channel uses Background speed (km/h).'
@@ -181,6 +184,17 @@ export function stageWarnings(brief: Brief, proposal: Proposal) {
 			'The sun direction stays fixed. Animate target "world", channel "sun" with changing direction vectors.'
 		);
 	return warnings;
+}
+
+// An explicit ID on one named subject makes later selection and editing predictable.
+function namedSubject(brief: Brief) {
+	const ids = [
+		...brief.description.matchAll(
+			/\b(?:named|with id)\s+["']?([a-z][a-z0-9_-]{0,31})["']?(?=\s|[.,!]|$)/gi
+		)
+	];
+	if (ids.length !== 1 || ['world', 'camera'].includes(ids[0][1])) return;
+	return ids[0][1];
 }
 
 function ratio(width: number, height: number) {
@@ -266,6 +280,7 @@ export function prepare(
 				: ''),
 		input: JSON.stringify({
 			description: brief.description.trim(),
+			requestedObjectId: namedSubject(brief),
 			...(adjustable && { adjustable }),
 			...(brief.frameSize && {
 				frameSize: brief.frameSize,
