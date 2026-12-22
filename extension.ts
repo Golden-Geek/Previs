@@ -138,7 +138,16 @@ const proposal = schema.record([
 ]);
 const frame = schema.integer(0, 86400000);
 const reviewFrames = schema.list(frame, 8, 1);
+const references = schema.list(
+	schema.record([
+		schema.field('caption', schema.string(131072)),
+		schema.field('at', schema.number(0, 86400), false)
+	]),
+	8,
+	1
+);
 const brief = schema.record([
+	schema.field('references', references, false),
 	schema.field(
 		'frameSize',
 		schema.record([
@@ -359,6 +368,7 @@ const focusFields = ['position', 'rotation', 'size', 'color', 'roughness', 'emis
 const focusNames = ['position', 'rotation', 'size', 'color', 'roughness', 'emission', 'from', 'to'];
 const numbers = schema.list(schema.number(-1000000, 1000000), 4, 1);
 const focusInput = schema.record([
+	schema.field('references', references, false),
 	schema.field('prompt', schema.string(8192)),
 	schema.field(
 		'rows',
@@ -405,7 +415,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.15.0',
+	version: '0.16.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -440,7 +450,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 11 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 12 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -474,7 +484,7 @@ export default defineExtension({
 						schema.record([
 							schema.field('instructions', schema.string(2048)),
 							schema.field('input', schema.string(131072)),
-							schema.field('imageCount', schema.integer(0, 0))
+							schema.field('imageCount', schema.integer(0, 8))
 						])
 					)
 				},
@@ -509,13 +519,13 @@ export default defineExtension({
 					id: 'prepare',
 					handler: 'prepare',
 					scope,
-					budget,
+					budget: focusBudget,
 					input: schema.document(brief),
 					output: schema.document(
 						schema.record([
 							schema.field('instructions', schema.string(8192)),
-							schema.field('input', schema.string(49152)),
-							schema.field('imageCount', schema.integer(0, 1))
+							schema.field('input', schema.string(131072)),
+							schema.field('imageCount', schema.integer(0, 8))
 						])
 					)
 				},
@@ -1568,6 +1578,7 @@ export default defineExtension({
 				output: 'triangles',
 				editor: 'stage',
 				generation: {
+					referenceImages: true,
 					focus: {
 						service: focusKey,
 						collection: ['objects'],

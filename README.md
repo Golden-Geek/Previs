@@ -1,6 +1,6 @@
-# Previs 0.15.0
+# Previs 0.16.0
 
-Install [Previs](dist/Previs-0.15.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.11` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.16.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.12` and `golden.video.triangles@1`. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -33,7 +33,7 @@ Select **Generate with AI** on the media row. **Frame Ratio** starts at the curr
 
 In **What should be adjustable?**, list any controls you need. For example, enter “background speed, camera shake, seat color and luggage position”. Leave it blank if you have no specific requests. The model can provide additional controls. It uses existing parameters, named objects and animation tracks. A request for an unsupported control does not create a new parameter type.
 
-**Save settings** writes the directions and size to the media together. Undo reverses this edit. Check the destination and inputs, then select **Generate**. Editing directions alone sends nothing. The first request uses text and structured data only.
+**Save settings** writes the directions and size to the media together. Undo reverses this edit. Check the destination and inputs, then select **Generate**. Editing directions alone sends nothing. The first request uses text and structured data unless you attach and approve [visual references](#give-visual-directions).
 
 The generation dialog shows elapsed time while the model works. After two similar requests in the session it can estimate the wait for that model and action. The estimate can vary with the complexity of the shot. During a revision the previous draft stays visible. Once a candidate passes validation, you can watch the frame count and preview as the app renders.
 
@@ -61,6 +61,15 @@ For visual review of a structured scene, the model can return all camera shots a
 
 Changing Visual review while a proposal is open invalidates the request. Close the dialog and generate again with the new setting. With sharing off, you can still enlarge frames, request text repairs and apply changes.
 
+## Give visual directions
+
+1. Open **Generate with AI**. Save any changes to the prompt fields and frame size. For a partial change, choose **Edit selection**.
+2. Choose **Add references**. Import PNG, JPEG or WebP pictures or start a **New sketch** using the current frame ratio. You can combine up to eight images. Draw freehand or enter a short label before dragging a block or arrow. Each drawing has its own undo and redo.
+3. Add a caption to describe what matters. Leave time empty for general art direction, or enter seconds to tie an image to a moment. For example, label a block “door” and caption the drawing “Frame the door here when the camera finishes turning” at 12 seconds. The preview includes block and arrow labels, ink colors and normalized coordinates in the caption by default. Uncheck **Include block and arrow labels, colors and coordinates in caption** to send the drawing without these extra details.
+4. Choose **Done** and **Review & send**. Check the images, captions, times and selected model. Choose **Send with…** to approve this request. Use a vision-capable model. To stay text-only, choose **Back → Remove all**.
+
+References stay local in the open dialog until approval and are discarded on close. The model receives rasterized JPEGs at up to 1024 pixels per side. The original filenames and metadata stay local. Automatic text corrections omit references. Reviewing rendered frames has its own approval. Arrows are visual guidance and the model can misinterpret them. Check the proposal before applying it.
+
 ## Edit a selection with AI
 
 Select an object in the 3D Editor or a block in the Sequence Editor, then use **Generate with AI → Edit selection** on the media row. You can also start there with no selection. Filter the list, check the rows you want or type mentions. Checked rows and mentions are combined. Clear any rows you want to leave out.
@@ -69,7 +78,7 @@ Select an object in the 3D Editor or a block in the Sequence Editor, then use **
 - `Set emission to 2 on @group:lamps` addresses every object in that group.
 - `Change the end of @track:ball.Position to [3,1,0]` edits motion. If several blocks match, choose the rows by start time. Select tracks explicitly when an animation overrides a base value.
 
-Check **Values shared** before **Suggest changes**. Only the request and the selected rows go to the configured model. This mode sends no images or project identifiers. Review the old and new values, then **Apply selection** or **Revise request**. Undo restores the whole edit. A stale proposal requires a fresh request.
+Check **Values shared** before **Suggest changes**. Only the request, selected rows and any approved references go to the configured model. Project identifiers stay local. Review the old and new values, then **Apply selection** or **Revise request**. Undo restores the whole edit. A stale proposal requires a fresh request.
 
 You can adjust position, rotation, size, color, roughness, emission and motion endpoints. Existing manual key offsets still apply. Use the timeline for timing and the original procedural controls for clock, cycle and passing speed. Use full generation for new objects or a different scene structure.
 
@@ -188,6 +197,7 @@ node extensions/previs/tests/procedural.mjs .local-previs-traveler-live google/g
 node extensions/previs/tests/playback.mjs .local-previs-playback
 node extensions/previs/tests/grouping.mjs .local-previs-grouping
 node extensions/previs/tests/focus.mjs .local-previs-focus
+node extensions/previs/tests/references.mjs .local-previs-references
 node extensions/previs/tests/viewport.mjs .local-previs-viewport
 node extensions/previs/tests/workbench.mjs .local-previs-dialog --progress
 node extensions/previs/tests/workbench.mjs .local-previs-live google/gemma-4-12b-qat
