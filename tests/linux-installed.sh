@@ -46,6 +46,7 @@ if [[ $architecture != "$(dpkg --print-architecture)" ]]; then
     # Provide an X connection for software OpenGL without hiding Vulkan.
     # This exercises the same adapter selection as a regular installation.
     export LP_NUM_THREADS=2
+    export MAPGYVER_TEST_PREVIEW_TIMEOUT_MS=90000
     headless_display=(xvfb-run -a)
     # Keep separate headless evidence even when the emulated WebKit shell fails
     # to connect. Both checks are required for an installed pass.
