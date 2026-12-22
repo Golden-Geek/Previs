@@ -6,7 +6,7 @@ import {
 
 // Walk the *expected* clock slots. A stall may leave no schedule event at all.
 export function analyzePreview(
-	{ window: { firstSlot, slots }, extent },
+	{ window: { firstSlot, slots }, extent, scene, motionProbe },
 	{
 		frames,
 		schedule,
@@ -40,6 +40,14 @@ export function analyzePreview(
 		run = 0,
 		longestRun = 0;
 	const misses = [];
+	const frameCount = scene.duration * scene.fps;
+	const poses = new Set(),
+		motionMisses = [];
+	let prior,
+		held = 0,
+		longestHold = 0,
+		advances = 0;
+
 	for (let index = 0; index < slots; index++) {
 		const slot = firstSlot + index;
 		const entry = schedule.get(slot);
@@ -52,7 +60,13 @@ export function analyzePreview(
 			assert(!seen.has(key), 'each slot requires a distinct renderer submission');
 			seen.add(key);
 			counts.submitted++;
-			const { FrameCpu: cpu, Gpu: gpu, GpuPass: passes, Output: outputs } = frames.get(key);
+			const {
+				FrameCpu: cpu,
+				Gpu: gpu,
+				GpuPass: passes,
+				SourceUse: sources,
+				Output: outputs
+			} = frames.get(key);
 			if (cpu.wall) cpuMs.push(((cpu.wall.end - cpu.wall.begin) * 1000) / frequency);
 			let drawn = false;
 			if (gpu?.status === 'Valid') {
@@ -85,8 +99,26 @@ export function analyzePreview(
 			);
 			if (preview) {
 				counts.accepted++;
-				// For this fixture the CPU bakes animation into the plan's geometry data.
-				// Re-presenting the same plan revision cannot advance that motion.
+				// Frame-sampled geometry uses a one-based content key for each timeline
+				// frame. Match the retained row texture actually used by this submission.
+				const rows = sources.filter(
+					(s) =>
+						s.descriptor.format === 'Rgba32Float' && s.descriptor.extent.height === scene.objects
+				);
+				const frame = rows.length === 1 ? rows[0].sequence - 1 : -1;
+				if (!Number.isInteger(frame) || frame < 0 || frame >= frameCount) {
+					motionMisses.push({ index, reason: 'Missing source frame' });
+				} else {
+					poses.add(frame);
+					if (prior) {
+						const expected = (prior.frame + index - prior.index) % frameCount;
+						if (expected !== frame) motionMisses.push({ index, expected, frame });
+						else advances++;
+					}
+					held = frame === prior?.frame ? held + 1 : 1;
+					longestHold = Math.max(longestHold, held);
+					prior = { frame, index };
+				}
 				const revision = JSON.stringify(cpu.generation.identity);
 				revisions.add(revision);
 				run = revision === lastRevision ? run + 1 : 1;
@@ -114,8 +146,15 @@ export function analyzePreview(
 		intervalMs: distribution(intervalMs)
 	};
 	const failures = [];
-	if (revisions.size / slots < 0.999)
-		failures.push('Below 99.9% distinct plan revisions for CPU-sampled motion');
+	// The five-second independent probe can undersample the workbench, but
+	// advancing content keys alone must never pass with a held or blank image.
+	if (!(motionProbe?.changesPerSecond >= scene.fps * 0.9))
+		failures.push('Observed fewer than 90% of expected pixel changes');
+	if (
+		motionMisses.length / slots > 0.001 ||
+		poses.size < Math.floor(Math.min(frameCount, slots) * 0.999)
+	)
+		failures.push('Timeline source frames missed the 0.1% cadence limit');
 	if (misses.length / slots > 0.001)
 		failures.push('Over 0.1% of preview slots missed the presentation deadline');
 	if (counts.completePassQueries !== counts.submitted || cpuMs.length !== counts.submitted)
@@ -134,6 +173,13 @@ export function analyzePreview(
 		minLocalBudget,
 		...counts,
 		distinctPresentedRevisions: revisions.size,
+		motion: {
+			distinctFrames: poses.size,
+			advances,
+			longestHold,
+			misses: motionMisses.length,
+			firstMisses: motionMisses.slice(0, 20)
+		},
 		longestRepeatedPlanSlots: longestRun,
 		pending,
 		missed: misses.length,

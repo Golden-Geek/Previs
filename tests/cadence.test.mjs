@@ -4,7 +4,12 @@ import { analyzePreview } from './cadence-analysis.mjs';
 
 const extent = { width: 1920, height: 1080 };
 function fixture(slots = 3) {
-	const receipt = { extent, window: { firstSlot: 10, slots } };
+	const receipt = {
+		motionProbe: { changesPerSecond: 60 },
+		scene: { objects: 64, duration: 18, fps: 60 },
+		extent,
+		window: { firstSlot: 10, slots }
+	};
 	const frames = new Map(),
 		schedule = new Map();
 	for (let i = 0; i < slots; i++) {
@@ -16,6 +21,9 @@ function fixture(slots = 3) {
 			clock: { Qpc: { slot_end_qpc: end + 1 } }
 		});
 		frames.set('1/1/' + i, {
+			SourceUse: [
+				{ descriptor: { format: 'Rgba32Float', extent: { height: 64 } }, sequence: i + 1 }
+			],
 			FrameCpu: { generation: { identity: { revision: i } }, wall: { begin: 1, end: 3 } },
 			Gpu: {
 				status: 'Valid',
@@ -36,6 +44,7 @@ function fixture(slots = 3) {
 		});
 	}
 	return {
+		receipt,
 		frames,
 		schedule,
 		run: () => analyzePreview(receipt, { frames, schedule, frequency: 1000 })
@@ -66,15 +75,34 @@ test('include skipped, busy, late and rejected preview slots in the original win
 });
 test('repeating a rendered pose still fails when every submission is on time', () => {
 	const { run, frames } = fixture();
-	for (const { FrameCpu } of frames.values()) FrameCpu.generation.identity.revision = 42;
+	for (const { FrameCpu, SourceUse } of frames.values()) {
+		FrameCpu.generation.identity.revision = 42;
+		SourceUse[0].sequence = 1;
+	}
 	const proof = run();
 	assert.equal(proof.missed, 0);
 	assert.equal(proof.drawnAndPresented, 3);
 	assert.equal(proof.distinctPresentedRevisions, 1);
 	assert.equal(proof.longestRepeatedPlanSlots, 3);
-	assert.match(proof.failures[0], /distinct plan revisions/);
+	assert.match(proof.failures[0], /Timeline source frames/);
+	assert.equal(proof.motion.longestHold, 3);
 });
 
+test('one installed plan can advance through loop boundaries and skipped poses are detected', () => {
+	const { run, frames } = fixture();
+	for (const [i, { FrameCpu, SourceUse }] of [...frames.values()].entries()) {
+		FrameCpu.generation.identity.revision = 7;
+		SourceUse[0].sequence = [1080, 1, 2][i];
+	}
+	assert.deepEqual(run().failures, []);
+	frames.get('1/1/1').SourceUse[0].sequence = 8;
+	assert.equal(run().motion.misses, 2);
+});
+test('advancing frame identifiers do not mask a frozen preview', () => {
+	const { receipt, run } = fixture();
+	receipt.motionProbe.changesPerSecond = 0;
+	assert.match(run().failures[0], /pixel changes/);
+});
 test('small draws, missing queries and cached presentations cannot prove 1080p rendering', () => {
 	const { run, frames } = fixture();
 	frames.get('1/1/0').GpuPass[0].work.Render.width = 640;

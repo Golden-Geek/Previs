@@ -44,8 +44,13 @@ const receipt = {
 };
 const write = (name, object) =>
 	writeFile(path.join(directory, name + '.json'), JSON.stringify(object, null, 2) + '\n');
+const fold = process.env.MAPGYVER_TEST_FOLD;
 const native = await openInitialScreenDesktop(directory, {
-	launchArgs: ['--install-extension', archive],
+	launchArgs: [
+		'--install-extension',
+		archive,
+		...(fold ? ['--install-extension', path.resolve(fold)] : [])
+	],
 	watchdogMs: 240000,
 	environment: {
 		MAPGYVER_NATIVE_DIAGNOSTICS: trace,
@@ -124,8 +129,8 @@ function preview() {
 	};
 }
 // Use only the owned workbench window. GPU readback and JPEG encoding run outside the timed interval.
-async function motionProbe(source) {
-	const file = path.join(directory, 'motion.sha256');
+async function motionProbe(source, name = 'motion') {
+	const file = path.join(directory, name + '.sha256');
 	command(process.env.MAPGYVER_RECORDER_FFMPEG ?? 'ffmpeg', [
 		'-hide_banner',
 		'-v',
@@ -195,6 +200,80 @@ async function capture(name) {
 	);
 	return digest(bytes);
 }
+// Independent triangle package with no object texture. Its compute shader
+// reads the animated tint from a uniform and passes it through the storage pool.
+async function checkFold() {
+	const { reference } = await operation('edit', {
+		kind: 'CreateMediaByType',
+		media_type: 'blueprint::extensions::studio.fold:source',
+		label: 'Fold witness'
+	});
+	const { media } = reference;
+	await operation('edit', {
+		kind: 'ConfigureMediaResolution',
+		media,
+		size: { kind: 'Fixed', extent }
+	});
+	const { guard } = await operation('extensionInputs', {
+		media,
+		settings: [['paper', 'ink']],
+		cueFields: [['instruction']]
+	});
+	await operation('applyExtensionPatch', {
+		media,
+		guard,
+		settings: {},
+		layers: [
+			{
+				label: 'Tint',
+				fields: {},
+				clips: [
+					{
+						label: 'Wash',
+						startFrame: 0,
+						endFrame: 480,
+						fields: {
+							creases: {
+								collection: [
+									{
+										initial: { parameter: { Vec3: [0, 1, 0] } },
+										final: { parameter: { Vec3: [1, 0, 0] } }
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		]
+	});
+	const { nodes } = await post('snapshot', { scope: 'wholeGraph' });
+	const children = (parent) => parent.children.map((id) => nodes.find((n) => n.node_id === id));
+	const seq = children(nodes.find((n) => n.uuid === media)).find(
+		(n) => n.node_type === 'golden.timeline.sequence'
+	);
+	const control = (name, value) =>
+		set(
+			children(seq).find((n) => n.decl_id === name),
+			value
+		);
+	controls('Fold witness', '-Button');
+	await delay(500);
+	const start = await capture('green');
+	const source = preview();
+	await control('play', { Trigger: [] });
+	const motion = await motionProbe(source, 'fold');
+	await control('pause', { Trigger: [] });
+	await delay(400);
+	const paused = await capture('mixed');
+	assert.notEqual(start, paused);
+	await control('position_ms', { Float: 0 });
+	await delay(400);
+	assert.equal(await capture('rewound'), start, 'A manual seek restores the original tint');
+	assert(motion.changed > 80, 'A playing uniform should change the displayed tint');
+	return { archiveSha256: digest(await readFile(fold)), start, paused, motion, rewound: true };
+}
+
 try {
 	token = (await post('session', {})).token;
 	await post('project-load', { path: example });
@@ -279,6 +358,7 @@ try {
 		receipt[name] = await capture(name);
 	}
 	assert.notEqual(receipt.wall, receipt.door);
+	if (fold) receipt.fold = await checkFold();
 } finally {
 	try {
 		await native.close();
