@@ -6,6 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { animatedScene } from './animated-scene.mjs';
+import { checkAnnotations } from './annotations.mjs';
 import { materialize } from '../materialize.ts';
 
 const live = process.argv[3];
@@ -95,6 +96,7 @@ const draw = async (tool, points, label) => {
 	await button(tool).click();
 	if (label) await dialog.getByLabel('Mark label').fill(label);
 	const canvas = dialog.locator('canvas');
+	await canvas.scrollIntoViewIfNeeded();
 	const box = await canvas.boundingBox();
 	for (const [i, [x, y]] of points.entries()) {
 		await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: i ? 6 : 1 });
@@ -351,6 +353,31 @@ try {
 		await button('Send with 1 image').click();
 		await dialog.getByText(/media or provider changed/).waitFor();
 		assert.equal(calls.length, 5);
+		await cancel();
+		await set(child(local, 'model'), { Str: model });
+		stage = 'annotations';
+		result = { ...proposal, script: '' };
+		proof.annotations = await checkAnnotations({
+			media,
+			tile,
+			root,
+			open,
+			button,
+			draw,
+			done,
+			dialog,
+			cancel,
+			undo,
+			refresh,
+			snapshot,
+			calls,
+			post,
+			node,
+			child,
+			local,
+			set,
+			operation
+		});
 		proof.cases = [
 			'undo marks',
 			'redo marks',

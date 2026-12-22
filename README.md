@@ -1,6 +1,6 @@
-# Previs 0.21.0
+# Previs 0.22.0
 
-Install [Previs](dist/Previs-0.21.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.16`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.22.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
@@ -99,6 +99,15 @@ Changing Visual review while a proposal is open invalidates the request. Close t
 4. Choose **Done** and **Review & send**. Check the images, captions, times and selected model. Choose **Send with…** to approve this request. Use a vision-capable model. To stay text-only, choose **Back → Remove all**.
 
 References stay local in the open dialog until approval and are discarded on close. The model receives rasterized JPEGs at up to 1024 pixels per side. The original filenames and metadata stay local. Automatic text corrections omit references. Reviewing rendered frames has its own approval. Arrows are visual guidance and the model can misinterpret them. Check the proposal before applying it.
+
+### Draw on a camera frame
+
+1. Pause playback and open **Generate with AI → Add references**. Use **Playhead**, pick a cue, or enter a zero-based frame number. **Freeze frame** renders the output camera locally. It leaves the playhead where it was.
+2. Draw a **Move arrow** from the object. Its displacement moves the object's center in the camera plane. Adjust **Depth** to move closer or farther along the new viewing ray. Draw a **Scale box** around a box or sphere to fit it proportionally inside the drawn dimensions. Scaling keeps the center fixed.
+3. Check **Target**, the proposed values and the dashed outline. Selection takes priority. If the mark has no unique match, choose an object yourself. For complex shapes you can move their anchor. Passing scenery and directional lights have no fixed screen target here.
+4. Choose **Key at frame** for a correction on an active animation block. Leave it off to offset the base value and track endpoints. **Apply locally** uses the last mark and refreshes the picture. The app samples the edited frame again and checks the projected center and dimensions. Each local edit has its own Undo. These edits work without a configured model and remain in the project when you close the dialog.
+
+To give the marks to a model instead, use **Done → Review & send**. You can omit camera and target details from the caption. The preview outline and internal IDs stay local. The approval screen shows the exact marked picture and text. In **Edit selection**, the drawing is a reference for the model. Return to the full prompt to apply local transforms.
 
 ## Edit a selection with AI
 

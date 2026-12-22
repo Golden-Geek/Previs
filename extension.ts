@@ -1,5 +1,32 @@
 import { organize } from './folders';
 import { defineExtension, schema } from '@golden/sdk';
+import { frameGuides } from './guides';
+const guideNumber = schema.number(-1e12, 1e12);
+const lane = schema.list(guideNumber, 4, 4);
+const guideVector = schema.list(guideNumber, 3, 3);
+const guideInputs = schema.record([
+	schema.field('uniforms', schema.list(lane, 22)),
+	schema.field('rows', schema.list(schema.list(lane, 30), 128, 0))
+]);
+const guides = schema.record([
+	schema.field('eye', guideVector),
+	schema.field('target', guideVector),
+	schema.field('roll', guideNumber),
+	schema.field('fov', schema.number(1, 179)),
+	schema.field(
+		'items',
+		schema.list(
+			schema.record([
+				schema.field('form', schema.enum(['box', 'sphere', 'anchor', 'skip'])),
+				schema.field('center', guideVector),
+				schema.field('rotation', guideVector),
+				schema.field('size', guideVector)
+			]),
+			128,
+			0
+		)
+	)
+]);
 import { focusPrompt, validateFocus } from './focus';
 import { problems } from './generation';
 import { composeScript, sampleScript, prepareScript } from './custom';
@@ -508,7 +535,7 @@ const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.21.0',
+	version: '0.22.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -543,7 +570,7 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 16 },
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 17 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
 	],
 	permissions: [
@@ -557,7 +584,11 @@ export default defineExtension({
 	ui: [{ entry: 'guide.ts', path: 'ui/guide.js' }],
 	usesServices: [
 		{ owner, key: focusKey, methods: ['prepare', 'finish', 'compose-generation'] },
-		{ owner, key, methods: ['prepare', 'finish', 'compose-generation', 'sample-generation'] }
+		{
+			owner,
+			key,
+			methods: ['prepare', 'finish', 'compose-generation', 'sample-generation', 'frame-guides']
+		}
 	],
 	publishesServices: [
 		{
@@ -604,7 +635,7 @@ export default defineExtension({
 		{
 			owner,
 			key,
-			minor: 1,
+			minor: 2,
 			effect: 'readOnly',
 			cancellation: 'cancel',
 			methods: [
@@ -639,6 +670,14 @@ export default defineExtension({
 						schema.record([schema.field('request', brief), schema.field('result', finished)])
 					),
 					output: schema.document(composed)
+				},
+				{
+					id: 'frame-guides',
+					handler: 'frame-guides',
+					scope,
+					budget: { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 400 },
+					input: schema.document(guideInputs),
+					output: schema.document(guides)
 				},
 				{
 					id: 'sample-generation',
@@ -1737,6 +1776,7 @@ export default defineExtension({
 				editor: 'stage',
 				generation: {
 					referenceImages: true,
+					frameGuides: true,
 					cueTitles: true,
 					focus: {
 						service: focusKey,
@@ -2072,6 +2112,7 @@ export default defineExtension({
 	],
 	activate(ctx) {
 		ctx.services.bind('focus-prepare', focusPrompt);
+		ctx.services.bind('frame-guides', frameGuides);
 		ctx.services.bind('focus-finish', (value) => value);
 		ctx.services.bind('focus-compose', validateFocus);
 		ctx.services.bind('prepare', (brief) => prepareScript(brief));
