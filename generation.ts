@@ -1,3 +1,4 @@
+import { crossing } from './motion.ts';
 import {
 	type Distribution,
 	lamps,
@@ -405,10 +406,21 @@ export function problems(plan: Proposal, brief?: Brief, instances?: Distribution
 	};
 	const ids = new Set<string>();
 	if (!plan.objects.length) report('Add at least one object to the scene.');
-	if (brief?.cues.some((c) => c.motion.trim()) && !plan.actions.length)
+	if (brief?.cues.some((c) => c.motion.trim()) && !plan.actions.length) {
+		const path = crossing(brief, plan);
 		report(
-			'No actions for the animation directions. Add the requested object motion or clear unused animation directions.'
+			path
+				? 'No actions. Give ' +
+						plan.objects[0].id +
+						' one position action from ' +
+						path.start +
+						' to ' +
+						path.end +
+						' seconds. Match from to its initial position and move ' +
+						(path.direction > 0 ? 'right.' : 'left.')
+				: 'No actions for the animation directions. Add the requested object motion or clear unused animation directions.'
 		);
+	}
 	for (const [index, obj] of plan.objects.entries()) {
 		for (const field of photometry) {
 			const n = obj[field];

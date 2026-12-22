@@ -1,4 +1,5 @@
-import { type Brief, type Proposal, stageRequests } from './generation.ts';
+import { crossing, fillMove, openingJumps } from './motion.ts';
+import { type Brief, type Proposal, stageRequests, problems } from './generation.ts';
 import { channels, vocabulary, photometry, scalarLimits, lightField } from './library.ts';
 import { composeGeneration, planRequest, sampleGeneration, reframeMove } from './materialize.ts';
 
@@ -211,7 +212,80 @@ function canReuseScene(request: Request) {
 	);
 }
 
+// The standard review dialog retains the unchanged staged scene and sheet
+// when a revision is invalid. Compare the baked motion, too.
+function newJump(request: Request, jumps: ReturnType<typeof openingJumps>) {
+	const { previous } = request;
+	if (!jumps.length || !previous || previous.scriptIssue) return;
+	const before = expanded(previous);
+	if (problems(before, request).length) return;
+	const old = openingJumps(request, before);
+	return jumps.find((j) => !old.some((prior) => prior.id === j.id))?.message;
+}
+
 function structured<P extends Draft>(request: Request, proposal: P) {
+	const { previous } = request;
+	// A missing move stays a diagnostic on the first attempt. Only fill a
+	// repeated omission during an explicitly requested repair, never review.
+	if (
+		previous &&
+		!previous.actions.length &&
+		(!previous.script?.trim() || previous.scriptIssue) &&
+		!previous.baked &&
+		!request.reviewFrames?.length &&
+		!request.openingFrame &&
+		!request.references?.length &&
+		!request.allow_script &&
+		!proposal.actions.length &&
+		!problems(proposal).length
+	) {
+		const filled = fillMove(request, proposal);
+		if (filled) {
+			const checked = composeGeneration({ request, result: { proposal: filled } });
+			if (!checked.issues.length && !checked.warnings.length)
+				return {
+					...checked,
+					summary:
+						checked.summary +
+						' Added a position block between cues and fitted both cameras locally.'
+				};
+		}
+	}
+
+	const jumps = openingJumps(request, proposal);
+	if (jumps.length) {
+		const regression = newJump(request, jumps);
+		if (regression)
+			return {
+				proposal,
+				issues: [regression],
+				warnings: [],
+				summary: 'The scene needs corrections.',
+				repairLimit: request.review_rounds ?? 2
+			};
+		const path = crossing(request, proposal);
+		const [move] = proposal.actions;
+		if (
+			path &&
+			!request.references?.length &&
+			proposal.actions.length === 1 &&
+			move.start === path.start &&
+			move.end === path.end &&
+			!problems(proposal, request).length
+		) {
+			const aligned = { ...proposal, objects: [{ ...proposal.objects[0], position: move.from }] };
+			const fixed = composeGeneration({ request, result: { proposal: aligned } });
+			if (!fixed.issues.length && !fixed.warnings.length)
+				return {
+					...fixed,
+					summary: fixed.summary + ' Matched the opening pose to the first move locally.'
+				};
+		}
+	}
+	return fitDirection(request, proposal);
+}
+
+function fitDirection<P extends Draft>(request: Request, proposal: P) {
 	const draft = composeGeneration({ request, result: { proposal } });
 	if (draft.issues.length || !draft.warnings.length || !request.previous) return draft;
 	const revised = reframeMove(request, proposal);
@@ -278,7 +352,10 @@ export async function composeScript<P extends Draft>(
 	}
 	try {
 		const draft = { ...proposal, baked: additions(raw, proposal, request.duration) };
-		const output = composeGeneration({ request, result: { proposal: expanded(draft) } });
+		const scene = expanded(draft);
+		const regression = newJump(request, openingJumps(request, scene));
+		if (regression) return reject(regression);
+		const output = composeGeneration({ request, result: { proposal: scene } });
 		return {
 			...output,
 			proposal: draft,

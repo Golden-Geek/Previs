@@ -1,6 +1,6 @@
-# Previs 0.22.0
+# Previs 0.23.0
 
-Install [Previs](dist/Previs-0.22.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.23.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
@@ -74,6 +74,10 @@ The app renders up to eight frames locally, including action samples and pairs a
 Previs checks each draft locally. Set **Auto-correct** before generating to let the app send the proposal and diagnostics back for up to five text-only corrections. It starts off. **Direction → Review rounds** can reduce the limit further. A clean report ends text correction. If the next attempt fails or leaves as many warnings, the previous valid proposal stays available. You still decide whether to apply it.
 
 Use explicit camera cues such as “Turn right 90 degrees” at the start of the move and “FOV 41” at the end. Previs compares the camera heading across those cues and checks whether a cut actually changes the camera. “Move ball by the next cue” checks for a position change and a deadline. Use object IDs when several objects move.
+
+Previs checks each object's starting position against its first position block. A jump without a cut or explicit snap is flagged with the two frame numbers. If a revision introduces a jump, the previous draft and its preview stay available.
+
+For a simple crossing, specify a single subject, left-to-right or right-to-left travel, a wide opening cue with the starting side and a move by the next cue, then a closer cut with the ending side and a stop. Previs can match the starting pose to the first block. If the model still omits motion after a text repair, Previs can add a position block and fit both views. The review identifies local adjustments. This recovery requires structured generation with scripts off, no reference pictures or existing scene edits, and a clean check of the adjusted result. Ambiguous moves still need your direction.
 
 On a revision, Previs can reframe a simple wide shot locally when a single subject moves left to right or right to left. It fits the opening camera to the motion path and the frame ratio, then checks the result again. This leaves the object, track, timing and subsequent cut in place. The review identifies a local camera change. Explicit camera constraints, tracking and more complex moves still need model or manual corrections.
 

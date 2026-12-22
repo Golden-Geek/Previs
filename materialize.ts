@@ -7,6 +7,7 @@ import {
 	lamps,
 	photometry
 } from './library.ts';
+import { openingJumps, screenDirection } from './motion.ts';
 import type { Brief, Proposal } from './generation.ts';
 import {
 	problems,
@@ -614,15 +615,6 @@ function projectedX(
 	});
 }
 
-function screenDirection(request: Brief) {
-	const words = [request.description, ...request.cues.map((c) => c.motion)].join(' ');
-	const right = /\bleft[\s-]+to[\s-]+right\b/i.test(words);
-	const left = /\bright[\s-]+to[\s-]+left\b/i.test(words);
-	if (right === left || /\b(?:never|avoid|not|don't)\b[^.!?]*\b(?:left|right)\b/i.test(words))
-		return 0;
-	return right ? 1 : -1;
-}
-
 // An explicit screen direction is useful evidence only for a single move.
 function movesSubject(proposal: Proposal, target: string) {
 	return !proposal.objects.some((o) => o.id === target && lamps.includes(o.shape));
@@ -845,6 +837,7 @@ function checkDraft(
 		? analyzeShots(request, proposal, frames, draft)
 		: { issues: [], screenX: undefined };
 	const warnings = [
+		...openingJumps(request, proposal).map((j) => j.message),
 		...routingWarnings(proposal),
 		...issues,
 		...directionWarnings(request, proposal),

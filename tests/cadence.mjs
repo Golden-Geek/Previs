@@ -23,7 +23,10 @@ const directory = path.resolve(output);
 const trace = path.join(directory, 'traces');
 await mkdir(directory);
 await mkdir(trace);
-const archive = path.resolve('extensions/previs/dist/Previs-0.22.0.golden-extension');
+const archive = path.resolve(
+	process.env.MAPGYVER_TEST_PREVIS_ARCHIVE ??
+		'extensions/previs/dist/Previs-0.23.0.golden-extension'
+);
 const example = path.resolve('extensions/previs/examples/Carriage-100kmh.mapgyver');
 const project = await readFile(example);
 const fixture = JSON.parse(project).root.children.find((n) => n.type === 'mapgyver.media.manager')

@@ -44,7 +44,9 @@ const server = createServer(async (req, res) => {
 	assert.equal(payload.model, model);
 	const content = payload.messages[1].content;
 	if (Array.isArray(content)) {
-		assert(['visual', 'lens review', 'camera revision', 'auto-visual'].includes(stage));
+		assert(
+			['visual', 'lens review', 'camera revision', 'auto-visual', 'opening-jump'].includes(stage)
+		);
 		assert.equal(content.length, 2);
 		images.push(content[0].image_url.url);
 	}
@@ -78,6 +80,7 @@ const server = createServer(async (req, res) => {
 					actions:
 						(stage === 'repair' && !input.repair) ||
 						stage === 'repeat' ||
+						stage === 'recover-motion' ||
 						(stage === 'fallback' && input.repair)
 							? []
 							: [
@@ -86,11 +89,14 @@ const server = createServer(async (req, res) => {
 										channel: 'position',
 										start: 6,
 										end: 18,
-										from: [-1, 1, 0],
+										from: [-1, stage === 'fallback' ? 0 : 1, 0],
 										to: [1, 1, 0]
 									}
 								]
 				};
+	// Keep the repeated-error case ambiguous so no local path can be inferred.
+	if (stage === 'repeat') output.objects.push({ ...output.objects[0], id: 'second' });
+	if (stage === 'opening-jump' && input.repair) output.objects[0].position = [0, 1, 0];
 	if (stage === 'auto-cancel' && input.repair) return;
 	if (stage === 'auto-direction') output.cameras[0].eye[2] = 8;
 	if (stage === 'auto-visual' && input.repair) output.cameras[1].fov = 62;
@@ -592,7 +598,10 @@ try {
 	assert.equal(layers().length, 0);
 	assert.equal(objects()[0].uuid, original);
 	const reviewText = await dialog.innerText();
-	assert.match(reviewText, /model (revised|returned)/i);
+	if (live && reviewText.includes('previous valid proposal')) {
+		assert.match(reviewText, /jumps between frames/);
+		assert.equal(before, after);
+	} else assert.match(reviewText, /model (revised|returned)/i);
 	const usage = await tokenReadout();
 	await page.screenshot({ path: path.join(root, 'review.png') });
 	stage = 'apply';
@@ -800,6 +809,60 @@ try {
 		);
 		const approved = images.slice(2);
 		assert.equal(approved.length, 2);
+		const start = await startAuto('recover-motion', 1);
+		await review();
+		assert.equal(calls.length, start + 2);
+		assert.match(calls.at(-1).repair.diagnostics.join(' '), /ball.*position.*6.*18/);
+		assert.match(await dialog.innerText(), /Added a position block/);
+		const recovered = await pixels();
+		assert(recovered.every((p) => p.redPixels > 30));
+		assert(Math.abs(recovered[0].centerX - recovered[2].centerX) <= 1);
+		assert(
+			recovered[2].centerX < recovered[3].centerX && recovered[3].centerX < recovered[4].centerX
+		);
+		assert(recovered[5].redPixels > 1.5 * recovered[4].redPixels);
+		await save('recovered');
+		await button('Apply changes').click();
+		await closed();
+		await until(() => objects()[0]?.uuid !== replacement);
+		const moved = items(layers()[1], 'clip')[0];
+		const moveTrack = children(child(child(moved, 'extension_settings'), 'tracks'))[0];
+		const read = (key) => child(moveTrack, key).data.param.value.Vec3;
+		assert.equal(child(moveTrack, 'property').data.param.value.Enum, 'Position');
+		assert.deepEqual(read('from'), child(objects()[0], 'position').data.param.value.Vec3);
+		assert(read('to')[0] > read('from')[0]);
+		proof.recovered = {
+			pixels: recovered,
+			from: read('from'),
+			to: read('to'),
+			requests: calls.length - start
+		};
+		await intent({ kind: 'undo' });
+		await until(() => objects()[0]?.uuid === replacement);
+		assert.deepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
+		stage = 'opening-jump';
+		await open(media);
+		await button('Generate').click();
+		await review();
+		const staged = await save('continuous');
+		await dialog.getByRole('checkbox', { name: /Allow Review frames/ }).check();
+		await button('Review frames').click();
+		await dialog.getByText(/previous valid proposal.*jumps between frames 359 and 360/).waitFor();
+		assert.equal(images.at(-1), staged);
+		assert.equal(await save('kept'), staged);
+		assert.equal(await button('Apply changes').count(), 1);
+		proof.kept = { pixels: await pixels(), sameSheet: true, message: await dialog.innerText() };
+		await button('Cancel').click();
+		await closed();
+		await refresh();
+		assert.equal(objects()[0].uuid, replacement);
+		assert.deepEqual(
+			layers().map((l) => l.uuid),
+			priorLayers
+		);
 		stage = 'enamel';
 		const enamel = await create('enamel');
 		const lens = () => child(child(settings(enamel), 'camera'), 'lens').data.param.value.Float;
@@ -827,7 +890,7 @@ try {
 		stage = 'lens review';
 		await button('Review frames').click();
 		await review();
-		assert.deepEqual(images, [before, originalSheet, ...approved, lensSheet]);
+		assert.deepEqual(images, [before, originalSheet, ...approved, staged, lensSheet]);
 		assert.deepEqual(calls.at(-1).previous, { fov: 64 });
 		assert.equal(await button('Review frames').count(), 0);
 		await button('Cancel').click();
