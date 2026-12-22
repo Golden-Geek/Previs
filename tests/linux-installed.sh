@@ -41,16 +41,22 @@ export MAPGYVER_TEST_BINARY=/usr/bin/mapgyver2
 export XDG_RUNTIME_DIR="$qa/runtime"
 cd /workspace
 status=0
+headless_display=()
 if [[ $architecture != "$(dpkg --print-architecture)" ]]; then
+    # The emulated test has no GPU. Software Vulkan crashes on this ARMv7
+    # runner even for built-in media, so exercise software OpenGL via Xvfb.
+    export VK_DRIVER_FILES="$qa/runtime/no-vulkan.json"
+    export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
+    headless_display=(xvfb-run -a)
     # Keep separate headless evidence even when the emulated WebKit shell fails
     # to connect. Both checks are required for an installed pass.
-    runuser -u previs-qa -- node extensions/previs/tests/portable.mjs "$qa/headless" || status=$?
+    runuser -u previs-qa -- "${headless_display[@]}" node extensions/previs/tests/portable.mjs "$qa/headless" || status=$?
     export MAPGYVER_NATIVE_DESKTOP_TIMEOUT_MS=120000
 fi
 runuser -u previs-qa -- env GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
     xvfb-run -a dbus-run-session -- node extensions/previs/tests/portable.mjs "$qa/playback" --desktop || status=$?
 if [[ $status == 0 ]]; then
-    runuser -u previs-qa -- node extensions/previs/tests/recorder.mjs "$qa/recorder" --headless --smoke || status=$?
+    runuser -u previs-qa -- "${headless_display[@]}" node extensions/previs/tests/recorder.mjs "$qa/recorder" --headless --smoke || status=$?
 fi
 for directory in headless playback recorder; do
     if [[ -d "$qa/$directory" ]]; then
