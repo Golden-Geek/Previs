@@ -1,14 +1,17 @@
 // Verify the shipped archive through MapGyver's public automation and preview endpoints.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { runColorHost } from '../../../apps/mapgyver/tests/headless/extension-color-host.mjs';
 import { materialize } from '../materialize.ts';
 import { collectionRows } from './rows.mjs';
 
-const [output, ...extra] = process.argv.slice(2);
-assert(output && !extra.length, 'Pass a fresh evidence directory');
+const [output, mode, ...extra] = process.argv.slice(2);
+assert(
+	output && (!mode || mode === '--desktop') && !extra.length,
+	'Pass a fresh evidence directory and optionally --desktop'
+);
 assert(
 	process.env.MAPGYVER_TEST_BINARY,
 	'Set MAPGYVER_TEST_BINARY to a built or installed MapGyver'
@@ -23,6 +26,7 @@ await mkdir(root);
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 const proof = {
 	platform: process.platform,
+	hostMode: mode ? 'desktop' : 'headless',
 	runnerArchitecture: process.arch,
 	host: hash(await readFile(executable)),
 	archive: hash(await readFile(archive)),
@@ -81,6 +85,21 @@ await runColorHost(
 		await sample('inverted', depth, [226, 226, 226]);
 		await intent({ kind: 'undo' });
 		await sample('depth-restored', depth, [133, 133, 133]);
+
+		if (process.platform !== 'win32') {
+			// The portable 3D Editor uses its own projection of the same geometry.
+			const view = { kind: 'BrowserParticleView', reference: color, view: randomUUID() };
+			const orange = ([r, g, b]) => r > g + 25 && g > b && b < 90;
+			const opening = await sample('editor-camera', view, orange);
+			const target = child(child(settings, 'camera'), 'target');
+			await set(target, { Vec3: [100, 1, 0] });
+			await sample('output-camera-away', color, [251, 216, 176]);
+			const stationary = await sample('editor-camera-with-output-away', view, orange);
+			assert.deepEqual(stationary, opening);
+			assert.notEqual(proof.frames['output-camera-away'], proof.frames.color);
+			await intent({ kind: 'undo' });
+			await sample('output-camera-restored', color, [152, 88, 60]);
+		}
 
 		const timeline = () => children(item()).find((n) => n.node_type === 'golden.timeline.sequence');
 		const cues = () => child(timeline(), 'cues');
@@ -156,7 +175,7 @@ await runColorHost(
 		proof.cue = { seconds: 2, camera: 'Hold the wide view', reopened: true };
 		proof.frameSize = extent;
 	},
-	{ executable }
+	{ executable, desktop: mode === '--desktop' }
 );
 assert.equal(hash(await readFile(executable)), proof.host);
 await writeFile(path.join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
