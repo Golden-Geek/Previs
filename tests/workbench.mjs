@@ -1,5 +1,9 @@
+import { accountEffort, selectModel } from './animated-scene.mjs';
+import { timer } from './live-metrics.mjs';
 import { collectionRows } from './rows.mjs';
-// Run from the repository root with a fresh evidence path and optional LM Studio model id.
+// Run from the repository root with a fresh evidence path. A model ID opts in
+// to live generation and review of synthetic images. Use --chatgpt-medium
+// (or another explicit effort) for a linked account. Otherwise use LM Studio.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
@@ -9,6 +13,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 
 const live = process.argv.slice(3).find((a) => !a.startsWith('--'));
+const effort = accountEffort();
+assert(!effort || live, 'Choose a ChatGPT model explicitly');
 const automatic = !!live && process.argv.includes('--auto');
 const progress = !live && process.argv.includes('--progress');
 const model = live || 'fixture/small';
@@ -134,6 +140,17 @@ const server = createServer(async (req, res) => {
 		})
 	);
 });
+const scene = await openInstalledMedia(
+	[
+		{
+			name: 'previs',
+			directory: 'extensions/previs',
+			archive: process.env.MAPGYVER_TEST_PREVIS_ARCHIVE
+		},
+		...(live ? [] : [{ name: 'enamel' }, { name: 'fold' }])
+	],
+	{ linkedAccount: !!effort }
+);
 const {
 	native,
 	root,
@@ -148,10 +165,21 @@ const {
 	children,
 	child,
 	verifyHost
-} = await openInstalledMedia([
-	{ name: 'previs', directory: 'extensions/previs' },
-	...(live ? [] : [{ name: 'enamel' }, { name: 'fold' }])
-]);
+} = scene;
+const clock = timer(proof);
+const tokenReadout = () =>
+	dialog
+		.locator('small')
+		.filter({ hasText: /input tokens/ })
+		.innerText();
+const measure = async (label) => {
+	await review();
+	clock.stop(label, await tokenReadout());
+	const reading = proof.timings.at(-1);
+	assert(reading.input > 0 && reading.output > 0, 'Missing per-round usage for ' + label);
+	if (!live) assert.deepEqual([reading.input, reading.output], [32, 5]);
+	console.log(JSON.stringify(reading));
+};
 const { page } = native;
 const dialog = page
 	.locator('.gc-confirmation-dialog')
@@ -190,6 +218,8 @@ async function open(media) {
 async function review() {
 	await button('Apply changes')
 		.or(button('Request repair'))
+		// At the correction limit only Cancel remains.
+		.or(dialog.getByText('The scene needs corrections.', { exact: true }))
 		.or(button('Close'))
 		.first()
 		.waitFor({ timeout: live ? 200000 : 30000 });
@@ -220,7 +250,17 @@ try {
 		await once(server, 'listening');
 		await set(child(local, 'port'), { Int: server.address().port });
 	}
-	await set(child(local, 'model'), { Str: model });
+	proof.provider = 'lm_studio';
+	if (live && !effort) {
+		const models = await page.evaluate(() =>
+			window.__TAURI_INTERNALS__.invoke('lm_studio_models', { port: 1234 })
+		);
+		const selected = models.find((m) => m.key === model);
+		assert(selected, 'LM Studio model unavailable');
+		assert.equal(selected.vision, true, 'Visual review needs a vision model');
+		proof.loadedBefore = selected.loaded;
+	}
+	await selectModel({ ...scene, page }, providers, model);
 	stage = 'directions';
 	const media = await create('previs');
 	const brief = child(child(settings(media), 'directions'), 'description');
@@ -439,8 +479,8 @@ try {
 	);
 	if (automatic) await dialog.getByLabel('Auto-correct').selectOption({ label: 'Up to 1 pass' });
 	const started = performance.now();
-	await button('Generate').click();
-	await review();
+	await clock.click(button('Generate'));
+	await measure('draft');
 	if (automatic) {
 		proof.firstReviewSeconds = (performance.now() - started) / 1000;
 		proof.draftReview = await dialog.innerText();
@@ -457,13 +497,17 @@ try {
 		i++
 	) {
 		revisions.push(await dialog.innerText());
-		await button('Request repair').click();
-		await review();
+		await clock.click(button('Request repair'));
+		await measure('repair');
 	}
 	if (!live) assert(calls.at(-1).repair.diagnostics.length);
 	await refresh();
 	assert.equal(layers().length, 0);
 	assert.equal(objects()[0].uuid, original);
+	assert(
+		await button('Apply changes').count(),
+		'Repair budget exhausted before staging. Original scene preserved.'
+	);
 	const sheet = dialog.getByRole('img', { name: 'Draft frames in timeline order' });
 	const save = async (name) => {
 		const url = await sheet.getAttribute('src');
@@ -506,17 +550,17 @@ try {
 		const consent = dialog.getByRole('checkbox', { name: /Allow Review frames/ });
 		if (await consent.count()) await consent.check();
 	}
-	await button('Review frames').click();
+	await clock.click(button('Review frames'));
 	if (progress) {
 		await dialog.getByAltText('Previous draft').waitFor({ timeout: 2000 });
 		await dialog.screenshot({ path: path.join(root, 'reviewing.png') });
 	}
-	await review();
+	await measure('visual');
 	if (live && (await button('Review frames').count()) && (await button('Request repair').count())) {
 		revisions.push(await dialog.innerText());
 		await save('revision');
-		await button('Review frames').click();
-		await review();
+		await clock.click(button('Review frames'));
+		await measure('visual-retry');
 	}
 	const after = await save('after');
 	if (automatic) proof.totalSeconds = (performance.now() - started) / 1000;
@@ -549,10 +593,7 @@ try {
 	assert.equal(objects()[0].uuid, original);
 	const reviewText = await dialog.innerText();
 	assert.match(reviewText, /model (revised|returned)/i);
-	const usage = await dialog
-		.locator('small')
-		.filter({ hasText: /input tokens/ })
-		.innerText();
+	const usage = await tokenReadout();
 	await page.screenshot({ path: path.join(root, 'review.png') });
 	stage = 'apply';
 	await button('Apply changes').click();
@@ -875,6 +916,7 @@ try {
 	await writeFile(path.join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
 	console.log(JSON.stringify(proof));
 } catch (error) {
+	await writeFile(path.join(root, 'failed-usage.json'), JSON.stringify(proof.timings));
 	await page.screenshot({ path: path.join(root, 'failed.png') }).catch(() => {});
 	await writeFile(
 		path.join(root, 'failure.log'),
