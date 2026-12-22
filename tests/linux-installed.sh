@@ -27,7 +27,7 @@ fi
 apt_options=(-o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
 apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update -qq
 apt-get "${apt_options[@]}" install -y --no-install-recommends \
-    "$package" "mesa-vulkan-drivers:$architecture" ffmpeg xvfb xauth dbus-daemon
+    "$package" "mesa-vulkan-drivers:$architecture" ffmpeg xvfb xauth dbus-daemon at-spi2-core
 
 # Give the renderer an ordinary user and keep projects and graphics caches on
 # the container filesystem. The runner receives only the test evidence.
@@ -41,12 +41,18 @@ export MAPGYVER_TEST_BINARY=/usr/bin/mapgyver2
 export XDG_RUNTIME_DIR="$qa/runtime"
 cd /workspace
 status=0
+if [[ $architecture != "$(dpkg --print-architecture)" ]]; then
+    # Keep separate headless evidence even when the emulated WebKit shell fails
+    # to connect. Both checks are required for an installed pass.
+    runuser -u previs-qa -- node extensions/previs/tests/portable.mjs "$qa/headless" || status=$?
+    export MAPGYVER_NATIVE_DESKTOP_TIMEOUT_MS=120000
+fi
 runuser -u previs-qa -- env GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
     xvfb-run -a dbus-run-session -- node extensions/previs/tests/portable.mjs "$qa/playback" --desktop || status=$?
 if [[ $status == 0 ]]; then
     runuser -u previs-qa -- node extensions/previs/tests/recorder.mjs "$qa/recorder" --headless --smoke || status=$?
 fi
-for directory in playback recorder; do
+for directory in headless playback recorder; do
     if [[ -d "$qa/$directory" ]]; then
         cp -a "$qa/$directory" "/evidence/$directory"
         chown -R "$(stat -c '%u:%g' /evidence)" "/evidence/$directory"
