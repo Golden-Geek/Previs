@@ -33,6 +33,18 @@ import { composeScript, sampleScript, prepareScript } from './custom';
 
 const owner = 'studio.previs';
 const settings = 'studio.previs:settings';
+const scalarEndpoint = {
+	kind: 'parameter',
+	default: { Float: 0 },
+	constraints: { policy: 'Reject' }
+} as const;
+const colorEndpoint = {
+	kind: 'parameter',
+	default: { Color: [0, 0, 0, 1] },
+	constraints: { policy: 'Reject' }
+} as const;
+const scalarEndpoints = [['scalar_from'], ['scalar_to']];
+const colorEndpoints = [['color_from'], ['color_to']];
 const gpu = { kind: 'gpu', scope: 'triangles' } as const;
 const scope = 'plan';
 const key = 'studio.previs.plan@1';
@@ -193,6 +205,7 @@ const objectRow = schema.record([
 	schema.field('enabled', schema.boolean(), false),
 	schema.field('context', schema.record([schema.field('shape', numbers)]), false),
 	schema.field('property', schema.string(128), false),
+	schema.field('blend', schema.enum(['override', 'add']), false),
 	schema.field('start', schema.number(0, 86400), false),
 	schema.field('duration', schema.number(0, 86400), false),
 	schema.field(
@@ -327,6 +340,9 @@ const trackVector = schema.record([
 		schema.record([schema.field('Vec3', schema.list(schema.number(-86400, 86400), 3, 3))])
 	)
 ]);
+const trackScalar = schema.record([
+	schema.field('parameter', schema.record([schema.field('Float', schema.number(-86400, 86400))]))
+]);
 const objectValue = schema.record([
 	schema.field(
 		'power',
@@ -424,7 +440,11 @@ const trackValue = schema.record([
 		schema.record([schema.field('parameter', schema.record([schema.field('Enum', id)]))])
 	),
 	schema.field('from', trackVector),
-	schema.field('to', trackVector)
+	schema.field('to', trackVector),
+	schema.field('scalar_from', trackScalar, false),
+	schema.field('scalar_to', trackScalar, false),
+	schema.field('color_from', colorValue, false),
+	schema.field('color_to', colorValue, false)
 ]);
 const clipValue = schema.record([
 	schema.field('layer', schema.integer(0, 65)),
@@ -519,24 +539,23 @@ const focusInput = schema.record([
 	schema.field('prompt', schema.string(8192)),
 	schema.field('rows', schema.list(objectRow, 256, 1))
 ]);
-const updates = schema.record([
-	schema.field(
-		'changes',
-		schema.list(
-			schema.record([
-				schema.field('slot', schema.integer(0, 255)),
-				schema.field('field', schema.enum(focusNames)),
-				schema.field('value', numbers)
-			]),
-			512
-		)
+const changes = schema.field(
+	'changes',
+	schema.list(
+		schema.record([
+			schema.field('slot', schema.integer(0, 255)),
+			schema.field('field', schema.enum(focusNames)),
+			schema.field('value', numbers)
+		]),
+		512
 	)
-]);
+);
+const updates = schema.record([changes]);
 const focusBudget = { maxInputBytes: 196608, maxOutputBytes: 196608, timeoutMs: 400 };
 export default defineExtension({
 	id: owner,
 	name: 'Previs',
-	version: '0.28.0',
+	version: '0.29.0',
 	description:
 		'Block a shot in the 3D Editor. Double-click the cue bar in the Sequence Editor to write timed scene, motion and camera directions. Edit animation blocks and route Color or Depth from Channels.',
 	presentation: {
@@ -571,8 +590,8 @@ export default defineExtension({
 		'stage.wgsl'
 	],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 1, minMinor: 17 },
-		{ id: 'golden.video.triangles', major: 1, minMinor: 0 }
+		{ id: 'mapgyver.media.source', major: 1, minMinor: 19 },
+		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
 	],
 	permissions: [
 		{ kind: 'gpu', scope: 'triangles', required: true },
@@ -602,7 +621,7 @@ export default defineExtension({
 		{
 			owner,
 			key: focusKey,
-			minor: 0,
+			minor: 1,
 			effect: 'readOnly',
 			cancellation: 'cancel',
 			methods: [
@@ -636,7 +655,9 @@ export default defineExtension({
 					input: schema.document(
 						schema.record([schema.field('request', focusInput), schema.field('result', updates)])
 					),
-					output: schema.document(updates)
+					output: schema.document(
+						schema.record([changes, schema.field('issue', schema.string(256), false)])
+					)
 				}
 			]
 		},
@@ -718,7 +739,7 @@ export default defineExtension({
 			id: 'studio.previs:settings',
 			label: 'Previs',
 			help: '',
-			schema: 5,
+			schema: 6,
 			fields: [
 				{
 					id: 'directions',
@@ -891,13 +912,16 @@ export default defineExtension({
 							},
 							{
 								id: 'fov',
-								label: 'Vertical field of view',
-								help: 'Degrees',
+								label: 'Field of View',
+								help: 'Base vertical angle in degrees. Override tracks supply the animated angle. Add tracks offset this angle.',
 								required: true,
 								definition: {
 									kind: 'parameter',
 									default: { Float: 36 },
-									constraints: { policy: 'Reject', range: { kind: 'uniform', min: 10, max: 130 } }
+									constraints: {
+										policy: 'ClampAdapt',
+										range: { kind: 'uniform', min: 10, max: 130 }
+									}
 								}
 							},
 							{
@@ -942,6 +966,57 @@ export default defineExtension({
 									kind: 'parameter',
 									default: { Float: 0 },
 									constraints: { policy: 'Reject', range: { kind: 'uniform', min: -360, max: 360 } }
+								}
+							},
+							{
+								id: 'optics',
+								label: 'Depth of Field',
+								help: '',
+								required: true,
+								definition: {
+									kind: 'folder',
+									canBeDisabled: false,
+									fields: [
+										{
+											id: 'enabled',
+											label: 'Enable Depth of Field',
+											help: 'Apply lens blur to the camera’s Color channel.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Bool: false },
+												constraints: { policy: 'Reject' }
+											}
+										},
+										{
+											id: 'focus',
+											label: 'Focus Distance',
+											help: 'Distance in metres along the camera view. Use zero to focus on the camera target.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Float: 0 },
+												constraints: {
+													policy: 'ClampAdapt',
+													range: { kind: 'uniform', min: 0, max: 2000 }
+												}
+											}
+										},
+										{
+											id: 'aperture',
+											label: 'Blur Amount',
+											help: 'Controls how strongly objects in front of and behind the focus distance blur.',
+											required: true,
+											definition: {
+												kind: 'parameter',
+												default: { Float: 0.5 },
+												constraints: {
+													policy: 'ClampAdapt',
+													range: { kind: 'uniform', min: 0, max: 1 }
+												}
+											}
+										}
+									]
 								}
 							}
 						]
@@ -1717,7 +1792,7 @@ export default defineExtension({
 											{ variant_id: 'color', label: 'Color', value: { Enum: 'Color' } },
 											{ variant_id: 'eye', label: 'Eye', value: { Enum: 'Eye' } },
 											{ variant_id: 'target', label: 'Target', value: { Enum: 'Target' } },
-											{ variant_id: 'fov', label: 'Fov', value: { Enum: 'Fov' } },
+											{ variant_id: 'fov', label: 'Field of View', value: { Enum: 'Fov' } },
 											{
 												variant_id: 'shake_clock',
 												label: 'Shake timing',
@@ -1770,6 +1845,56 @@ export default defineExtension({
 								required: true,
 								help: '',
 								definition: { kind: 'curve', enabled: true, canBeDisabled: false }
+							},
+							{
+								id: 'scalar_from',
+								label: 'From',
+								help: '',
+								required: false,
+								compatibleAddition: true,
+								definition: scalarEndpoint
+							},
+							{
+								id: 'scalar_to',
+								label: 'To',
+								help: '',
+								required: false,
+								compatibleAddition: true,
+								definition: scalarEndpoint
+							},
+							{
+								id: 'color_from',
+								label: 'From',
+								help: '',
+								required: false,
+								compatibleAddition: true,
+								definition: colorEndpoint
+							},
+							{
+								id: 'color_to',
+								label: 'To',
+								help: '',
+								required: false,
+								compatibleAddition: true,
+								definition: colorEndpoint
+							},
+							{
+								id: 'blend',
+								label: 'Blend',
+								help: 'Override uses the From and To values directly. Add treats them as offsets from the original value.',
+								required: false,
+								compatibleAddition: true,
+								definition: {
+									kind: 'parameter',
+									default: { Enum: 'Override' },
+									constraints: {
+										policy: 'Reject',
+										enum_options: [
+											{ variant_id: 'override', label: 'Override', value: { Enum: 'Override' } },
+											{ variant_id: 'add', label: 'Add', value: { Enum: 'Add' } }
+										]
+									}
+								}
 							}
 						]
 					}
@@ -1854,46 +1979,110 @@ export default defineExtension({
 						from: ['from'],
 						to: ['to'],
 						progress: ['weight'],
+						blend: ['blend'],
 						rowKey: ['key'],
 						outputs: [
 							{ target: 'camera', property: 'Eye', path: ['camera', 'eye'], mode: 'linear' },
 							{ target: 'camera', property: 'Target', path: ['camera', 'target'], mode: 'linear' },
-							{ target: 'camera', property: 'Fov', path: ['camera', 'fov'], mode: 'linear' },
+							{
+								target: 'camera',
+								property: 'Fov',
+								path: ['camera', 'fov'],
+								mode: 'linear',
+								endpoints: scalarEndpoints
+							},
 							{
 								target: 'camera',
 								property: 'Clock',
 								path: ['camera', 'shake_clock'],
 								mode: 'linear'
 							},
-							{ target: 'camera', property: 'Roll', path: ['camera', 'roll'], mode: 'linear' },
-							{ target: 'world', property: 'Sky', path: ['world', 'sky'], mode: 'linear' },
-							{ target: 'world', property: 'Horizon', path: ['world', 'horizon'], mode: 'linear' },
-							{ target: 'world', property: 'Floor', path: ['world', 'floor'], mode: 'linear' },
-							{ target: 'world', property: 'Tint', path: ['world', 'sun_tint'], mode: 'linear' },
-							{ target: 'world', property: 'Grid', path: ['world', 'grid'], mode: 'linear' },
-							{ property: 'Cycle', path: ['cycle'], mode: 'linear' },
+							{
+								target: 'camera',
+								property: 'Roll',
+								path: ['camera', 'roll'],
+								mode: 'linear',
+								endpoints: scalarEndpoints
+							},
+							{
+								target: 'world',
+								property: 'Sky',
+								path: ['world', 'sky'],
+								mode: 'linear',
+								endpoints: colorEndpoints
+							},
+							{
+								target: 'world',
+								property: 'Horizon',
+								path: ['world', 'horizon'],
+								mode: 'linear',
+								endpoints: colorEndpoints
+							},
+							{
+								target: 'world',
+								property: 'Floor',
+								path: ['world', 'floor'],
+								mode: 'linear',
+								endpoints: colorEndpoints
+							},
+							{
+								target: 'world',
+								property: 'Tint',
+								path: ['world', 'sun_tint'],
+								mode: 'linear',
+								endpoints: colorEndpoints
+							},
+							{
+								target: 'world',
+								property: 'Grid',
+								path: ['world', 'grid'],
+								mode: 'linear',
+								endpoints: scalarEndpoints
+							},
+							{ property: 'Cycle', path: ['cycle'], mode: 'linear', endpoints: scalarEndpoints },
 							{ property: 'Passing', path: ['passing'], mode: 'linear' },
 							{ target: 'world', property: 'Sun', path: ['world', 'sun'], mode: 'linear' },
 							{
 								target: 'world',
 								property: 'Intensity',
 								path: ['world', 'intensity'],
-								mode: 'linear'
+								mode: 'linear',
+								endpoints: scalarEndpoints
 							},
 							{ property: 'Position', path: ['position'], mode: 'linear' },
 							{ property: 'Rotation', path: ['rotation'], mode: 'rotation' },
 							{ property: 'Size', path: ['size'], mode: 'linear' },
-							{ property: 'Color', path: ['color'], mode: 'linear' },
-							{ property: 'Emission', path: ['emission'], mode: 'linear' },
-							{ property: 'Power', path: ['power'], mode: 'linear' },
-							{ property: 'Reach', path: ['reach'], mode: 'linear' },
-							{ property: 'Cone', path: ['cone'], mode: 'linear' },
-							{ property: 'Softness', path: ['softness'], mode: 'linear' },
-							{ property: 'Roughness', path: ['roughness'], mode: 'linear' }
+							{ property: 'Color', path: ['color'], mode: 'linear', endpoints: colorEndpoints },
+							{
+								property: 'Emission',
+								path: ['emission'],
+								mode: 'linear',
+								endpoints: scalarEndpoints
+							},
+							{ property: 'Power', path: ['power'], mode: 'linear', endpoints: scalarEndpoints },
+							{ property: 'Reach', path: ['reach'], mode: 'linear', endpoints: scalarEndpoints },
+							{ property: 'Cone', path: ['cone'], mode: 'linear', endpoints: scalarEndpoints },
+							{
+								property: 'Softness',
+								path: ['softness'],
+								mode: 'linear',
+								endpoints: scalarEndpoints
+							},
+							{
+								property: 'Roughness',
+								path: ['roughness'],
+								mode: 'linear',
+								endpoints: scalarEndpoints
+							}
 						]
 					},
 					views: [
-						{ id: 'color', label: 'Color', enabled: true },
+						{
+							id: 'color',
+							label: 'Color',
+							enabled: true,
+							resolveWhen: ['camera', 'optics', 'enabled']
+						},
 						{ id: 'depth', label: 'Depth', enabled: false }
 					],
 					uniforms: [
@@ -1918,7 +2107,9 @@ export default defineExtension({
 						['camera', 'shake'],
 						['camera', 'shake_speed'],
 						['camera', 'shake_clock'],
-						['world', 'background_speed']
+						['world', 'background_speed'],
+						['camera', 'optics', 'focus'],
+						['camera', 'optics', 'aperture']
 					],
 					collection: ['objects'],
 					drawEmpty: true,

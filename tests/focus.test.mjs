@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	focusedChanges,
 	focusedInput,
-	focusTree,
+	focusHierarchy,
 	resolveFocus,
 	selection
 } from '../../../apps/mapgyver/ui/src/lib/media/focus.ts';
@@ -75,35 +75,38 @@ test('the revision picker keeps authored folders, selection and filtering in sce
 		{ ...object, id: 'spare', name: 'spareSeat', folders: [other] },
 		track
 	];
-	const entries = focusTree(nested, '', new Set());
-	assert.deepEqual(
-		entries.map(({ id, depth }) => [id, depth]),
-		[
-			['carriage', 0],
-			['seats', 1],
-			['front', 2],
-			['rear', 2],
-			['other', 0],
-			['spare', 1],
-			['c', 0]
-		]
-	);
-	assert.equal(entries[2].label, 'Front Seat');
-	assert.deepEqual(entries[1].members, ['front', 'rear']);
-	assert.deepEqual(
-		focusTree(nested, '', new Set(['carriage'])).map((row) => row.id),
-		['carriage', 'other', 'spare', 'c']
-	);
-	const filtered = focusTree(nested, 'front', new Set(['carriage']));
-	assert.deepEqual(
-		filtered.map((row) => row.id),
-		['carriage', 'seats', 'front']
-	);
-	assert.deepEqual(filtered[1].members, ['front', 'rear']);
+	const nodes = [
+		[1, 'media', 'media', 'Media'],
+		[2, 'carriage', 'folder', 'Carriage'],
+		[3, 'seats', 'folder', 'Seats'],
+		[4, 'front', 'folder', 'Front seat'],
+		[5, 'rear', 'folder', 'Rear seat'],
+		[6, 'other', 'folder', 'Seats'],
+		[7, 'spare', 'folder', 'Spare seat'],
+		[8, 'timeline', 'golden.timeline.sequence', 'Timeline'],
+		[9, 'c', 'folder', 'Position']
+	];
+	const graph = {
+		nodesById: new Map(
+			nodes.map(([node_id, uuid, node_type, label]) => [
+				node_id,
+				{ node_id, uuid, node_type, meta: { label } }
+			])
+		),
+		parentById: new Map([[2, 1], [3, 2], [4, 3], [5, 3], [6, 1], [7, 6], [8, 1], [9, 8]])
+	};
+	const { root, branches, paths } = focusHierarchy(graph, 'media', nested);
+	assert.equal(root, 1);
+	assert.deepEqual([...branches.keys()], [2, 3, 4, 5, 6, 7, 8, 9]);
+	assert(paths.has(3));
+	assert.deepEqual(branches.get(3).targets, ['front', 'rear']);
+	assert.deepEqual(branches.get(6).targets, ['spare']);
+	assert(branches.get(4).search.includes('carriage seats front seat'));
+	assert.equal(branches.get(8).selectable, false);
 	const session = {
-		selectedNodesIds: [1],
-		getNodeData: () => ({ uuid: 'seats' }),
-		graph: { state: { parentById: new Map() } }
+		selectedNodesIds: [3],
+		getNodeData: (id) => graph.nodesById.get(id),
+		graph: { state: graph }
 	};
 	assert.deepEqual(selection(session, nested), ['front', 'rear']);
 	assert.deepEqual(
@@ -140,7 +143,9 @@ test('provider sees only selected values, while local patch retains UUID, kind a
 		[{ ...good, value: [2] }],
 		[{ ...good, value: [NaN, 2, 3] }]
 	]) {
-		assert.throws(() => validateFocus({ request, result: { changes } }));
+		const rejected = validateFocus({ request, result: { changes } });
+		assert.deepEqual(rejected.changes, []);
+		assert.throws(() => focusedChanges(rejected, [track]), { message: rejected.issue });
 		assert.throws(() => focusedChanges({ changes }, [track]));
 	}
 	assert.throws(
@@ -161,9 +166,11 @@ test('stage bounds apply to individual endpoints as well as static object proper
 		const request = focusedInput('test', [
 			{ ...track, property, values: { to: { Vec3: [1, 0, 0] } } }
 		]);
-		assert.throws(
-			() => validateFocus({ request, result: { changes: [{ slot: 0, field: 'to', value }] } }),
-			property
-		);
+		const rejected = validateFocus({
+			request,
+			result: { changes: [{ slot: 0, field: 'to', value }] }
+		});
+		assert.deepEqual(rejected.changes, [], property);
+		assert(rejected.issue, property);
 	}
 });

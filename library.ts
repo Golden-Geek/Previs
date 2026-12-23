@@ -58,6 +58,24 @@ export const channels = [
 ];
 export const worldField = (channel: string) => (channel === 'tint' ? 'sun_tint' : channel);
 export const colorFields = ['sky', 'horizon', 'floor', 'tint'];
+const scalarTracks = [
+	'fov',
+	'roll',
+	'grid',
+	'cycle',
+	'intensity',
+	'emission',
+	'power',
+	'reach',
+	'cone',
+	'softness',
+	'roughness'
+];
+export function trackEndpointKind(property: string) {
+	const key = property.toLowerCase();
+	if (key === 'color' || colorFields.includes(key)) return 'color';
+	return scalarTracks.includes(key) ? 'scalar' : 'vector';
+}
 export const scalarLimits = new Map<string, [number, number]>([
 	['intensity', [0, 10]],
 	['power', [0, 1000]],

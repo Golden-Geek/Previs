@@ -175,7 +175,10 @@ export async function checkAnnotations({
 		(await snapshot(media)).focusRows.find((r) => r.id === cube.id).values.size,
 		cube.values.size
 	);
-	const examplePath = path.resolve('extensions/previs/examples/Carriage-100kmh.mapgyver');
+	const examplePath = path.resolve(
+		process.env.MAPGYVER_TEST_PREVIS_EXAMPLE ??
+			'extensions/previs/examples/Carriage-100kmh-optics.mapgyver'
+	);
 	const example = JSON.parse(await readFile(examplePath, 'utf8')).root.children.find(
 		(n) => n.type === 'mapgyver.media.manager'
 	).children[0].uuid;

@@ -87,6 +87,51 @@ try {
 	await panel.getByRole('button', { name: 'Play scene' }).waitFor();
 	await seek(ref, 720);
 	await delay(300);
+	const parked = (await motion()).at;
+	const sliderBox = await slider.boundingBox();
+	assert(sliderBox);
+	const slide = async (fraction) => {
+		await page.mouse.move(
+			sliderBox.x + sliderBox.width * fraction,
+			sliderBox.y + sliderBox.height / 2
+		);
+	};
+	const waitForFrame = async (matches) => {
+		for (let attempt = 0; attempt < 100; attempt++) {
+			const { at } = await motion();
+			if (matches(at)) return at;
+			await delay(20);
+		}
+		assert.fail('Scene transport did not settle on the expected frame');
+	};
+	await slider.evaluate((input) =>
+		input.addEventListener(
+			'pointerdown',
+			(event) => {
+				input.dataset.testPointer = String(event.pointerId);
+			},
+			{ once: true }
+		)
+	);
+	await slide(0.35);
+	await page.mouse.down();
+	await slide(0.55);
+	await waitForFrame((at) => at !== parked);
+	const pointerId = await slider.getAttribute('data-test-pointer');
+	assert(pointerId);
+	await slider.dispatchEvent('pointercancel', { pointerId: Number(pointerId) });
+	await page.mouse.up();
+	await waitForFrame((at) => at === parked);
+	await slide(0.35);
+	await page.mouse.down();
+	await slide(0.7);
+	await slide(0.8);
+	const releaseFrame = Number(await slider.inputValue());
+	await page.mouse.up();
+	await waitForFrame((at) => Math.round((Number(at) * 60) / 1e9) === releaseFrame);
+	proof.scrub = { restoredFrame: (Number(parked) * 60) / 1e9, releaseFrame };
+	await seek(ref, 720);
+	await delay(300);
 	await slider.focus();
 	await slider.press('ArrowRight');
 	await delay(400);

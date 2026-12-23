@@ -29,7 +29,9 @@ const archive = path.resolve(
 	process.env.MAPGYVER_TEST_PREVIS_ARCHIVE ??
 		'extensions/previs/dist/Previs-0.28.0.golden-extension'
 );
-const example = path.resolve('extensions/previs/examples/Carriage-100kmh.mapgyver');
+const example = path.resolve(
+	process.env.MAPGYVER_TEST_PREVIS_EXAMPLE ?? 'extensions/previs/examples/Carriage-100kmh.mapgyver'
+);
 const digest = async (file) =>
 	createHash('sha256')
 		.update(await readFile(file))

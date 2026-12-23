@@ -6,11 +6,11 @@ import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { animatedScene } from './animated-scene.mjs';
-import { organize } from '../folders.ts';
 import { materialize } from '../materialize.ts';
 
 const live = process.argv[3];
 const model = live || 'fixture/small';
+const alternateModel = 'fixture/alternate';
 let stage = 'startup',
 	result;
 const calls = [];
@@ -19,21 +19,24 @@ const server = createServer(async (req, res) => {
 	if (req.url === '/api/v1/models')
 		return res.end(
 			JSON.stringify({
-				models: [
-					{
-						type: 'llm',
-						key: model,
-						capabilities: { vision: true },
-						loaded_instances: [{ id: model }]
-					}
-				]
+				models: [model, alternateModel].map((id) => ({
+					type: 'llm',
+					key: id,
+					capabilities: { vision: true, reasoning: { allowed_options: ['off', 'on'] } },
+					loaded_instances: [{ id }]
+				}))
 			})
 		);
 	assert.equal(req.url, '/v1/chat/completions');
 	let raw = '';
 	for await (const chunk of req) raw += chunk;
 	const payload = JSON.parse(raw);
-	calls.push({ input: JSON.parse(payload.messages[1].content), bytes: Buffer.byteLength(raw) });
+	calls.push({
+		input: JSON.parse(payload.messages[1].content),
+		bytes: Buffer.byteLength(raw),
+		model: payload.model,
+		effort: payload.reasoning_effort
+	});
 	res.end(
 		JSON.stringify({
 			choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }],
@@ -68,6 +71,9 @@ const dialog = page
 	.locator('.gc-confirmation-dialog')
 	.filter({ has: page.locator('#media-generation-title') });
 const button = (name) => dialog.getByRole('button', { name, exact: true });
+const outliner = dialog.getByRole('tree', { name: 'Edit targets' });
+const search = dialog.getByRole('searchbox', { name: 'Search objects and tracks' });
+const targetRow = (id) => outliner.locator(`[data-tree-node-id="${node(id).node_id}"]`);
 const open = async (media, name = 'Generate with AI') => {
 	await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
 	await page
@@ -152,14 +158,12 @@ try {
 			shape: 'box'
 		});
 	const draft = materialize(proposal, input, input.fps);
-	for (const object of draft.settings.objects.collection.slice(1))
-		object.group = { parameter: { Str: 'pair' } };
-	await operation('applyExtensionPatch', {
-		media,
-		guard,
-		...draft,
-		settings: organize(draft.settings)
-	});
+	const objects = draft.settings.objects.collection;
+	for (const object of objects.slice(1)) object.group = { parameter: { Str: 'pair' } };
+	draft.settings.objects = {
+		grouped: objects.map((fields, index) => ({ fields, path: index ? ['Props', 'Pair'] : [] }))
+	};
+	await operation('applyExtensionPatch', { media, guard, ...draft });
 	await refresh();
 	const subject = collectionRows(children, child(node(settings.uuid), 'objects'))[0];
 	const position = child(subject, 'position');
@@ -228,20 +232,43 @@ try {
 		)
 		.click();
 	await begin(media);
-	const picked = dialog.locator('.targets .target-row:not(:has(.folder-toggle)) input:checked');
+	const picked = outliner.getByRole('checkbox', { checked: true });
 	assert.equal(await picked.count(), 1);
-	assert.match(
-		await dialog
-			.locator('.targets .target-row:not(:has(.folder-toggle)) label:has(input:checked)')
-			.innerText(),
-		/ball/i
-	);
+	assert(await targetRow(subject.uuid).getByRole('checkbox').isChecked());
+	const selectionPrompt = 'Change only the selected object color to pure green RGBA [0,1,0,1].';
+	if (!live) {
+		const providerChoice = dialog.getByRole('combobox', { name: 'Provider', exact: true });
+		const modelChoice = dialog.getByRole('combobox', { name: 'Model', exact: true });
+		const effortChoice = dialog.getByRole('combobox', { name: 'Effort', exact: true });
+		const prompt = dialog.getByLabel('Requested changes');
+		await prompt.fill(selectionPrompt);
+		await providerChoice.selectOption('chatgpt');
+		await effortChoice.selectOption('high');
+		await providerChoice.selectOption('openai');
+		const apiModel = dialog.getByRole('textbox', { name: 'Model', exact: true });
+		await apiModel.fill('fixture/api');
+		await apiModel.press('Tab');
+		await providerChoice.selectOption('lm_studio');
+		await modelChoice.selectOption(alternateModel);
+		await effortChoice.selectOption('skip');
+		await button('Suggest changes').and(dialog.locator(':enabled')).waitFor();
+		await refresh();
+		assert.equal(
+			child(child(providers, 'chatgpt'), 'reasoning_effort').data.param.value.Enum,
+			'high'
+		);
+		assert.equal(child(child(providers, 'openai'), 'model').data.param.value.Str, 'fixture/api');
+		assert.equal(await prompt.inputValue(), selectionPrompt);
+		assert(await targetRow(subject.uuid).getByRole('checkbox').isChecked());
+		assert.equal(calls.length, 0);
+	}
 	await dialog.screenshot({ path: path.join(root, 'selection-input.png') });
-	await review(
-		'Change only the selected object color to pure green RGBA [0,1,0,1].',
-		[{ slot: 0, field: 'color', value: [0, 1, 0, 1] }],
-		['ball']
-	);
+	await review(selectionPrompt, [{ slot: 0, field: 'color', value: [0, 1, 0, 1] }], ['ball']);
+	if (!live) {
+		assert.equal(calls.at(-1).model, alternateModel);
+		assert.equal(calls.at(-1).effort, 'none');
+		proof.promptSettings = { model: calls.at(-1).model, effort: calls.at(-1).effort };
+	}
 	expected[0].values.color = { Color: [0, 1, 0, 1] };
 	await check();
 	await undo();
@@ -270,6 +297,26 @@ try {
 	}
 	stage = 'group';
 	await mention();
+	const pair = outliner.getByRole('treeitem', { name: 'Pair', exact: true });
+	await pair.focus();
+	await pair.press('ArrowLeft');
+	assert.equal(await pair.getAttribute('aria-expanded'), 'false');
+	await search.fill('west');
+	assert.equal(await pair.getAttribute('aria-expanded'), 'true');
+	await targetRow(original[1].id).getByRole('checkbox').waitFor();
+	assert.equal(await targetRow(original[2].id).count(), 0);
+	await pair.getByRole('checkbox').check();
+	assert(await targetRow(original[1].id).getByRole('checkbox').isChecked());
+	assert(
+		await outliner
+			.getByRole('checkbox', { name: 'Select Objects', exact: true })
+			.evaluate((checkbox) => checkbox.indeterminate)
+	);
+	await search.fill('');
+	assert.equal(await pair.getAttribute('aria-expanded'), 'false');
+	await pair.press('ArrowRight');
+	assert(await targetRow(original[2].id).getByRole('checkbox').isChecked());
+	await pair.getByRole('checkbox').uncheck();
 	const request = dialog.getByLabel('Requested changes');
 	await request.fill('Adjust @missing');
 	assert(await button('Suggest changes').isDisabled());
@@ -280,8 +327,9 @@ try {
 		original.find((row) => row.name === 'west').folders.map((folder) => folder.label),
 		['Props', 'Pair']
 	);
-	await dialog.getByRole('checkbox', { name: 'Pair', exact: true }).check();
-	assert.equal(await picked.count(), 2);
+	await pair.getByRole('checkbox').check();
+	assert(await targetRow(original[1].id).getByRole('checkbox').isChecked());
+	assert(await targetRow(original[2].id).getByRole('checkbox').isChecked());
 	await review(
 		'Set emission to 2 on both objects in @group:pair. Change nothing else.',
 		[0, 1].map((slot) => ({ slot, field: 'emission', value: [2] })),
@@ -297,8 +345,17 @@ try {
 	await check();
 	stage = 'track';
 	await mention();
+	await search.fill('ball position');
+	const motion = targetRow(move.id);
+	await request.fill('Adjust @track:ball.Position');
+	assert(await motion.getByRole('checkbox').isDisabled());
+	await request.fill('');
+	await motion.focus();
+	await motion.press('Space');
+	assert(await motion.getByRole('checkbox').isChecked());
+	await search.fill('');
 	await review(
-		'Change only the to endpoint of @track:ball.Position to [3,1,0].',
+		'Change only the selected track’s to endpoint to [3,1,0].',
 		[{ slot: 0, field: 'to', value: [3, 1, 0] }],
 		['ball']
 	);
@@ -372,7 +429,7 @@ try {
 		await enabled(node(target), false);
 		await refresh();
 		await begin(tile.media);
-		await dialog.locator('.targets input').first().check();
+		await targetRow(target).getByRole('checkbox').check();
 		await review('Set tile z to 0.75', [{ slot: 0, field: 'z', value: [0.75] }]);
 		assert.equal((await snapshot(tile.media)).focusRows[0].values.z.Float, 0.75);
 		assert.equal(node(target).meta.enabled, false);
@@ -391,7 +448,7 @@ try {
 		bytes: live ? undefined : calls.at(-1).bytes
 	});
 	if (!live) {
-		assert.equal(calls.length, 5);
+		assert.equal(calls.length, 6);
 		assert(!Object.hasOwn(calls.at(-1).input, 'currentScene'));
 		assert(proof.runs.slice(0, 3).every((r) => r.bytes < calls.at(-1).bytes));
 	}

@@ -199,6 +199,43 @@ try {
 		await seek(fold, frame);
 		await check(fold, 'ink-' + frame, ({ rgb }) => test(rgb));
 	}
+	const lensDraft = await operation('extensionInputs', { media: fold.media });
+	await operation('applyExtensionPatch', {
+		media: fold.media,
+		guard: lensDraft.guard,
+		settings: {},
+		layers: [
+			{
+				label: 'Lens',
+				fields: {},
+				clips: [
+					{
+						label: 'Open lens',
+						startFrame: 0,
+						endFrame: 60,
+						fields: {
+							creases: {
+								collection: [
+									{
+										component: { parameter: { Str: 'Lens' } },
+										composition: { parameter: { Enum: 'Add' } },
+										angle_start: { parameter: { Float: -4 } },
+										angle_end: { parameter: { Float: 8 } }
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		]
+	});
+	await refresh();
+	const view = child(child(child(node(fold.media), 'parameters'), 'extension_settings'), 'view');
+	const angle = child(view, 'angle');
+	await seek(fold, 60);
+	const paperPose = await operation('spatialScene', { media: node(fold.media).node_id });
+	assert.equal(paperPose.motion.pose[angle.node_id].Float, angle.data.param.value.Float + 8);
 	const project = path.join(root, 'Playback.mapgyver');
 	assert((await post('project-save', { path: project })).ok);
 	await post('project-new', {});
@@ -282,8 +319,8 @@ try {
 	const colorTrack = children(child(child(actions[1], 'extension_settings'), 'tracks'))[0];
 	await set(child(colorTrack, 'target'), { Str: 'world' });
 	await set(child(colorTrack, 'property'), { Enum: 'Intensity' });
-	await set(child(colorTrack, 'from'), { Vec3: [0, 0, 0] });
-	await set(child(colorTrack, 'to'), { Vec3: [4, 0, 0] });
+	await set(child(colorTrack, 'scalar_from'), { Float: 0 });
+	await set(child(colorTrack, 'scalar_to'), { Float: 4 });
 	await seek(ref, 1080);
 	const dim = await check(ref, 'dim', ({ floor }) => floor < proof.samples['turn-1080'].floor - 20);
 	await seek(ref, 1200);

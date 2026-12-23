@@ -10,6 +10,7 @@ import {
 type Row = {
 	name: string;
 	property?: string;
+	blend?: 'override' | 'add';
 	enabled?: boolean;
 	context?: { shape: number[] };
 	values: Record<string, number[]>;
@@ -33,7 +34,7 @@ export function focusPrompt({ prompt, rows, references }: Request) {
 				: []),
 			'Use absolute numeric arrays of the supplied length. Preserve all components not requested. Distances in meters, +Y up, +Z forward. Rotation in degrees. Size is full dimensions.',
 			'Object color is linear RGBA in 0..1. Roughness 0.04..1, emission 0..10. Edit each selected group member separately.',
-			'Motion rows have property, start and duration in seconds. Only from and to endpoints are editable. Color endpoints are RGB. For scalar properties use the first component. Never edit Clock, Cycle or Passing.',
+			'Motion rows have property, start and duration in seconds. Only from and to endpoints are editable. Add endpoints are offsets from the base value. Color endpoints are RGB or RGBA. For scalar properties use the first component. Never edit Clock, Cycle or Passing.',
 			'Do not invent fields or targets. Return empty changes if the edit needs missing rows.'
 		].join(' '),
 		input: JSON.stringify({
@@ -62,6 +63,7 @@ export function validateFocus<T extends Update>({
 	request: Request;
 	result: { changes: T[] };
 }) {
+	const reject = (issue: string) => ({ changes: [], issue });
 	const seen = new Set<string>();
 	for (const { slot, field, value } of result.changes) {
 		const row = request.rows[slot];
@@ -73,29 +75,31 @@ export function validateFocus<T extends Update>({
 			!Object.prototype.hasOwnProperty.call(row.values, field) ||
 			seen.has(pair)
 		)
-			throw Error('Unknown or repeated selection field.');
+			return reject('Unknown or repeated selection field.');
 		seen.add(pair);
 		const before = row.values[field];
 		if (value.length !== before.length || !value.every(Number.isFinite))
-			throw Error('Incorrect number of values for ' + field + '.');
+			return reject('Incorrect number of values for ' + field + '.');
 		const kind = (row.property ?? field).toLowerCase();
 		if (['clock', 'cycle', 'passing'].includes(kind))
-			throw Error('Edit procedural timing on the track directly.');
+			return reject('Edit procedural timing on the track directly.');
 		const limits = kind === 'fov' ? [10, 130] : scalarLimits.get(kind);
 		if (
 			limits &&
+			row.blend !== 'add' &&
 			(value[0] < limits[0] ||
 				value[0] > limits[1] ||
 				value.slice(1).some((n, i) => n !== before[i + 1]))
 		)
-			throw Error('Invalid scalar edit for ' + kind + '.');
-		if (kind === 'size' && value.some((n) => n < 0.01 || n > 500))
-			throw Error('Size must be between 0.01 and 500 metres.');
+			return reject('Invalid scalar edit for ' + kind + '.');
+		if (kind === 'size' && row.blend !== 'add' && value.some((n) => n < 0.01 || n > 500))
+			return reject('Size must be between 0.01 and 500 metres.');
 		if ((kind === 'color' || colorFields.includes(kind)) && value.some((n) => n < 0 || n > 1))
-			throw Error('Color must be in 0..1.');
-		if (kind === 'sun' && Math.hypot(...value) < 1e-5) throw Error('Sun direction cannot be zero.');
+			return reject('Color must be in 0..1.');
+		if (kind === 'sun' && row.blend !== 'add' && Math.hypot(...value) < 1e-5)
+			return reject('Sun direction cannot be zero.');
 		if (value.some((n) => Math.abs(n) > 1000))
-			throw Error('The requested value is outside the stage range.');
+			return reject('The requested value is outside the stage range.');
 	}
 	return result;
 }

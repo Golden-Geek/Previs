@@ -13,6 +13,7 @@ const live = process.argv[3];
 const pixelsOnly = process.argv.includes('--pixels-only');
 if (pixelsOnly) assert(live && !live.startsWith('--'), 'Supply an LM Studio model first.');
 const model = live || 'fixture/small';
+const alternateModel = 'fixture/alternate';
 let stage = 'startup',
 	result;
 const calls = [];
@@ -25,14 +26,12 @@ const server = createServer(async (req, res) => {
 	if (req.url === '/api/v1/models')
 		return res.end(
 			JSON.stringify({
-				models: [
-					{
-						type: 'llm',
-						key: model,
-						capabilities: { vision: true },
-						loaded_instances: [{ id: model }]
-					}
-				]
+				models: [model, alternateModel].map((id) => ({
+					type: 'llm',
+					key: id,
+					capabilities: { vision: true },
+					loaded_instances: [{ id }]
+				}))
 			})
 		);
 	assert.equal(req.url, '/v1/chat/completions');
@@ -46,7 +45,7 @@ const server = createServer(async (req, res) => {
 	const input = JSON.parse(
 		Array.isArray(content) ? content.find((part) => part.type === 'text').text : content
 	);
-	calls.push({ input, images });
+	calls.push({ input, images, model: payload.model });
 	res.end(
 		JSON.stringify({
 			choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }],
@@ -215,7 +214,15 @@ try {
 	await writeFile(path.join(root, 'sketch.jpg'), Buffer.from(jpeg.split(',')[1], 'base64'));
 	assert.equal(calls.length, 0);
 	await button('Back').click();
+	if (!live) {
+		await dialog.getByRole('combobox', { name: 'Model', exact: true }).selectOption(alternateModel);
+		assert.equal(await dialog.getByLabel('Requested changes').inputValue(), prompt);
+	}
 	await button('Review & send').click();
+	if (!live) {
+		await dialog.getByText('Review images for ' + alternateModel, { exact: true }).waitFor();
+		assert.equal(await dialog.getByRole('combobox', { name: 'Provider', exact: true }).count(), 0);
+	}
 	assert.deepEqual((await uploaded()).map(digest), preview);
 	assert.equal(calls.length, 0);
 	stage = 'focus';
@@ -244,6 +251,7 @@ try {
 	if (!live) {
 		assert.equal(calls.length, 1);
 		assert.deepEqual(calls[0].images, preview);
+		assert.equal(calls[0].model, alternateModel);
 		const [reference] = calls[0].input.references;
 		assert.equal(reference.at, 6);
 		assert(reference.caption.startsWith('Use the marked color as the new base color.'));

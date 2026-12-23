@@ -90,9 +90,9 @@ test('focused edits expose only relevant light properties and validate writes', 
 	);
 	const edit = (slot, field, value) =>
 		validateFocus({ request, result: { changes: [{ slot, field, value: [value] }] } });
-	assert.throws(() => edit(0, 'cone', 50));
-	assert.throws(() => edit(1, 'cone', 180));
-	assert.throws(() => edit(2, 'reach', 20));
-	assert.throws(() => edit(3, 'power', 20));
+	assert.equal(edit(0, 'cone', 50).issue, 'Unknown or repeated selection field.');
+	assert.equal(edit(1, 'cone', 180).issue, 'Invalid scalar edit for cone.');
+	assert.equal(edit(2, 'reach', 20).issue, 'Unknown or repeated selection field.');
+	assert.equal(edit(3, 'power', 20).issue, 'Unknown or repeated selection field.');
 	assert.equal(edit(0, 'power', 4).changes[0].value[0], 4);
 });

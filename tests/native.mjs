@@ -238,6 +238,7 @@ try {
 	}
 	stage = 'block';
 	await editor.getByRole('group', { name: 'Add layer' }).getByRole('button').click();
+	await page.getByRole('menuitem', { name: 'Animation', exact: true }).click();
 	const layers = () => items(node(timeline.uuid), 'clips');
 	await until(() => layers().length === 1);
 	await insert(editor.locator('[data-clip-layer]'), 0.3);

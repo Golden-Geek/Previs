@@ -1,10 +1,14 @@
-# Previs 0.28.0
+# Previs 0.29.0
 
-Install [Previs](dist/Previs-0.28.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#baking-generated-javascript).
+Pack this checkout against a built host with `mapgyver.media.source@1.19`, `golden.video.triangles@1.1` and Golden's separate `maxAuthoredNodes` budget. Install the resulting archive in Manage Extensions. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#baking-generated-javascript).
 
-The installed package was verified on Windows x64 and ARM64, Ubuntu 24.04 amd64, Debian 13 arm64 and armhf, and macOS Intel and Apple Silicon. Debian armhf used software OpenGL in a full-system QEMU guest. [Installer verification](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/previs.md#23-december-2026--armv7-default-graphics-and-recording)
+Previs 0.28.0 passed installer qualification on seven desktop targets. [Installer verification](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/previs.md#23-december-2026--armv7-default-graphics-and-recording).
 
-This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
+In **Manage Extensions**, activate the Previs revision that matches the project's saved settings schema. Only one revision of Previs is active at a time.
+
+- **Previs 0.29.0** from this checkout opens [Carriage-100kmh-optics.mapgyver](examples/Carriage-100kmh-optics.mapgyver), which uses settings schema 6 and animation clip schema 2.
+- [Previs 0.28.0](dist/Previs-0.28.0.golden-extension) opens the schema 5 [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver).
+- [Previs 0.11.1](dist/Previs-0.11.1.golden-extension) or [0.11.0](dist/Previs-0.11.0.golden-extension) opens the schema 1 [Carriage.mapgyver](examples/Carriage.mapgyver) and the [three editable review projects](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-projects-2026-12-22.zip).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
@@ -31,6 +35,16 @@ This option starts off. When enabled, it shares visible base poses, shape, group
 
 In the Sequence Editor, default cue labels pick up a short title from your directions. Double-click the label to give the cue a name you want to keep. Generation preserves custom names.
 
+### Framing and focusing
+
+Click **Preview output camera** in the 3D Editor to see the rendered shot. The Camera's **Field of View** sets the base angle in degrees.
+
+Select an animation block in the Sequence Editor and open **Tracks** in the Inspector. Each track shows its target and property, for example **Camera · Field of View**. Double-click a row title to give it a custom name. **From** and **To** use numbers for scalar channels, color controls for colors, and vectors for transforms.
+
+**Blend → Override** uses the authored endpoints. A block without a fade-out reaches **To** at its end and holds that value until the next block for the same property. During a fade or overlap, the timeline weights still apply. **Blend → Add** treats both endpoints as offsets from the base. For a base FOV of 45°, From 0 and To 10 end at 55°. Reopen an existing project with the updated package active to convert the saved endpoints and add the Blend control.
+
+Open **Depth of Field** under Camera and enable it for the Color channel. Set **Focus Distance** in metres from the camera, or leave it at zero to follow the camera target. **Blur Amount** controls how soft objects in front of and behind that plane appear.
+
 ### Lighting a shot
 
 In the 3D Editor press **+** and choose **Omni light**, **Spot light** or **Directional light**. Select the light in the outliner. Set **Base color** and **Light intensity** in the Inspector. Lower the environment sun intensity to see the new light more clearly. Use the switch beside the name to compare the shot with and without that light.
@@ -45,7 +59,7 @@ Lights illuminate shaded surfaces without drawing a visible emitter or changing 
 
 ### Train carriage example
 
-[Watch the preview](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-speed-2026-12-22.mp4). Install the archive, then open [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
+[Watch the preview](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-speed-2026-12-22.mp4). Install the archive, then open [Carriage-100kmh-optics.mapgyver](examples/Carriage-100kmh-optics.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
 
 Under **Media Parameters → Environment**, change **Background speed (km/h)**. The shot starts at 100 km/h, about 27.78 metres per second. Set it to 0 for stationary scenery. The change is local and works while paused. Speed sets the distance at the current playhead time, so changing it can shift which landmark is in view. Stretching a Passing block to twice its original duration halves its effective speed. Disabling it leaves the object at its anchor.
 

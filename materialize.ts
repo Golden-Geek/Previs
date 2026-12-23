@@ -6,7 +6,8 @@ import {
 	surface,
 	lamps,
 	shapes,
-	photometry
+	photometry,
+	trackEndpointKind
 } from './library.ts';
 import { crossing, openingJumps, positionCountWarning, screenDirection } from './motion.ts';
 import type { Brief, Proposal } from './generation.ts';
@@ -72,13 +73,25 @@ function light(channel: string, value: readonly number[]): WorldParam {
 				: { Float: value[0] }
 	};
 }
-const track = (target: string, property: string, from: readonly number[], to: readonly number[]) =>
-	params({
+const track = (
+	target: string,
+	property: string,
+	from: readonly number[],
+	to: readonly number[]
+) => {
+	const kind = trackEndpointKind(property);
+	return params({
 		target: { Str: target },
 		property: { Enum: property[0].toUpperCase() + property.slice(1) },
 		from: { Vec3: [...from] },
-		to: { Vec3: [...to] }
+		to: { Vec3: [...to] },
+		...(kind === 'scalar' && { scalar_from: { Float: from[0] }, scalar_to: { Float: to[0] } }),
+		...(kind === 'color' && {
+			color_from: { Color: [...from, 1] },
+			color_to: { Color: [...to, 1] }
+		})
 	});
+};
 function block(
 	label: string,
 	startFrame: number,

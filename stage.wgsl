@@ -10,10 +10,11 @@ struct Solid {
     mesh: array<vec4f,8>, // vertices and face indices, split over the row's two instances
     lights: vec4u, // active light bitmap stored in the first record
 }
-@group(0) @binding(0) var<uniform> frame: array<vec4f,29>;
+@group(0) @binding(0) var<uniform> frame: array<vec4f,31>;
 @group(0) @binding(1) var<storage, read_write> pool: array<Solid>;
 @group(0) @binding(2) var<storage, read> geometry: array<Solid>;
 @group(0) @binding(3) var rows: texture_2d<f32>;
+@group(0) @binding(19) var lens_surface: texture_2d<f32>;
 
 fn unit(v: vec3f, fallback: vec3f) -> vec3f {
     let n = length(v);
@@ -312,11 +313,15 @@ struct Output {
 }
 @vertex
 fn vertex(@builtin(vertex_index) v: u32, @builtin(instance_index) index: u32) -> Output {
+    let blank = vec3f(0);
+    if frame[1].w < -2.5 {
+        let corners = array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
+        return Output(vec4f(corners[v],0,1),blank,blank,blank,blank,blank);
+    }
     let cam = camera();
     let solid = geometry[index];
     let quad = array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(0,1),vec2f(0,1),vec2f(1,0),vec2f(1,1));
     let uv = quad[v%6u];
-    let blank = vec3f(0);
     if index==0u && v>=1452u && v<1455u {
         let point = array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
         let xy = point[v-1452u];
@@ -436,14 +441,82 @@ fn sceneLights(p: vec3f, n: vec3f) -> vec3f {
     return sum;
 }
 
-@fragment
-fn pixel(in: Output) -> @location(0) vec4f {
-    let cam = camera();
+fn lens_radius() -> f32 {
+    return min(36.0,0.04*frame[0].y)*frame[30].x;
+}
+
+fn lens_sample(at: vec2i, limit: vec2i, offset: vec2f) -> vec4f {
+    let tap = clamp(at+vec2i(round(offset)),vec2i(0),limit);
+    let sample = textureLoad(lens_surface,tap,0);
+    return vec4f(sample.rgb/max(0.125,sample.a),(sample.a-0.5)/0.375);
+}
+
+fn lens_tap(at: vec2i, limit: vec2i, offset: vec2f, max_radius: f32, center: f32) -> vec4f {
+    let tap = lens_sample(at,limit,offset);
+    // Keep nearer silhouettes out of the background filter. They are spread separately.
+    let weight = smoothstep(-0.2,0.02,tap.a-center) * (1.0-0.8*length(offset)/max(max_radius,1.0));
+    return vec4f(tap.rgb*weight,weight);
+}
+
+fn foreground_tap(at: vec2i, limit: vec2i, offset: vec2f, max_radius: f32, center: f32) -> vec4f {
+    let tap = lens_sample(at,limit,offset);
+    let coverage = smoothstep(length(offset)-0.75,length(offset)+0.75,-tap.a*max_radius);
+    let weight = coverage*smoothstep(0.03,0.20,center-tap.a);
+    return vec4f(tap.rgb*weight,weight);
+}
+
+fn resolve_lens(position: vec2f) -> vec4f {
+    let at = vec2i(position);
+    let limit = vec2i(textureDimensions(lens_surface))-1;
+    let sharp = lens_sample(at,limit,vec2f(0));
+    let max_radius = lens_radius();
+    let radius = abs(sharp.a)*max_radius;
+    var color = sharp.rgb;
+    if radius > 0.6 {
+        let a = radius*0.42;
+        let b = radius*0.84;
+        let c = b*0.707107;
+        let gathered = 2.0*vec4f(sharp.rgb,1)
+            + lens_tap(at,limit,vec2f(a,0),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(0,a),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(-a,0),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(0,-a),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(c,c),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(-c,c),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(-c,-c),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(c,-c),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(b,0),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(0,b),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(-b,0),radius,sharp.a)
+            + lens_tap(at,limit,vec2f(0,-b),radius,sharp.a);
+        color = mix(color,gathered.rgb/gathered.a,smoothstep(0.6,2.0,radius));
+    }
+    if max_radius > 0.8 {
+        let a = max(1.0,max_radius*0.14);
+        let b = max_radius*0.38;
+        let c = max_radius*0.54;
+        let front = foreground_tap(at,limit,vec2f(a,0),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(0,a),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(-a,0),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(0,-a),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(b,b),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(-b,b),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(-b,-b),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(b,-b),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(c,0),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(0,c),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(-c,0),max_radius,sharp.a)
+            + foreground_tap(at,limit,vec2f(0,-c),max_radius,sharp.a);
+        color = mix(color,front.rgb/max(front.a,0.0001),clamp(front.a/6.0,0,1));
+    }
+    return vec4f(color,1);
+}
+
+fn stage_color(in: Output, cam: Camera, z: f32) -> vec4f {
     let sun = unit(frame[15].xyz,vec3f(0,1,0));
     let power = frame[16].rgb*frame[17].x;
     let sky = in.style.x>2.5;
     let ground = in.style.x>0.5;
-    let z = select(dot(in.world-cam.eye,cam.forward),2000.0,sky);
     let grid_step = max(fwidth(in.world.xz),vec2f(0.0001));
     let wire_step = max(fwidth(in.edge),vec3f(0.00001));
     if in.style.x>1.5 && !sky && length(in.style.yz)>1.0 { discard; }
@@ -489,4 +562,21 @@ fn pixel(in: Output) -> @location(0) vec4f {
     let overlay = frame[20].x*smoothstep(0.5,4.0,altitude);
     let result = mix(paint,frame[19].rgb,wire*select(overlay,1.0,wire_only));
     return vec4f(mix(result,mist,fog),1);
+}
+
+@fragment
+fn pixel(in: Output) -> @location(0) vec4f {
+    if frame[1].w < -2.5 { return resolve_lens(in.clip.xy); }
+    let cam = camera();
+    let z = select(dot(in.world-cam.eye,cam.forward),2000.0,in.style.x>2.5);
+    var color = stage_color(in,cam,z);
+    if frame[6].w > 0.5 {
+        let target_depth = dot(frame[8].xyz-cam.eye,cam.forward);
+        let focus = max(0.02,select(target_depth,frame[29].x,frame[29].x>0.0));
+        let coc = clamp(1.0-focus/max(z,0.02),-1.0,1.0);
+        // Encode signed blur in alpha while retaining premultiplied color.
+        let packed = 0.5+0.375*coc;
+        color = vec4f(color.rgb*packed,packed);
+    }
+    return color;
 }

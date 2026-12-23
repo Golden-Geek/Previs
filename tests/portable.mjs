@@ -140,6 +140,12 @@ await runColorHost(
 			input,
 			input.fps
 		);
+		// Use the vector endpoint fields shared by the released and current archives.
+		for (const { clips } of composition.layers)
+			for (const { fields } of clips)
+				fields.tracks.collection = fields.tracks.collection.map(
+					({ scalar_from, scalar_to, color_from, color_to, ...row }) => row
+				);
 		const patch = { media: color.media, guard, ...composition };
 		await invoke('validateExtensionPatch', patch);
 		await invoke('applyExtensionPatch', patch);
