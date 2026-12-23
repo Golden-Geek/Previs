@@ -1,8 +1,8 @@
 # Previs 0.28.0
 
-Install [Previs](dist/Previs-0.28.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](../../golden/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs](dist/Previs-0.28.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#baking-generated-javascript).
 
-The installed package was verified on Windows x64 and ARM64, Ubuntu 24.04 amd64, Debian 13 arm64 and armhf, and macOS Intel and Apple Silicon. Debian armhf used software OpenGL in a full-system QEMU guest. [Installer verification](../../docs/progress/previs.md#23-december-2026--armv7-default-graphics-and-recording)
+The installed package was verified on Windows x64 and ARM64, Ubuntu 24.04 amd64, Debian 13 arm64 and armhf, and macOS Intel and Apple Silicon. Debian armhf used software OpenGL in a full-system QEMU guest. [Installer verification](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/previs.md#23-december-2026--armv7-default-graphics-and-recording)
 
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
@@ -45,7 +45,7 @@ Lights illuminate shaded surfaces without drawing a visible emitter or changing 
 
 ### Train carriage example
 
-[Watch the preview](../../docs/progress/evidence/previs-speed-2026-12-22.mp4). Install the archive, then open [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
+[Watch the preview](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-speed-2026-12-22.mp4). Install the archive, then open [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver). This authored example uses the same timed brief as the live comparison. It is an empty vintage carriage at 1920 × 720 (8:3). The camera holds on the window wall for ten seconds, turns right through 90° in two seconds and holds the view of the end door through 18 seconds. The windows are gaps in the wall and the passing scenery has editable motion blocks.
 
 Under **Media Parameters → Environment**, change **Background speed (km/h)**. The shot starts at 100 km/h, about 27.78 metres per second. Set it to 0 for stationary scenery. The change is local and works while paused. Speed sets the distance at the current playhead time, so changing it can shift which landmark is in view. Stretching a Passing block to twice its original duration halves its effective speed. Disabling it leaves the object at its anchor.
 
@@ -141,7 +141,7 @@ You can adjust position, rotation, size, color, roughness, emission and motion e
 
 ## Procedural models
 
-For a 12-second example, ask for a traveler in a red jacket walking across a mountain pass toward a glowing ring. Add a cue at 0 seconds for a wide tracking shot. At 4 seconds bring the sun up behind a ridge and have a flock fly overhead. At 8 seconds turn on **Camera cut** and ask for a closer view of the traveler and gate. [See the eight review frames](../../docs/progress/evidence/previs-traveler-2026-12-22.jpg).
+For a 12-second example, ask for a traveler in a red jacket walking across a mountain pass toward a glowing ring. Add a cue at 0 seconds for a wide tracking shot. At 4 seconds bring the sun up behind a ridge and have a flock fly overhead. At 8 seconds turn on **Camera cut** and ask for a closer view of the traveler and gate. [See the eight review frames](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-traveler-2026-12-22.jpg).
 
 | Shape | Model | Editing notes |
 | --- | --- | --- |
@@ -164,7 +164,7 @@ Give a traveler or bird a path with consecutive position actions. Previs adds mo
 
 With **Custom JavaScript** off, Previs asks for objects, cameras and actions only. The same three fields apply to references, repairs and visual reviews. Golden rejects extra response fields before they reach Previs. If the local model returns an invalid response, its optional text retry keeps the same format.
 
-Turn on **Direction → Custom JavaScript** to let the model add parts and motion with a short script. This is off by default. Try asking for a folded red diamond kite with six vertices and eight triangular faces. Add a cue for takeoff, then a later cue for a closer view. Ask the model to use JavaScript to fly the kite between the cues. [Preview the test shot](../../docs/progress/evidence/previs-kite-2026-12-22.jpg).
+Turn on **Direction → Custom JavaScript** to let the model add parts and motion with a short script. This is off by default. Try asking for a folded red diamond kite with six vertices and eight triangular faces. Add a cue for takeoff, then a later cue for a closer view. Ask the model to use JavaScript to fly the kite between the cues. [Preview the test shot](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-kite-2026-12-22.jpg).
 
 The script has access to the seed, duration in seconds, frame rate and cue times. Golden runs the script twice in isolated runtimes and compares the results. Previs checks the additions against the structured scene. If a script times out, throws an error or refers to a missing vertex, use **Request repair** to send the previous proposal and diagnostics. Review the rendered result before applying. Only the original compact proposal goes back to the model for revision, along with diagnostics, directions and any explicitly requested visual feedback.
 
@@ -232,7 +232,19 @@ Click a grouped block to select its clips together. Drag to move all of them, re
 
 Choose **Show source clips** or double-click a grouped block to edit an individual action. **Return to grouping** restores the saved view. The editor keeps the underlying tracks, curves and clip identities intact. A warning explains when a merge would hide conflicting states or a block crosses a grouping boundary. Resolve the difference in the source clips or leave them separate.
 
-## Development checks
+## Build from this repository
+
+Use Node 26.5.0, a compatible built MapGyver host, and the [Golden extension author CLI](https://github.com/Golden-Geek/GoldenCore/tree/main/packages/golden-extension-tool) on PATH. From this checkout, export the SDK and pack the source.
+
+```powershell
+MapGyver.exe --export-extension-sdk ../host-sdk
+golden_extension pack . --host ../host-sdk/sdk.json --out ../Previs-local.golden-extension
+node --test "tests/{carriage,close-up,continuity,custom,folders,generation,library,lights,recorder,revision}.test.mjs"
+```
+
+## MapGyver integration checks
+
+Run the checks below from the [MapGyver2 checkout](https://github.com/Golden-Geek/MapGyver2) with this repository checked out at `extensions/previs`. They use the MapGyver test harness.
 
 The live checks below use LM Studio unless you explicitly select ChatGPT. Use **Preferences → AI Providers** to select a provider and model in the app. ChatGPT supports Model default, Low, Medium and High. LM Studio uses the model's sampling defaults unless **Custom sampling** is enabled. Its seed controls inference separately from the scene seed. **Retry invalid text once** allows one more local attempt after truncation or a malformed result. It never resends images. The timeout applies to each attempt.
 
@@ -277,4 +289,4 @@ The procedural check exercises the full generation dialog with a controlled mode
 
 The offline playback check compares staged frames with applied media and tests cue movement, curves, fades, nesting and reopening. The workbench checks drive the desktop dialog against a simulated service and a live local model respectively. The live workbench test opts into sending one synthetic contact sheet to LM Studio. The first two `native.mjs` runs require no model. Replay uses a previously recorded Gemma response. The last two runs select a local model in an isolated profile using Golden Preferences and require LM Studio on loopback. The plan check sends synthetic timed directions only. The review check additionally sends a deliberately faulty proposal, package diagnostics and one JPEG from the synthetic Color channel. Each check records the exact archive and host hashes. No desktop capture is sent.
 
-Golden validates the wire schema. The package checks references and intervals, then checks the result against the original cue snapshot. The installed package runs `materialize.ts` and `pose.ts` in Golden’s QuickJS sandbox to build editable camera shots and object actions. The host validates the draft and applies it with the [media operations](../../docs/reference/media-extensions.md#preparing-a-media-replacement). The separate native harness also checks persistence and exercises a synthetic image request. See the [implementation record](../../docs/progress/previs.md#phase-4-evidence).
+Golden validates the wire schema. The package checks references and intervals, then checks the result against the original cue snapshot. The installed package runs `materialize.ts` and `pose.ts` in Golden’s QuickJS sandbox to build editable camera shots and object actions. The host validates the draft and applies it with the [media operations](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/reference/media-extensions.md#preparing-a-media-replacement). The separate native harness also checks persistence and exercises a synthetic image request. See the [implementation record](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/previs.md#phase-4-evidence).
