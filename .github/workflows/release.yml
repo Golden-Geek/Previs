@@ -1,0 +1,17 @@
+name: Release the extension
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: extension-release-${{ github.ref }}
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: Golden-Geek/MapGyver2/.github/workflows/extension-release.yml@f567d11af8747111ba4f86c44fa2e702569cc02c
+    with:
+      archive_name: Previs
+      host_sdk_ref: f567d11af8747111ba4f86c44fa2e702569cc02c
