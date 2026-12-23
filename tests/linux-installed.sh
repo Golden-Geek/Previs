@@ -48,6 +48,7 @@ if [[ $architecture != "$(dpkg --print-architecture)" ]]; then
     export LP_NUM_THREADS=2
     export MAPGYVER_TEST_PREVIEW_TIMEOUT_MS=90000
     export MAPGYVER_TEST_RECORDER_PROGRESS_TIMEOUT_MS=180000
+    export MAPGYVER_TEST_RECORDER_WATCHDOG_MS=5400000
     headless_display=(xvfb-run -a)
     # Keep separate headless evidence even when the emulated WebKit shell fails
     # to connect. Both checks are required for an installed pass.

@@ -36,7 +36,9 @@ const digest = async (file) =>
 		.digest('hex');
 const fold = process.env.MAPGYVER_TEST_FOLD;
 const progressTimeout = Number(process.env.MAPGYVER_TEST_RECORDER_PROGRESS_TIMEOUT_MS ?? 60000);
+const watchdogMs = Number(process.env.MAPGYVER_TEST_RECORDER_WATCHDOG_MS ?? 1200000);
 assert(Number.isFinite(progressTimeout) && progressTimeout > 0);
+assert(Number.isFinite(watchdogMs) && watchdogMs > 0);
 const seconds = smoke ? 1 : 18;
 const fps = 60;
 // A 1:1 copy lets us demand exact decoded pixels in every atlas slot.
@@ -55,7 +57,7 @@ const save = (name, object) =>
 	writeFile(path.join(root, name + '.json'), JSON.stringify(object, null, 2) + '\n');
 const host = await openHost(root, {
 	executable: binary,
-	watchdogMs: 1200000,
+	watchdogMs,
 	launchArgs: [
 		'--install-extension',
 		archive,
