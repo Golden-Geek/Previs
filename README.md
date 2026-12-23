@@ -2,6 +2,8 @@
 
 Install [Previs](dist/Previs-0.28.0.golden-extension) in Manage Extensions on a host with `mapgyver.media.source@1.17`, `golden.video.triangles@1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](../../golden/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](../../golden/packages/golden-sdk/README.md#baking-generated-javascript).
 
+The installed package was verified on Windows x64 and ARM64, Ubuntu 24.04 amd64, Debian 13 arm64 and armhf, and macOS Intel and Apple Silicon. Debian armhf used software OpenGL in a full-system QEMU guest. [Installer verification](../../docs/progress/previs.md#23-december-2026--armv7-default-graphics-and-recording)
+
 This version uses scene schema 5 and animation clip schema 2. Open the updated 100 km/h project below. For older projects, use the matching package in [dist](dist) on a compatible host. There is no automatic conversion.
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
