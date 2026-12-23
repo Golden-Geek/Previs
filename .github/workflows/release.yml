@@ -17,7 +17,7 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: Golden-Geek/MapGyverExtensionSDK/.github/workflows/release.yml@4a1247ea26226b1e3fc9379a878a1adbf4946ca0
+    uses: Golden-Geek/MapGyverExtensionSDK/.github/workflows/release.yml@bdf4b27c7279a6ab87762cf61ef3a716801102a6
     with:
       tag: ${{ inputs.tag || github.ref_name }}
       archive_name: Previs
