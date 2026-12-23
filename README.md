@@ -1,13 +1,13 @@
 # Previs 0.29.0
 
-Pack this checkout against a built host with `mapgyver.media.source@1.19`, `golden.video.triangles@1.1` and Golden's separate `maxAuthoredNodes` budget. Install the resulting archive in Manage Extensions. The renderer uses the media resolution. Generation requires a build with [Golden's response selection](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#host-mediated-ai-generation) from c24e68fc or later. Custom JavaScript requires the [Golden script service](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#baking-generated-javascript).
+Install [Previs 0.29.0](https://github.com/Golden-Geek/Previs/releases/tag/v0.29.0) with **Manage Extensions → Install from Git URL** using `https://github.com/Golden-Geek/Previs`. Use [MapGyver 2 beta 17](https://github.com/Golden-Geek/MapGyver2/releases/tag/1.0.0b17) or a later host with `mapgyver.media.source@1.19`, `golden.video.triangles@1.1` and Golden's separate `maxAuthoredNodes` budget. The renderer uses the media resolution. Generation uses [Golden's response selection](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#host-mediated-ai-generation). Custom JavaScript uses the [Golden script service](https://github.com/Golden-Geek/GoldenCore/blob/main/packages/golden-sdk/README.md#baking-generated-javascript).
 
 Previs 0.28.0 passed installer qualification on seven desktop targets. [Installer verification](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/previs.md#23-december-2026--armv7-default-graphics-and-recording).
 
 In **Manage Extensions**, activate the Previs revision that matches the project's saved settings schema. Only one revision of Previs is active at a time.
 
-- **Previs 0.29.0** from this checkout opens [Carriage-100kmh-optics.mapgyver](examples/Carriage-100kmh-optics.mapgyver), which uses settings schema 6 and animation clip schema 2.
-- [Previs 0.28.0](dist/Previs-0.28.0.golden-extension) opens the schema 5 [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver).
+- **Previs 0.29.0** opens [Carriage-100kmh-optics.mapgyver](examples/Carriage-100kmh-optics.mapgyver), which uses settings schema 6 and animation clip schema 2.
+- [Previs 0.28.0](https://github.com/Golden-Geek/Previs/releases/tag/v0.28.0) opens the schema 5 [Carriage-100kmh.mapgyver](examples/Carriage-100kmh.mapgyver).
 - [Previs 0.11.1](dist/Previs-0.11.1.golden-extension) or [0.11.0](dist/Previs-0.11.0.golden-extension) opens the schema 1 [Carriage.mapgyver](examples/Carriage.mapgyver) and the [three editable review projects](https://github.com/Golden-Geek/MapGyver2/blob/main/docs/progress/evidence/previs-projects-2026-12-22.zip).
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
@@ -307,6 +307,6 @@ Golden validates the wire schema. The package checks references and intervals, t
 
 ## Releases
 
-Push a tag such as `v1.2.3` that matches the version declared by the extension. CI packs and validates one installable archive, then publishes it on the tagged [GitHub release](https://github.com/Golden-Geek/Previs/releases).
+Push a tag such as `v1.2.3` that matches the version declared by the extension. The [MapGyver Extension SDK workflow](https://github.com/Golden-Geek/MapGyverExtensionSDK) packs and validates one installable archive, then publishes it on the tagged [GitHub release](https://github.com/Golden-Geek/Previs/releases).
 
 In MapGyver's Extension Manager, choose **Install from Git URL** and enter `https://github.com/Golden-Geek/Previs`. The manager checks for newer stable releases and lets you review an update before enabling it.
