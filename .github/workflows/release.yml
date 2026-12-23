@@ -1,17 +1,24 @@
 name: Release the extension
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to package
+        required: true
+        type: string
   push:
     tags: ['v*']
 
 concurrency:
-  group: extension-release-${{ github.ref }}
+  group: extension-release-${{ inputs.tag || github.ref_name }}
 
 jobs:
   release:
     permissions:
       contents: write
-    uses: Golden-Geek/MapGyver2/.github/workflows/extension-release.yml@f567d11af8747111ba4f86c44fa2e702569cc02c
+    uses: Golden-Geek/MapGyver2/.github/workflows/extension-release.yml@a47afe0ed2d8689f66fec761a8f030a69e3fde73
     with:
+      tag: ${{ inputs.tag || github.ref_name }}
       archive_name: Previs
-      host_sdk_ref: f567d11af8747111ba4f86c44fa2e702569cc02c
+      host_sdk_ref: a47afe0ed2d8689f66fec761a8f030a69e3fde73
