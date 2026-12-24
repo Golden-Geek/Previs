@@ -1,0 +1,363 @@
+import type { Address, Change, Literal, Proposal } from './changes.ts';
+import type { Budget } from './cost.ts';
+import { handle, localId, type Handle, type LogicalKey } from './identity.ts';
+import type { Member } from './index.ts';
+import type { Color, Control, Frame, Interval, Plan, Track, Vec3, World } from './types.ts';
+import type { Capture } from './validate.ts';
+
+type Emit = (change: Change) => void;
+type Create = (parent: Address, label: string) => Fields;
+type Resolve = (key: LogicalKey) => Address;
+
+// Every declaration path is selected here by the package. User strings,
+// property IDs, override names and enum choices appear only as values.
+class Fields {
+	readonly root: Handle;
+	private readonly emit: Emit;
+	private readonly create: Create;
+	private readonly resolve: Resolve;
+	private readonly path: readonly string[];
+
+	constructor(
+		root: Handle,
+		emit: Emit,
+		create: Create,
+		resolve: Resolve,
+		path: readonly string[] = []
+	) {
+		this.root = root;
+		this.emit = emit;
+		this.create = create;
+		this.resolve = resolve;
+		this.path = path;
+	}
+	address(...fields: string[]): Address {
+		return { handle: this.root, fields: [...this.path, ...fields].map(localId) };
+	}
+	folder(name: string) {
+		return new Fields(this.root, this.emit, this.create, this.resolve, [...this.path, name]);
+	}
+	row(name: string, label: string) {
+		return this.create(this.address(name), label);
+	}
+	set(name: string, value: Literal) {
+		this.emit({ kind: 'set', at: this.address(name), value });
+	}
+	float(name: string, value: number) {
+		this.set(name, { kind: 'float', value });
+	}
+	int(name: string, value: number) {
+		this.set(name, { kind: 'int', value });
+	}
+	text(name: string, value: string) {
+		this.set(name, { kind: 'str', value });
+	}
+	choice(name: string, value: string) {
+		this.set(name, { kind: 'enum', value });
+	}
+	bool(name: string, value: boolean) {
+		this.set(name, { kind: 'bool', value });
+	}
+	vec(name: string, value: Vec3) {
+		this.set(name, { kind: 'vec3', value });
+	}
+	color(name: string, value: Color) {
+		this.set(name, { kind: 'color', value });
+	}
+	link(name: string, key: LogicalKey) {
+		this.emit({ kind: 'reference', at: this.address(name), target: this.resolve(key) });
+	}
+	frame(value: Frame) {
+		this.vec('position', value.position);
+		this.vec('rotation', value.rotation);
+	}
+	interval(value: Interval) {
+		this.float('start_s', value.startS);
+		this.float('end_s', value.endS);
+	}
+}
+
+function world(out: Fields, w: World) {
+	const ground = out.folder('ground');
+	ground.bool('enabled', w.ground.enabled);
+	ground.float('height', w.ground.height);
+	ground.color('color', w.ground.color);
+	const grid = out.folder('grid');
+	grid.bool('enabled', w.grid.enabled);
+	grid.float('spacing', w.grid.spacing);
+	const background = out.folder('background');
+	background.choice('kind', w.background.kind);
+	if (w.background.kind === 'gradient') {
+		background.color('top', w.background.top);
+		background.color('bottom', w.background.bottom);
+	} else if (w.background.kind === 'texture') background.text('resource', w.background.resource);
+	const fog = out.folder('fog');
+	fog.bool('enabled', w.fog.enabled);
+	fog.float('density', w.fog.density);
+	fog.color('color', w.fog.color);
+	const light = out.folder('lighting');
+	light.bool('enabled', w.lighting.enabled);
+	light.color('ambient', w.lighting.ambient);
+	light.float('intensity', w.lighting.intensity);
+	out.bool('shadows', w.shadows);
+	out.bool('horizon', w.horizon);
+	out.vec('gravity_direction', w.gravityDirection);
+}
+
+function control(out: Fields, { input, binding }: Control<LogicalKey>) {
+	out.choice('type', input.kind);
+	if ('unit' in input) out.choice('unit', input.unit);
+	switch (input.kind) {
+		case 'number':
+			out.float('minimum', input.min);
+			out.float('maximum', input.max);
+			out.float('number_value', input.value);
+			break;
+		case 'integer':
+			out.int('minimum_int', input.min);
+			out.int('maximum_int', input.max);
+			out.int('integer_value', input.value);
+			break;
+		case 'bool':
+			out.bool('bool_value', input.value);
+			break;
+		case 'enum':
+			for (const option of input.choices) out.row('choices', option).text('key', option);
+			out.text('selected', input.value);
+			break;
+		case 'color':
+			out.color('color_value', input.value);
+			break;
+		case 'vector':
+			out.vec('minimum_vector', input.min);
+			out.vec('maximum_vector', input.max);
+			out.vec('vector_value', input.value);
+			break;
+		case 'reference':
+			out.link('reference_value', input.value);
+			break;
+	}
+	out.choice('mode', binding.mode);
+	if (binding.mode === 'live') {
+		out.link('target', binding.target);
+		out.text('property', binding.property);
+	} else out.text('argument', binding.argument);
+}
+
+function segment(out: Fields, row: Track<LogicalKey>, index: number) {
+	const a = row.keys[index]!,
+		b = row.keys[index + 1];
+	out.int('segment', index);
+	out.interval({ startS: a.timeS, endS: b?.timeS ?? row.interval.endS });
+	out.choice('role', row.target.role);
+	if (row.target.role === 'row') out.link('target', row.target.entity);
+	if (row.target.role === 'camera') out.link('camera', row.target.camera);
+	if (row.cue) out.link('cue', row.cue);
+	out.text('property', row.property);
+	out.choice('channel', row.channel);
+	out.choice('space', row.space);
+	out.choice('unit', row.unit);
+	out.choice('interpolation', row.interpolation);
+	out.choice('blend', row.blend);
+	out.bool('loop', row.loop);
+	const end = b ?? a;
+	if (typeof a.value === 'number' && typeof end.value === 'number') {
+		out.float('from_number', a.value);
+		out.float('to_number', end.value);
+	} else if (typeof a.value !== 'number' && typeof end.value !== 'number') {
+		out.vec('from_vector', a.value);
+		out.vec('to_vector', end.value);
+	}
+}
+
+function write(out: Fields, row: Member, index: number) {
+	out.text('key', row.key);
+	switch (row.kind) {
+		case 'entity':
+			out.frame(row);
+			out.vec('pivot', row.pivot);
+			out.float('scale', row.scale);
+			if (row.parent) out.link('parent', row.parent);
+			break;
+		case 'geometry': {
+			out.vec('center', row.bounds.center);
+			out.vec('size', row.bounds.size);
+			const shape = row.shape;
+			out.choice('shape', shape.kind);
+			if (shape.kind === 'rounded') out.float('radius', shape.radius);
+			if (shape.kind === 'ring') out.float('thickness', shape.thickness);
+			if (shape.kind === 'beam') {
+				out.vec('start', shape.start);
+				out.vec('end', shape.end);
+			}
+			if (shape.kind === 'resource') {
+				out.text('resource', shape.resource);
+				out.float('bytes', shape.bytes);
+			}
+			break;
+		}
+		case 'material':
+			out.color('color', row.color);
+			out.float('roughness', row.roughness);
+			out.float('emission', row.emission);
+			break;
+		case 'surface':
+			out.link('entity', row.entity);
+			out.link('geometry', row.geometry);
+			out.link('material', row.material);
+			out.vec('dimensions', row.dimensions);
+			out.bool('visible', row.visible);
+			out.bool('casts_shadow', row.castsShadow);
+			out.bool('receives_shadow', row.receivesShadow);
+			break;
+		case 'light':
+			out.link('entity', row.entity);
+			out.choice('source', row.source);
+			out.color('color', row.color);
+			out.float('intensity', row.intensity);
+			out.float('range', row.range);
+			out.bool('visible', row.visible);
+			out.bool('casts_shadow', row.castsShadow);
+			break;
+		case 'socket':
+		case 'joint':
+			out.link('owner', row.owner);
+			out.frame(row);
+			if (row.kind === 'joint') {
+				if (row.child) out.link('child', row.child);
+				out.vec('axis', row.axis);
+				out.float('min_deg', row.minDeg);
+				out.float('max_deg', row.maxDeg);
+			}
+			break;
+		case 'group':
+			out.link('prototype', row.prototype);
+			// Golden integers are signed. Keep the 32 seed bits unchanged.
+			out.int('seed', row.seed | 0);
+			out.choice('layout', row.layout.kind);
+			if (row.layout.kind === 'spacing') out.vec('step', row.layout.step);
+			else for (const point of row.layout.points) out.row('points', 'Point').vec('position', point);
+			for (const item of row.members) {
+				const child = out.row('members', item.key);
+				child.text('key', item.key);
+				child.link('entity', item.entity);
+				for (const override of [...item.overrides].sort())
+					child.row('overrides', override).text('property', override);
+			}
+			break;
+		case 'cue':
+			out.text('title', row.label);
+			out.float('at_s', row.atS);
+			out.bool('cut', row.cut);
+			break;
+		case 'camera':
+			out.link('rig', row.rig);
+			out.float('fov_y_deg', row.fovYDeg);
+			out.float('near', row.near);
+			out.float('far', row.far);
+			out.float('focus', row.focus);
+			break;
+		case 'shot':
+			out.link('camera', row.camera);
+			if (row.cue) out.link('cue', row.cue);
+			for (const target of row.targets) out.row('targets', 'Target').link('entity', target);
+			out.interval(row.interval);
+			out.choice('framing', row.framing);
+			out.float('margin', row.margin);
+			break;
+		case 'control':
+			control(out, row);
+			break;
+		case 'track':
+			segment(out, row, index);
+			break;
+		default:
+			row satisfies never;
+	}
+}
+
+const collections = {
+	entity: 'entities',
+	geometry: 'geometries',
+	material: 'materials',
+	surface: 'surfaces',
+	light: 'lights',
+	socket: 'sockets',
+	joint: 'joints',
+	group: 'groups',
+	control: 'controls',
+	camera: 'cameras',
+	shot: 'shots'
+} as const;
+
+export function diff(
+	plan: Plan,
+	graph: ReadonlyMap<LogicalKey, Member>,
+	capture: Capture,
+	budget: Budget
+): Proposal {
+	const changes: Change[] = [];
+	const emit: Emit = (change) => {
+		budget.edit(change);
+		changes.push(change);
+	};
+	const occupied = new Set<Handle>();
+	const reserve = (id: Handle) => {
+		if (occupied.has(handle(id))) throw new Error('Duplicate captured handle ' + id);
+		occupied.add(id);
+	};
+	reserve(capture.settings);
+	for (const row of capture.snapshot?.rows ?? []) reserve(row.handle);
+	for (const id of capture.cues.values()) reserve(id);
+	for (const ids of capture.clips.values()) for (const id of ids) reserve(id);
+	const outputs = new Map<LogicalKey, Fields[]>();
+	function resolve(key: LogicalKey): Address {
+		const output = outputs.get(key);
+		if (!output || output.length !== 1) throw new Error('Ambiguous reference to ' + key);
+		return output[0]!.address();
+	}
+	let next = 0;
+	function create(parent: Address, label: string): Fields {
+		let id: Handle;
+		do {
+			id = handle('new' + next++);
+		} while (occupied.has(id));
+		emit({ kind: 'create', handle: id, parent, branch: 'row', label });
+		return new Fields(id, emit, create, resolve);
+	}
+	const fields = (id: Handle) => new Fields(id, emit, create, resolve);
+	const settings = fields(capture.settings);
+	if (plan.scope === 'create') {
+		settings.int('seed', plan.seed | 0);
+		settings.float('duration_s', plan.durationS);
+		settings.float('fps', plan.fps);
+		world(settings.folder('world'), plan.world);
+	}
+	// Assign ephemeral handles in canonical key order. All forward references
+	// are resolved before emitting assignments, including nested member lists.
+	for (const key of [...graph.keys()].sort()) {
+		const row = graph.get(key)!;
+		if (row.kind === 'cue') {
+			const cue = capture.cues.get(key);
+			if (!cue) throw new Error('Missing cue slot ' + key);
+			outputs.set(key, [fields(cue)]);
+		} else if (row.kind === 'track') {
+			const clips = capture.clips.get(key);
+			if (!clips || clips.length !== Math.max(1, row.keys.length - 1))
+				throw new Error('Missing clip slots ' + key);
+			outputs.set(
+				key,
+				clips.map((clip) => fields(clip).row('tracks', row.label))
+			);
+		} else outputs.set(key, [settings.row(collections[row.kind], row.label)]);
+	}
+	for (const [key, items] of outputs) {
+		const row = graph.get(key)!;
+		items.forEach((out, i) => {
+			if (!row.enabled || row.kind === 'cue')
+				emit({ kind: 'enable', at: out.address(), enabled: row.enabled });
+			write(out, row, i);
+		});
+	}
+	return { changes };
+}
