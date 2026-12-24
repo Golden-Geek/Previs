@@ -1,8 +1,9 @@
-import type { Address, Change, Literal, Proposal } from '../changes.ts';
+import type { Change, Literal, Proposal } from '../changes.ts';
 import { compile } from '../compile.ts';
 import type { Cost } from '../cost.ts';
 import { handle, invocation, localId, logicalKey } from '../identity.ts';
 import type { LocalRow, Plan, Vec3 } from '../types.ts';
+import { CaptureReader, type SceneCapture } from './capture.ts';
 
 const limits: Cost = {
 	inputBytes: 16384,
@@ -22,15 +23,6 @@ const limits: Cost = {
 	changes: 256
 };
 const zero: Vec3 = [0, 0, 0];
-
-interface ToolCapture {
-	readonly items: readonly { readonly handle: string; readonly root?: string }[];
-	readonly fields: readonly {
-		readonly at: Address;
-		readonly value: Literal | { kind: 'reference' };
-	}[];
-	readonly timeline?: { readonly durationNs: string; readonly fps: number };
-}
 
 export default function render() {
 	return 'Add a transform, a solid box or a linked hinge to this scene.';
@@ -53,10 +45,9 @@ export function action({
 	input
 }: {
 	readonly id: string;
-	readonly input: ToolCapture;
+	readonly input: SceneCapture;
 }): Proposal {
-	const settings = input.items.find((item) => item.root === 'settings');
-	if (!settings) throw Error('The scene settings are unavailable.');
+	const reader = new CaptureReader(input);
 	const invocations = new Set(
 		input.fields.flatMap(({ at, value }) =>
 			at.fields.length === 1 && at.fields[0] === 'key' && value.kind === 'str'
@@ -109,11 +100,8 @@ export function action({
 		default:
 			throw Error('Unknown scene tool.');
 	}
-	const savedSeed = input.fields.find(
-		({ at }) => at.handle === settings.handle && at.fields.length === 1 && at.fields[0] === 'seed'
-	)?.value;
 	const basis = {
-		seed: savedSeed?.kind === 'int' ? savedSeed.value >>> 0 : 0,
+		seed: reader.value(reader.settings, 'int', 'seed') >>> 0,
 		durationS: Number(input.timeline?.durationNs ?? '1000000000') / 1e9,
 		fps: input.timeline?.fps ?? 30
 	};
@@ -125,7 +113,7 @@ export function action({
 	const { proposal } = compile(
 		plan,
 		{
-			settings: handle(settings.handle),
+			settings: reader.settings,
 			staticInsertion: { ...basis, invocations },
 			cues: new Map(),
 			clips: new Map(),

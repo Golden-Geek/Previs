@@ -1,8 +1,9 @@
 import type { Address, Change, Literal, Proposal } from './changes.ts';
 import type { Budget } from './cost.ts';
-import { handle, localId, type Handle, type LogicalKey } from './identity.ts';
+import { handle, localId, type Handle, type Invocation, type LogicalKey } from './identity.ts';
 import type { Member } from './index.ts';
-import type { Color, Control, Frame, Interval, Plan, Track, Vec3, World } from './types.ts';
+import type { PreparedOrigin } from './origins.ts';
+import type { Color, Control, Frame, Input, Interval, Plan, Track, Vec3, World } from './types.ts';
 import type { Capture } from './validate.ts';
 
 type Emit = (change: Change) => void;
@@ -65,7 +66,10 @@ class Fields {
 		this.set(name, { kind: 'color', value });
 	}
 	link(name: string, key: LogicalKey) {
-		this.emit({ kind: 'reference', at: this.address(name), target: this.resolve(key) });
+		this.reference(name, this.resolve(key));
+	}
+	reference(name: string, target: Address) {
+		this.emit({ kind: 'reference', at: this.address(name), target });
 	}
 	frame(value: Frame) {
 		this.vec('position', value.position);
@@ -104,7 +108,7 @@ function world(out: Fields, w: World) {
 	out.vec('gravity_direction', w.gravityDirection);
 }
 
-function control(out: Fields, { input, binding }: Control<LogicalKey>) {
+function inputValue(out: Fields, input: Input<LogicalKey>) {
 	out.choice('type', input.kind);
 	if ('unit' in input) out.choice('unit', input.unit);
 	switch (input.kind) {
@@ -137,6 +141,10 @@ function control(out: Fields, { input, binding }: Control<LogicalKey>) {
 			out.link('reference_value', input.value);
 			break;
 	}
+}
+
+function control(out: Fields, { input, binding }: Control<LogicalKey>) {
+	inputValue(out, input);
 	out.choice('mode', binding.mode);
 	if (binding.mode === 'live') {
 		out.link('target', binding.target);
@@ -294,7 +302,8 @@ export function diff(
 	plan: Plan,
 	graph: ReadonlyMap<LogicalKey, Member>,
 	capture: Capture,
-	budget: Budget
+	budget: Budget,
+	origins: readonly PreparedOrigin[]
 ): Proposal {
 	const changes: Change[] = [];
 	const emit: Emit = (change) => {
@@ -312,8 +321,11 @@ export function diff(
 	for (const ids of capture.clips.values()) for (const id of ids) reserve(id);
 	for (const id of capture.occupied ?? []) occupied.add(handle(id));
 	const outputs = new Map<LogicalKey, Fields[]>();
+	const captured = new Map(capture.snapshot?.rows.map((row) => [row.key, row.handle]));
 	function resolve(key: LogicalKey): Address {
 		const output = outputs.get(key);
+		const existing = captured.get(key);
+		if (!output && existing) return { handle: existing, fields: [] };
 		if (!output || output.length !== 1) throw new Error('Ambiguous reference to ' + key);
 		return output[0]!.address();
 	}
@@ -334,6 +346,9 @@ export function diff(
 		settings.float('fps', plan.fps);
 		world(settings.folder('world'), plan.world);
 	}
+	const originRows = new Map<Invocation, Fields>();
+	for (const origin of origins)
+		originRows.set(origin.invocation, settings.row('origins', origin.invocation));
 	// Assign ephemeral handles in canonical key order. All forward references
 	// are resolved before emitting assignments, including nested member lists.
 	for (const key of [...graph.keys()].sort()) {
@@ -358,7 +373,33 @@ export function diff(
 			if (!row.enabled || row.kind === 'cue')
 				emit({ kind: 'enable', at: out.address(), enabled: row.enabled });
 			write(out, row, i);
+			const origin = originRows.get(row.invocation);
+			if (origin && row.kind === 'entity') out.reference('origin', origin.address());
 		});
+	}
+	for (const origin of origins) {
+		const out = originRows.get(origin.invocation)!;
+		out.text('key', origin.invocation);
+		if (origin.parent) out.reference('parent', originRows.get(origin.parent)!.address());
+		out.text('implementation', origin.provider.implementation);
+		out.text('version', origin.provider.version);
+		out.text('contract', origin.provider.contract);
+		out.int('minor', origin.provider.minor);
+		out.text('revision', origin.provider.revision);
+		out.int('seed', origin.seed | 0);
+		out.int('build_revision', origin.buildRevision);
+		for (const argument of origin.arguments) {
+			const item = out.row('arguments', argument.key);
+			item.text('key', argument.key);
+			inputValue(item, argument.input);
+		}
+		for (const { key } of origin.outputs) {
+			for (const member of outputs.get(key)!) {
+				const item = out.row('outputs', key);
+				item.text('key', key);
+				item.reference('member', member.address());
+			}
+		}
 	}
 	return { changes };
 }

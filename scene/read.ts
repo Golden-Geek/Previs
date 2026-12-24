@@ -1,6 +1,6 @@
 import { Budget, bytes } from './cost.ts';
-import { localId } from './identity.ts';
-import type { Plan } from './types.ts';
+import { handle, localId, parseLogicalKey, type Handle, type LogicalKey } from './identity.ts';
+import type { Input, Plan } from './types.ts';
 
 // Structural checks run before reference qualification so that an unfamiliar
 // tag, property or optional field can never turn into a different operation.
@@ -107,21 +107,41 @@ const target = variant('role', {
 	global: record({ role })
 });
 const unit = one('m', 'deg', 's', 'scalar');
-const input = variant('kind', {
-	number: record({ kind, unit, min: finite, max: finite, value: finite }),
-	integer: record({ kind, unit, min: int, max: int, value: int }),
-	bool: record({ kind, value: bool }),
-	enum: record({ kind, choices: list(id, 1), value: id }),
-	color: record({ kind, value: color }),
-	vector: record({
-		kind,
-		unit: one('m', 'deg', 'direction'),
-		min: vector,
-		max: vector,
-		value: vector
-	}),
-	reference: record({ kind, value: id })
+const typedInput = (reference: Check) =>
+	variant('kind', {
+		number: record({ kind, unit, min: finite, max: finite, value: finite }),
+		integer: record({ kind, unit, min: int, max: int, value: int }),
+		bool: record({ kind, value: bool }),
+		enum: record({ kind, choices: list(id, 1), value: id }),
+		color: record({ kind, value: color }),
+		vector: record({
+			kind,
+			unit: one('m', 'deg', 'direction'),
+			min: vector,
+			max: vector,
+			value: vector
+		}),
+		reference: record({ kind, value: reference })
+	});
+const input = typedInput(id);
+const qualifiedInput = typedInput((value, path) => {
+	if (typeof value !== 'string') invalid(path, 'logical key');
+	parseLogicalKey(value);
 });
+
+export function readOriginInput(value: unknown): Input<LogicalKey> {
+	qualifiedInput(value, 'argument');
+	return value as Input<LogicalKey>;
+}
+const capturedInput = typedInput((value, path) => {
+	if (typeof value !== 'string') invalid(path, 'captured handle');
+	handle(value);
+});
+
+export function readCapturedInput(value: unknown): Input<Handle> {
+	capturedInput(value, 'argument');
+	return value as Input<Handle>;
+}
 const mode = id;
 const binding = variant('mode', {
 	live: record({ mode, target: id, property: id }),

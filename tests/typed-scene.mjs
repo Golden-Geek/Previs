@@ -3,6 +3,10 @@ import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
+import { compile } from '../scene/compile.ts';
+import { CaptureReader } from '../scene/stage/capture.ts';
+import { readOrigins } from '../scene/stage/read-origins.ts';
+import { limits } from './fixtures/scene/capture.ts';
 
 assert(process.argv[3], 'Supply the packed Previs Scene archive');
 const {
@@ -217,25 +221,138 @@ try {
 	verifyLinks();
 	proof.cases.push(stage);
 
-	stage = 'author typed origin and control references';
-	const origin = await add(child(settings(), 'origins'), 'golden.extension.row', 'Panel recipe');
-	await set(child(origin, 'implementation'), { Str: 'fixture.panel:panel' });
-	await set(child(node(panel.uuid), 'origin'), { Reference: { uuid: origin.uuid } });
-	const member = await add(child(node(origin.uuid), 'outputs'), 'golden.extension.row', 'Panel');
-	await set(child(member, 'member'), { Reference: { uuid: panel.uuid } });
+	stage = 'author a live control with a Golden parameter binding';
 	const control = await add(child(settings(), 'controls'), 'golden.extension.row', 'Hinge scale');
 	await set(child(control, 'target'), { Reference: { uuid: hinge.uuid } });
 	await set(child(control, 'property'), { Str: 'scale' });
-	await set(child(control, 'number_value'), { Float: 0.75 });
+	const controlValue = child(control, 'number_value');
+	const scale = () => child(node(hinge.uuid), 'scale');
+	await intent({
+		kind: 'setParamControlState',
+		node: controlValue.node_id,
+		state: { mode: 'binding', spec: { mode: 'binding' } }
+	});
+	await until(() => child(node(controlValue.uuid), 'reference'));
+	await set(child(node(controlValue.uuid), 'reference'), { Reference: { uuid: scale().uuid } });
+	await set(node(controlValue.uuid), { Float: 0.75 });
+	await until(() => scale().data.param.value.Float === 0.75);
 	const verifyMetadata = () => {
-		assert.equal(referenceTo(node(panel.uuid), 'origin'), origin.uuid);
-		assert.equal(referenceTo(node(member.uuid), 'member'), panel.uuid);
 		assert.equal(referenceTo(node(control.uuid), 'target'), hinge.uuid);
+		assert.equal(referenceTo(node(controlValue.uuid), 'reference'), scale().uuid);
 		assert.equal(value(node(control.uuid), 'number_value').Float, 0.75);
-		assert.equal(value(node(origin.uuid), 'implementation').Str, 'fixture.panel:panel');
 	};
 	await refresh();
 	verifyMetadata();
+	proof.cases.push(stage);
+
+	stage = 'apply compiler provenance from an approved recipe receipt';
+	const compiled = await edit('edit', {
+		kind: 'CreateMediaByType',
+		media_type: 'blueprint::extensions::studio.previs:source',
+		label: 'Recipe output'
+	});
+	const recipeMedia = compiled.reference.media;
+	const propose = (request) =>
+		page.evaluate(
+			(payload) =>
+				window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|media_proposal', payload),
+			{ media: recipeMedia, request, selected: [] }
+		);
+	const { snapshot, session: proposal } = await propose({ kind: 'begin' });
+	const reader = new CaptureReader(snapshot);
+	const basis = {
+		seed: reader.value(reader.settings, 'int', 'seed') >>> 0,
+		fps: snapshot.timeline.fps,
+		durationS: Number(snapshot.timeline.durationNs) / 1e9
+	};
+	const originBasis = {
+		seed: 4294967295,
+		buildRevision: 1,
+		provider: {
+			implementation: 'fixture.panel:panel',
+			version: '1.2.0',
+			contract: 'studio.previs.recipe@1',
+			minor: 2,
+			revision: 'captured-fixture'
+		}
+	};
+	const args = [
+		{ key: 'finish', input: { kind: 'enum', choices: ['warm', 'plain'], value: 'warm' } },
+		{ key: 'width', input: { kind: 'number', unit: 'm', min: 1, max: 3, value: 2 } }
+	];
+	const approvedOrigins = [
+		{ invocation: 'kit', ...originBasis, arguments: [] },
+		{ invocation: 'part', parent: 'kit', ...originBasis, arguments: args }
+	];
+	const result = compile(
+		{
+			scope: 'add',
+			...basis,
+			placements: [
+				{
+					invocation: 'part',
+					fragment: {
+						kind: 'fragment',
+						rows: [
+							{
+								id: 'center',
+								label: 'Part',
+								enabled: true,
+								kind: 'entity',
+								position: [0, 0, 0],
+								rotation: [0, 0, 0],
+								pivot: [0, 0, 0],
+								scale: 1
+							},
+							{
+								id: 'mount',
+								label: 'Mount',
+								enabled: true,
+								kind: 'socket',
+								owner: 'center',
+								position: [1, 0, 0],
+								rotation: [0, 0, 0]
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			settings: reader.settings,
+			occupied: snapshot.items.map(({ handle }) => handle),
+			staticInsertion: { ...basis, invocations: new Set() },
+			approvedOrigins,
+			cues: new Map(),
+			clips: new Map()
+		},
+		limits
+	);
+	const { review: provenanceReview } = await propose({
+		kind: 'preview',
+		session: proposal,
+		changes: result.proposal.changes
+	});
+	assert((await propose({ kind: 'inspect', review: provenanceReview })).canApply);
+	assert((await propose({ kind: 'apply', review: provenanceReview })).applied);
+	const verifyReceipt = async () => {
+		const capture = await propose({ kind: 'begin' });
+		const authored = new CaptureReader(capture.snapshot);
+		const origins = readOrigins(authored);
+		const recipe = origins.find(({ invocation }) => invocation === 'part');
+		assert.equal(origins.length, 2);
+		assert.equal(recipe.parent, 'kit');
+		assert.deepEqual(recipe.provider, originBasis.provider);
+		assert.equal(recipe.seed, originBasis.seed);
+		assert.deepEqual(recipe.arguments, args);
+		assert.deepEqual(recipe.outputs, ['part/center', 'part/mount']);
+		const [center] = recipe.members.get('part/center');
+		const [mount] = recipe.members.get('part/mount');
+		assert.equal(authored.reference(center, 'origin'), recipe.handle);
+		assert.equal(authored.reference(mount, 'owner'), center);
+		await propose({ kind: 'discard', session: capture.session });
+	};
+	await verifyReceipt();
 	proof.cases.push(stage);
 
 	stage = 'save and reopen both assemblies';
@@ -247,6 +364,7 @@ try {
 	await until(() => node(copyPanel.uuid) && node(copyTrack.uuid) && node(socket.uuid));
 	verifyLinks();
 	verifyMetadata();
+	await verifyReceipt();
 	assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
 	assert.equal(referenceTo(node(copyTrack.uuid), 'target'), copyRoot.uuid);
 	assert.equal(referenceTo(node(track.uuid), 'target'), hinge.uuid);
@@ -261,11 +379,20 @@ try {
 	await until(() => position()[0] === 3);
 	assert.deepEqual(value(node(copyRoot.uuid), 'position').Vec3, [0, 0, 0]);
 	const edited = await scene();
-	assert.deepEqual(edited.graph.find(({ id }) => id === panel.uuid).origin, [4, 0, 0]);
+	assert.deepEqual(edited.graph.find(({ id }) => id === panel.uuid).origin, [3.75, 0, 0]);
 	assert.deepEqual(edited.graph.find(({ id }) => id === copyPanel.uuid).origin, [1, 0, 0]);
 	verifyLinks();
 	await intent({ kind: 'undo' });
 	await until(() => position()[0] === 0);
+	proof.cases.push(stage);
+
+	stage = 'edit the bound control after reopening';
+	await set(node(controlValue.uuid), { Float: 1.25 });
+	await until(() => scale().data.param.value.Float === 1.25);
+	assert.equal(value(node(copyRoot.uuid), 'scale').Float, 1);
+	await intent({ kind: 'undo' });
+	await until(() => scale().data.param.value.Float === 0.75);
+	verifyMetadata();
 	proof.cases.push(stage);
 	await verifyHost();
 	assert.deepEqual(errors, []);

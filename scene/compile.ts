@@ -1,6 +1,7 @@
 import type { Proposal } from './changes.ts';
 import { Budget, type Cost } from './cost.ts';
 import { diff } from './diff.ts';
+import { prepareOrigins } from './origins.ts';
 import { readPlan } from './read.ts';
 import { validate, type Capture } from './validate.ts';
 
@@ -15,6 +16,7 @@ export function compile(value: unknown, capture: Capture, limits: Readonly<Cost>
 	const budget = new Budget(limits);
 	const plan = readPlan(value, budget);
 	const graph = validate(plan, capture, budget);
-	const proposal = diff(plan, graph, capture, budget);
+	const origins = prepareOrigins(capture.approvedOrigins, graph, capture.snapshot, budget);
+	const proposal = diff(plan, graph, capture, budget, origins);
 	return { proposal, cost: budget.cost };
 }

@@ -320,6 +320,10 @@ export interface Origin<R> {
 	readonly removed: readonly LogicalKey[];
 }
 
+// A publisher derives this from an approved invocation receipt and the call
+// arguments. The compiler derives outputs from the admitted fragments.
+export type ApprovedOrigin = Omit<Origin<LogicalKey>, 'outputs' | 'removed'>;
+
 type Row<R> = RecordData<R> & {
 	readonly key: LogicalKey;
 	readonly label: string;

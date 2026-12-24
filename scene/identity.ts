@@ -42,6 +42,12 @@ export function logicalKey(owner: Invocation, member: LocalId): LogicalKey {
 	return (segment(owner) + '/' + segment(member)) as LogicalKey;
 }
 
+export function parseLogicalKey(value: string): LogicalKey {
+	const parts = value.split('/');
+	if (parts.length !== 2) throw Error('Expected an invocation and member key');
+	return logicalKey(invocation(parts[0]!), localId(parts[1]!));
+}
+
 // Scene variation depends only on the seed and the stable ASCII key. FNV-1a
 // wraps at 32 bits identically in QuickJS and in the standalone author tests.
 export function memberSeed(sceneSeed: number, key: LogicalKey): number {

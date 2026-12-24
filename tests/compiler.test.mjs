@@ -218,6 +218,90 @@ test('insertion respects captured identities, avoids handle collisions and emits
 		assert.throws(() => build({ ...plan, scope }, context), /variant/);
 });
 
+test('approved origins bind composite calls, typed arguments and all physical track outputs', () => {
+	const plan = structuredClone(unnamed.plan);
+	find(plan, 'pivot_turn').keys.splice(1, 0, { timeS: 1, value: [0, 180, 0] });
+	const provider = {
+		implementation: 'fixture.pack:model',
+		version: '1.2.0',
+		contract: 'studio.previs.recipe@1',
+		minor: 2,
+		revision: 'captured-revision'
+	};
+	const parent = {
+		invocation: 'entry',
+		provider,
+		seed: 1,
+		buildRevision: 1,
+		arguments: []
+	};
+	const child = {
+		...parent,
+		invocation: 'primary',
+		parent: 'entry',
+		seed: 4294967295,
+		arguments: [
+			{ key: 'width', input: { kind: 'number', unit: 'm', min: 1, max: 3, value: 2 } },
+			{ key: 'finish', input: { kind: 'enum', choices: ['warm', 'plain'], value: 'warm' } }
+		]
+	};
+	const approvedOrigins = [parent, child];
+	const context = { ...capture(plan), approvedOrigins };
+	const result = build(plan, context);
+	const changes = result.proposal.changes;
+	const origin = owner(changes, 'primary');
+	assert.deepEqual(link(changes, origin, 'parent'), address(owner(changes, 'entry')));
+	assert.deepEqual(link(changes, owner(changes, 'primary/root'), 'origin'), address(origin));
+	assert.equal(assignments(changes, origin).seed.value, -1);
+	const outputs = changes.filter(
+		(c) => c.kind === 'create' && c.parent.handle === origin && c.parent.fields[0] === 'outputs'
+	);
+	const turns = outputs.filter(
+		({ handle }) => assignments(changes, handle).key.value === 'primary/pivot_turn'
+	);
+	assert.deepEqual(
+		turns.map(
+			({ handle }) => assignments(changes, link(changes, handle, 'member').handle).segment.value
+		),
+		[0, 1]
+	);
+	const width = owner(changes, 'width');
+	assert.deepEqual(assignments(changes, width).number_value, { kind: 'float', value: 2 });
+	assert.equal(assignments(changes, width).unit.value, 'm');
+	assert.equal(result.cost.outputBytes, Buffer.byteLength(JSON.stringify(result.proposal)));
+	rows(plan).reverse();
+	approvedOrigins.reverse();
+	child.arguments.reverse();
+	assert.deepEqual(build(plan, context), result);
+	assert.throws(() => build({ ...plan, approvedOrigins }, context), /known field/);
+	assert.throws(
+		() => build(plan, { ...context, approvedOrigins: [{ ...child, parent: 'missing' }] }),
+		/Unapproved parent/
+	);
+	assert.throws(
+		() => build(plan, { ...context, approvedOrigins: [child, { ...parent, parent: 'primary' }] }),
+		/cycle/
+	);
+	assert.throws(
+		() => build(plan, { ...context, approvedOrigins: [child, parent, parent] }),
+		/Duplicate recipe origin/
+	);
+	assert.throws(
+		() =>
+			build(plan, {
+				...context,
+				approvedOrigins: [
+					parent,
+					{
+						...child,
+						arguments: [{ key: 'anchor', input: { kind: 'reference', value: 'primary/root' } }]
+					}
+				]
+			}),
+		/Unapproved recipe argument reference/
+	);
+});
+
 test('insertion checks captured uniform tracks as well as local conflicts', () => {
 	const { world, ...plan } = structuredClone(unnamed.plan);
 	plan.scope = 'add';

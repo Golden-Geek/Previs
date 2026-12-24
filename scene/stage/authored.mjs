@@ -1,3 +1,5 @@
+import { originLimits } from '../origins.ts';
+
 const emptyReference = { Reference: { uuid: '00000000-0000-0000-0000-000000000000' } };
 const zero = [0, 0, 0];
 export const capacity = 128;
@@ -72,7 +74,7 @@ function input() {
 		integer('maximum_int', 'Maximum integer', 1),
 		integer('integer_value', 'Integer value'),
 		flag('bool_value', 'Boolean value'),
-		collection('choices', 'Choices', [key('Option')], 8),
+		collection('choices', 'Choices', [key('Option')], originLimits.choices),
 		text('selected', 'Selected option'),
 		paint('color_value', 'Color value', [1, 1, 1, 1]),
 		point('minimum_vector', 'Minimum vector'),
@@ -151,11 +153,21 @@ function origins() {
 			text('revision', 'Provider revision'),
 			integer('seed', 'Seed'),
 			integer('build_revision', 'Build revision'),
-			collection('arguments', 'Arguments', [key('Argument ID'), ...input()], 16),
-			collection('outputs', 'Outputs', [key(), reference('member', 'Member')], capacity),
-			collection('removed', 'Removed members', [key()], capacity)
+			collection(
+				'arguments',
+				'Arguments',
+				[key('Argument ID'), ...input()],
+				originLimits.arguments
+			),
+			collection(
+				'outputs',
+				'Outputs',
+				[key(), reference('member', 'Member')],
+				originLimits.outputs
+			),
+			collection('removed', 'Removed members', [key()], originLimits.outputs)
 		],
-		16,
+		originLimits.origins,
 		false
 	);
 }

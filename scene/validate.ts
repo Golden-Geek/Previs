@@ -1,12 +1,14 @@
 import type { Budget } from './cost.ts';
 import { indexPlan, indexSnapshot, type Member } from './index.ts';
 import type { Handle, LogicalKey, ResourceHandle } from './identity.ts';
-import type { Control, Interval, Plan, Snapshot, Track, Vec3 } from './types.ts';
+import { checkInputValue } from './origins.ts';
+import type { ApprovedOrigin, Control, Interval, Plan, Snapshot, Track, Vec3 } from './types.ts';
 
 export interface Capture {
 	readonly settings: Handle;
 	readonly occupied?: readonly Handle[];
 	readonly snapshot?: Snapshot;
+	readonly approvedOrigins?: readonly ApprovedOrigin[];
 	// A tool adding only self-contained static records needs the timing and
 	// occupied invocations. Operations involving a shared channel need its snapshot.
 	readonly staticInsertion?: Pick<Snapshot, 'seed' | 'durationS' | 'fps'> & {
@@ -73,17 +75,7 @@ const live = new Map([
 ]);
 function control(row: Control<LogicalKey> & Member, graph: Graph, bindings: Set<string>) {
 	const { input, binding } = row;
-	const range = (min: number, v: number, max: number) =>
-		requireValid(min <= v && v <= max, 'Invalid control range ' + row.key);
-	if (input.kind === 'number' || input.kind === 'integer') range(input.min, input.value, input.max);
-	if (input.kind === 'vector') {
-		input.value.forEach((v, i) => range(input.min[i]!, v, input.max[i]!));
-		if (input.unit === 'direction') direction(input.value);
-	}
-	if (input.kind === 'enum') {
-		unique(input.choices, 'control choice');
-		requireValid(input.choices.includes(input.value), 'Invalid control choice');
-	}
+	checkInputValue(input, row.key, 'control');
 	if (input.kind === 'reference')
 		requireValid(graph.get(input.value)!.kind !== 'control', 'Invalid control reference');
 	if (binding.mode === 'rebuild') {
