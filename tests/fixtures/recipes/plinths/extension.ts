@@ -7,13 +7,11 @@ export default defineExtension({
 	dependencies: [{ id: 'studio.previs', range: '^1.0.0' }],
 	requires: [{ owner: 'studio.previs', id: 'studio.previs.recipe', major: 1, minMinor: 0 }],
 	contributes: [{
-		id: 'square', contract: 'studio.previs.recipe', major: 1, kind: 'provide', handler: 'square'
+		id: 'square', contract: 'studio.previs.recipe', major: 1, kind: 'provide', handler: 'square',
+		data: { label: 'Square plinth', entityCount: 1, trackCount: 0 }
 	}],
 	activate(ctx) {
 		ctx.features.bind('square', (request) => {
-			if (request.op === 'describe') {
-				return { kind: 'description', label: 'Square plinth', entityCount: 1, trackCount: 0 };
-			}
 			return {
 				kind: 'fragment',
 				root: 'base',

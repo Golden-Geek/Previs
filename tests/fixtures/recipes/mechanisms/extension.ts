@@ -18,7 +18,8 @@ export default defineExtension({
 	dependencies: [{ id: 'studio.previs', range: '^1.0.0' }],
 	requires: [{ owner: 'studio.previs', id: 'studio.previs.recipe', major: 1, minMinor: 0 }],
 	contributes: [{
-		id: 'hinged-panel', contract: 'studio.previs.recipe', major: 1, kind: 'provide', handler: 'panel'
+		id: 'hinged-panel', contract: 'studio.previs.recipe', major: 1, kind: 'provide', handler: 'panel',
+		data: { label: 'Hinged panel', entityCount: 3, trackCount: 1 }
 	}],
 	publishes: [{
 		owner, key: profile, minor: 0, documentation: 'Size the panel section for a given width in metres.',
@@ -52,9 +53,6 @@ export default defineExtension({
 	}],
 	activate(ctx) {
 		ctx.features.bind('panel', (request) => {
-			if (request.op === 'describe') {
-				return { kind: 'description', label: 'Hinged panel', entityCount: 3, trackCount: 1 };
-			}
 			const { widthM, angleDeg, durationS } = request;
 			const half = widthM / 2;
 			return {
@@ -85,7 +83,8 @@ export default defineExtension({
 		});
 		ctx.services.bind('reenter', async (_, { features }) => {
 			try {
-				await features.invoke('studio.previs.recipe@1', { op: 'describe' }, 'lab.mechanisms:hinged-panel');
+				await features.invoke('studio.previs.recipe@1',
+					{ op: 'build', widthM: 1, angleDeg: 90, durationS: 1 }, 'lab.mechanisms:hinged-panel');
 				return { code: 'unexpected_success', path: [] };
 			} catch (error) {
 				const diagnostic = error as Diagnostic;

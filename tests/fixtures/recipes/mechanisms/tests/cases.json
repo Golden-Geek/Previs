@@ -1,11 +1,5 @@
 [
   {
-    "id": "describe-panel",
-    "contribution": "hinged-panel",
-    "input": { "op": "describe" },
-    "expect": { "kind": "description", "label": "Hinged panel", "entityCount": 3, "trackCount": 1 }
-  },
-  {
     "id": "quarter-turn",
     "contribution": "hinged-panel",
     "input": { "op": "build", "widthM": 1, "angleDeg": 90, "durationS": 1 },

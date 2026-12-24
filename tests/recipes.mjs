@@ -52,7 +52,8 @@ function buildProvider(name, dependency, owner, invalid) {
 		assert.equal(diagnostics[0].code, 'invalid_payload');
 		assert.equal(diagnostics[0].declaration, sample.id);
 	}
-	return { archive, authorTest, missing: owner, rejected: invalid };
+	const descriptor = packed.inspection.manifest.contributes[0].data;
+	return { archive, descriptor, authorTest, missing: owner, rejected: invalid };
 }
 
 const packed = run(['pack', path.join(fixtures, 'publisher'), ...target, '--out', publisher]);
@@ -60,15 +61,16 @@ exportContract(publisher, packed.inspection.digest, 'studio.previs.recipe@1');
 const kit = buildProvider('mechanisms', publisher, 'studio.previs', [
 	{ widthM: 0 }, { angleDeg: 181 }, { durationS: 61 }, { target: 'external' }
 ]);
-assert.deepEqual(kit.authorTest.tests.map(({ id }) => id), ['describe-panel', 'quarter-turn', 'reverse-wide-panel']);
-const [description, ...builds] = kit.authorTest.tests.map(({ actual }) => actual);
-for (const fragment of builds) {
-	assert.equal(fragment.entities.length, description.entityCount);
-	assert.equal(fragment.tracks.length, description.trackCount);
+assert.deepEqual(kit.authorTest.tests.map(({ id }) => id), ['quarter-turn', 'reverse-wide-panel']);
+assert.equal(kit.descriptor.label, 'Hinged panel');
+for (const { actual: fragment } of kit.authorTest.tests) {
+	assert.equal(fragment.entities.length, kit.descriptor.entityCount);
+	assert.equal(fragment.tracks.length, kit.descriptor.trackCount);
 }
 exportContract(kit.archive, kit.authorTest.digest, 'lab.mechanisms.profile@1');
 const sections = buildProvider('sections', kit.archive, 'lab.mechanisms', [{ widthM: 11 }]);
 assert.deepEqual(sections.authorTest.tests.map(({ id }) => id), ['slim-section']);
 const plinths = buildProvider('plinths', publisher, 'studio.previs', [{ widthM: 0 }]);
-assert.deepEqual(plinths.authorTest.tests.map(({ id }) => id), ['describe-plinth', 'static-plinth']);
+assert.deepEqual(plinths.authorTest.tests.map(({ id }) => id), ['static-plinth']);
+assert.deepEqual(plinths.descriptor, { label: 'Square plinth', entityCount: 1, trackCount: 0 });
 console.log(JSON.stringify({ publisher: packed.inspection.digest, kit, sections, plinths }, null, 2));

@@ -6,7 +6,6 @@ const service = 'studio.previs.recipes@1';
 const budget = { maxInputBytes: 512, maxOutputBytes: 8192, timeoutMs: 500 };
 
 const request = schema.taggedUnion('op', [
-	schema.variant('describe', []),
 	schema.variant('build', [
 		schema.field('widthM', schema.number(0.1, 10)),
 		schema.field('angleDeg', schema.number(-180, 180)),
@@ -50,12 +49,12 @@ const track = schema.record([
 	schema.field('interpolation', schema.enum(['linear'])),
 	schema.field('keys', schema.list(key, 8, 2))
 ]);
+const descriptor = schema.record([
+	schema.field('label', schema.string(64)),
+	schema.field('entityCount', schema.integer(1, 8)),
+	schema.field('trackCount', schema.integer(0, 4))
+]);
 const response = schema.taggedUnion('kind', [
-	schema.variant('description', [
-		schema.field('label', schema.string(64)),
-		schema.field('entityCount', schema.integer(1, 8)),
-		schema.field('trackCount', schema.integer(0, 4))
-	]),
 	schema.variant('fragment', [
 		schema.field('root', id),
 		schema.field('entities', schema.list(entity, 8, 1)),
@@ -72,8 +71,8 @@ export default defineExtension({
 	name: 'Previs Recipe Fixture',
 	version: '1.0.0',
 	publishes: [{
-		owner, key: recipe, minor: 0, documentation: 'Describe a mechanism or build an editable local fragment.',
-		input: schema.document(request), output: schema.document(response), contribution: null,
+		owner, key: recipe, minor: 0, documentation: 'Build an editable local fragment.',
+		input: schema.document(request), output: schema.document(response), contribution: schema.document(descriptor),
 		participation: ['provide'], cardinality: 'single', selection: 'none', classes: ['quickJs'],
 		permissions: [], budget, defaultImplementation: null, fallback: 'rejectInvocation',
 		preparation: 'prepare', retirement: 'cancel'
@@ -103,8 +102,6 @@ export default defineExtension({
 			}
 			try {
 				const result = await features.invoke(recipe, request, route);
-				const expected = request.op === 'build' ? 'fragment' : 'description';
-				if (result.kind !== expected) return { status: 'error', code: 'unexpected_result' };
 				return { status: 'ok', result };
 			} catch (error) {
 				if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {

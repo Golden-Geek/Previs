@@ -1,11 +1,5 @@
 [
   {
-    "id": "describe-plinth",
-    "contribution": "square",
-    "input": { "op": "describe" },
-    "expect": { "kind": "description", "label": "Square plinth", "entityCount": 1, "trackCount": 0 }
-  },
-  {
     "id": "static-plinth",
     "contribution": "square",
     "input": { "op": "build", "widthM": 1, "angleDeg": 90, "durationS": 1 },
