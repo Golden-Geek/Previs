@@ -87,7 +87,10 @@ export default defineExtension({
 			output: schema.document(schema.list(route, 32))
 		}, {
 			id: 'run', handler: 'run', scope: 'recipes', budget,
-			input: schema.document(schema.record([schema.field('route', route), schema.field('request', request)])),
+			input: schema.document(schema.record([
+				schema.field('route', route), schema.field('request', request),
+				schema.field('childInput', schema.string(64), false)
+			])),
 			output: schema.document(schema.taggedUnion('status', [
 				schema.variant('ok', [schema.field('result', response)]),
 				schema.variant('error', [schema.field('code', schema.string(64))])
@@ -96,11 +99,19 @@ export default defineExtension({
 	}],
 	activate(ctx) {
 		ctx.services.bind('list', (_, { features }) => [...features.candidates(recipe)]);
-		ctx.services.bind('run', async ({ route, request }, { features }) => {
+		ctx.services.bind('run', async ({ route, request, childInput }, { features }) => {
 			if (!features.candidates(recipe).includes(route)) {
 				return { status: 'error', code: 'provider_unavailable' };
 			}
 			try {
+				if (childInput !== undefined) {
+					const options = features.childOptions(recipe, route, childInput);
+					if (options.length !== 1) return { status: 'error', code: 'select_one_provider' };
+					const result = await features.invokeComposite(recipe, route, request, [
+						{ input: childInput, handle: options[0].handle }
+					]);
+					return { status: 'ok', result };
+				}
 				const result = await features.invoke(recipe, request, route);
 				return { status: 'ok', result };
 			} catch (error) {

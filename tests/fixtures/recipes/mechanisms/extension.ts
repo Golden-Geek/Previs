@@ -19,6 +19,7 @@ export default defineExtension({
 	requires: [{ owner: 'studio.previs', id: 'studio.previs.recipe', major: 1, minMinor: 0 }],
 	contributes: [{
 		id: 'hinged-panel', contract: 'studio.previs.recipe', major: 1, kind: 'provide', handler: 'panel',
+		children: [{ input: 'section', contract: profile }],
 		data: { label: 'Hinged panel', entityCount: 3, trackCount: 1 }
 	}],
 	publishes: [{
@@ -52,8 +53,10 @@ export default defineExtension({
 		}]
 	}],
 	activate(ctx) {
-		ctx.features.bind('panel', (request) => {
+		ctx.features.bindComposite('panel', async (request, children) => {
 			const { widthM, angleDeg, durationS } = request;
+			const handle = children.selected('section');
+			const dimensions = handle === null ? baseline : await children.invoke('section', handle, { widthM });
 			const half = widthM / 2;
 			return {
 				kind: 'fragment',
@@ -64,7 +67,7 @@ export default defineExtension({
 					{ id: 'panel', parent: 'pin', t: [half, 0, 0], pivot: [0, 0, 0] }
 				],
 				hinges: [{ entity: 'pin', axis: 'y', minDeg: -180, maxDeg: 180 }],
-				surfaces: [{ entity: 'panel', geometry: 'box', dimensions: [widthM, baseline.heightM, baseline.thicknessM] }],
+				surfaces: [{ entity: 'panel', geometry: 'box', dimensions: [widthM, dimensions.heightM, dimensions.thicknessM] }],
 				sockets: [{ id: 'tip', entity: 'panel', at: [half, 0, 0] }],
 				tracks: [{
 					entity: 'pin', property: 'rotate-y', space: 'local', unit: 'deg', interpolation: 'linear',
