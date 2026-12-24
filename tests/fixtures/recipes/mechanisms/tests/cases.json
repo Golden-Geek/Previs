@@ -1,0 +1,50 @@
+[
+  {
+    "id": "describe-panel",
+    "contribution": "hinged-panel",
+    "input": { "op": "describe" },
+    "expect": { "kind": "description", "label": "Hinged panel", "entityCount": 3, "trackCount": 1 }
+  },
+  {
+    "id": "quarter-turn",
+    "contribution": "hinged-panel",
+    "input": { "op": "build", "widthM": 1, "angleDeg": 90, "durationS": 1 },
+    "expect": {
+      "kind": "fragment",
+      "root": "mount",
+      "entities": [
+        { "id": "mount", "t": [0, 0, 0], "pivot": [0, 0, 0] },
+        { "id": "pin", "parent": "mount", "t": [0, 0, 0], "pivot": [0, 0, 0] },
+        { "id": "panel", "parent": "pin", "t": [0.5, 0, 0], "pivot": [0, 0, 0] }
+      ],
+      "hinges": [{ "entity": "pin", "axis": "y", "minDeg": -180, "maxDeg": 180 }],
+      "surfaces": [{ "entity": "panel", "geometry": "box", "dimensions": [1, 2, 0.06] }],
+      "sockets": [{ "id": "tip", "entity": "panel", "at": [0.5, 0, 0] }],
+      "tracks": [{
+        "entity": "pin", "property": "rotate-y", "space": "local", "unit": "deg", "interpolation": "linear",
+        "keys": [{ "timeS": 0, "value": 0 }, { "timeS": 1, "value": 90 }]
+      }]
+    }
+  },
+  {
+    "id": "reverse-wide-panel",
+    "contribution": "hinged-panel",
+    "input": { "op": "build", "widthM": 3, "angleDeg": -180, "durationS": 2.5 },
+    "expect": {
+      "kind": "fragment",
+      "root": "mount",
+      "entities": [
+        { "id": "mount", "t": [0, 0, 0], "pivot": [0, 0, 0] },
+        { "id": "pin", "parent": "mount", "t": [0, 0, 0], "pivot": [0, 0, 0] },
+        { "id": "panel", "parent": "pin", "t": [1.5, 0, 0], "pivot": [0, 0, 0] }
+      ],
+      "hinges": [{ "entity": "pin", "axis": "y", "minDeg": -180, "maxDeg": 180 }],
+      "surfaces": [{ "entity": "panel", "geometry": "box", "dimensions": [3, 2, 0.06] }],
+      "sockets": [{ "id": "tip", "entity": "panel", "at": [1.5, 0, 0] }],
+      "tracks": [{
+        "entity": "pin", "property": "rotate-y", "space": "local", "unit": "deg", "interpolation": "linear",
+        "keys": [{ "timeS": 0, "value": 0 }, { "timeS": 2.5, "value": -180 }]
+      }]
+    }
+  }
+]

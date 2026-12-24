@@ -1,0 +1,8 @@
+[
+  {
+    "id": "slim-section",
+    "contribution": "slim",
+    "input": { "widthM": 2 },
+    "expect": { "heightM": 3, "thicknessM": 0.04 }
+  }
+]

@@ -256,6 +256,18 @@ golden_extension pack . --host ../host-sdk/sdk.json --out ../Previs-local.golden
 node --test "tests/{carriage,close-up,continuity,custom,folders,generation,library,lights,recorder,revision}.test.mjs"
 ```
 
+### Recipe package checks
+
+The [recipe fixtures](tests/fixtures/recipes) exercise two package-owned decisions. The mechanism kit implements `studio.previs.recipe@1` and publishes `lab.mechanisms.profile@1`. The sections package implements the latter. The test publisher uses the Previs package ID, so install the test archives only in a disposable profile.
+
+Prepare the [Golden author tools](https://github.com/Golden-Geek/MapGyverExtensionSDK#author-locally), including `GOLDEN_EXTENSION_ARCHIVE` and `GOLDEN_EXTENSION_TEST`. Pass the CLI module, a host export and a new output directory.
+
+```sh
+node tests/recipes.mjs .golden-author/packages/golden-extension-tool/cli.mjs ../host-sdk/sdk.json ../recipe-packages
+```
+
+Each provider builds in a separate directory with its direct publisher's archive. The command exports both publisher SDKs, checks missing dependencies, and runs bounded QuickJS cases for the panel and section. The panel's width sets both the distance from the pin to the panel centre and the offset from the centre to the tip, each at half width. Only the pin has an angular track.
+
 ## MapGyver integration checks
 
 Run the checks below from the [MapGyver2 checkout](https://github.com/Golden-Geek/MapGyver2) with this repository checked out at `extensions/previs`. They use the MapGyver test harness.
