@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { definition, shaderLayout, triangleProgram } from '../scene/stage/layout.mjs';
+
+const [authorTool, sdk, archive] = process.argv.slice(2).map((value) => resolve(value));
+assert(
+	authorTool && sdk && archive,
+	'Pass the portable Golden CLI, host sdk.json and output archive'
+);
+
+using project = mkdtempDisposableSync(join(tmpdir(), 'previs-scene-author-'));
+const root = join(import.meta.dirname, '..');
+cpSync(join(root, 'scene'), project.path, { recursive: true });
+mkdirSync(join(project.path, 'assets'));
+cpSync(join(root, 'assets', 'icon.png'), join(project.path, 'assets', 'icon.png'));
+writeFileSync(
+	join(project.path, 'extension.ts'),
+	"import { defineExtension } from '@golden/sdk';\n\nexport default defineExtension(" +
+		JSON.stringify(definition, null, 2) +
+		');\n'
+);
+writeFileSync(join(project.path, 'scene.json'), JSON.stringify(triangleProgram, null, 2) + '\n');
+const source = readFileSync(join(project.path, 'stage', 'scene.wgsl'), 'utf8');
+writeFileSync(join(project.path, 'scene.wgsl'), shaderLayout(source));
+
+execFileSync(
+	process.execPath,
+	[authorTool, 'pack', project.path, '--host', sdk, '--out', archive],
+	{
+		stdio: 'inherit',
+		windowsHide: true,
+		cwd: project.path
+	}
+);

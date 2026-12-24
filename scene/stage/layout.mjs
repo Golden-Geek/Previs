@@ -1,0 +1,185 @@
+import { capacity, namespace, settingsType, types } from './authored.mjs';
+
+const uniforms = [
+	['eye', ['camera', 'eye']],
+	['aim', ['camera', 'target']],
+	['fov', ['camera', 'fov']],
+	['backgroundEnabled', ['world', 'background', 'enabled']],
+	['sky', ['world', 'background', 'top']],
+	['horizon', ['world', 'background', 'bottom']]
+];
+const columns = [
+	['origin', { kind: 'world-position' }],
+	['orientation', { kind: 'world-rotation' }],
+	['scale', { kind: 'world-scale' }],
+	['center', { kind: 'field', path: ['draw', 'center'] }],
+	['size', { kind: 'field', path: ['draw', 'size'] }],
+	['color', { kind: 'field', path: ['draw', 'color'] }]
+];
+const instancesPerRow = 2;
+const parameters = 5 + uniforms.length;
+
+export const triangleProgram = {
+	shader: 'scene.wgsl',
+	capacity: capacity * instancesPerRow,
+	stride: columns.length * 16,
+	vertices: 36,
+	parameters,
+	inputs: 1
+};
+
+export function shaderLayout(source) {
+	const bindings = new Map([
+		['frameLanes', parameters + 2],
+		['instancesPerRow', instancesPerRow],
+		...uniforms.map(([name], index) => ['uniform_' + name, 7 + index]),
+		...columns.map(([name], index) => ['column_' + name, index])
+	]);
+	return source.replace(/\{\{(\w+)\}\}/g, (_, name) => {
+		const value = bindings.get(name);
+		if (value === undefined) throw Error('Unknown scene shader binding ' + name);
+		return String(value);
+	});
+}
+
+const output = (role, property, path, mode, scalar = false) => ({
+	role,
+	property,
+	path,
+	mode,
+	from: [scalar ? 'from_number' : 'from_vector'],
+	to: [scalar ? 'to_number' : 'to_vector']
+});
+
+const gpu = { kind: 'gpu', scope: 'triangles' };
+const tool = 'scene-tools';
+const tools = [
+	{ id: 'add-transform', label: 'Add transform' },
+	{ id: 'add-box', label: 'Add box' },
+	{ id: 'add-hinge', label: 'Add linked hinge' }
+];
+export const definition = {
+	id: namespace,
+	name: 'Previs Scene',
+	version: '0.30.0-alpha.1',
+	description:
+		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
+	presentation: {
+		author: 'MapGyver',
+		summary: 'Author local transforms, assembly links and timeline motion.',
+		tags: ['Previsualization', '3D', 'Animation'],
+		icon: 'assets/icon.png'
+	},
+	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
+	requires: [
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 6 },
+		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
+	],
+	permissions: [
+		{ ...gpu, required: true },
+		...['projectRead', 'command', 'projectWrite'].map((kind) => ({
+			kind,
+			scope: tool,
+			required: false
+		}))
+	],
+	authoredTypes: types,
+	views: [
+		{
+			id: 'scene',
+			label: '3D Editor',
+			target: settingsType,
+			module: 'ui/guide.js',
+			category: '3D'
+		},
+		{ id: tool, label: 'Scene tools', target: settingsType, module: 'ui/tools.js' }
+	],
+	ui: [
+		{ entry: 'stage/guide.ts', path: 'ui/guide.js' },
+		{ entry: 'stage/actions.ts', path: 'ui/tools.js' }
+	],
+	contributes: [
+		{
+			id: 'source',
+			contract: 'mapgyver.media.source',
+			major: 2,
+			kind: 'contribute',
+			data: {
+				label: 'Previs Scene',
+				category: 'generators',
+				icon: 'media',
+				settings: settingsType,
+				output: 'triangles',
+				renderer: 'draw',
+				editor: 'scene',
+				timeline: {
+					cue: namespace + ':scene-cue',
+					layer: namespace + ':scene-layer',
+					clip: namespace + ':scene-clip',
+					tracks: 'tracks'
+				},
+				geometry: {
+					views: [
+						{ id: 'depth', label: 'Depth', enabled: true },
+						{ id: 'color', label: 'Color', enabled: true }
+					],
+					reviewView: 'color',
+					collection: ['entities'],
+					spatial: {
+						parent: ['parent'],
+						position: ['position'],
+						rotation: ['rotation'],
+						pivot: ['pivot'],
+						scale: ['scale'],
+						boundsCenter: ['draw', 'center'],
+						boundsSize: ['draw', 'size'],
+						drawable: ['draw', 'enabled']
+					},
+					camera: {
+						eye: ['camera', 'eye'],
+						target: ['camera', 'target'],
+						fov: ['camera', 'fov'],
+						eyeParent: ['camera', 'eye_parent'],
+						targetParent: ['camera', 'target_parent'],
+						targetBounds: ['camera', 'target_bounds']
+					},
+					animation: {
+						role: ['role'],
+						target: ['target'],
+						property: ['property'],
+						progress: ['progress'],
+						blend: ['blend'],
+						outputs: [
+							output('row', 'rotation', ['rotation'], 'angular'),
+							output('row', 'position', ['position'], 'linear'),
+							output('row', 'pivot', ['pivot'], 'linear'),
+							output('row', 'scale', ['scale'], 'linear', true),
+							output('camera', 'eye', ['camera', 'eye'], 'linear'),
+							output('camera', 'target', ['camera', 'target'], 'linear'),
+							output('camera', 'fov_y_deg', ['camera', 'fov'], 'linear', true)
+						]
+					},
+					uniforms: uniforms.map(([, path]) => path),
+					columns: columns.map(([, spec]) => spec),
+					instancesPerRow,
+					drawEmpty: true
+				},
+				proposals: {
+					roots: ['settings', 'cue', 'clip'],
+					operations: ['create', 'set', 'reference', 'move', 'enable', 'delete', 'rename'],
+					reviewMetadata: true,
+					tools: tools.map((entry) => ({ ...entry, view: tool }))
+				}
+			}
+		},
+		{
+			id: 'draw',
+			contract: 'golden.video.triangles',
+			major: 1,
+			kind: 'contribute',
+			execution: 'video',
+			permissions: [gpu],
+			data: { program: 'scene.json' }
+		}
+	]
+};

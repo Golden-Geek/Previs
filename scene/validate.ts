@@ -5,7 +5,13 @@ import type { Control, Interval, Plan, Snapshot, Track, Vec3 } from './types.ts'
 
 export interface Capture {
 	readonly settings: Handle;
+	readonly occupied?: readonly Handle[];
 	readonly snapshot?: Snapshot;
+	// A tool adding only self-contained static records needs the timing and
+	// occupied invocations. Operations involving a shared channel need its snapshot.
+	readonly staticInsertion?: Pick<Snapshot, 'seed' | 'durationS' | 'fps'> & {
+		readonly invocations: ReadonlySet<string>;
+	};
 	readonly resources?: ReadonlyMap<ResourceHandle, { kind: 'geometry' | 'texture'; bytes: number }>;
 	// Approved timeline slots in this media. Each segment uses its own clip.
 	readonly cues: ReadonlyMap<LogicalKey, Handle>;
@@ -161,14 +167,23 @@ function estimate(plan: Plan, capture: Capture, budget: Budget) {
 		if (bg.kind === 'texture')
 			requireValid(capture.resources?.get(bg.resource)?.kind === 'texture', 'Unapproved texture');
 	} else {
-		const snapshot = capture.snapshot;
+		const basis = capture.snapshot ?? capture.staticInsertion;
 		requireValid(
-			snapshot &&
-				snapshot.seed === plan.seed &&
-				snapshot.durationS === plan.durationS &&
-				snapshot.fps === plan.fps,
+			basis &&
+				basis.seed === plan.seed &&
+				basis.durationS === plan.durationS &&
+				basis.fps === plan.fps,
 			'Insertion requires matching snapshot'
 		);
+		if (!capture.snapshot)
+			requireValid(
+				plan.scope === 'add' &&
+					plan.world === undefined &&
+					plan.placements.every(({ fragment }) =>
+						fragment.rows.every(({ kind }) => kind !== 'track' && kind !== 'cue' && kind !== 'shot')
+					),
+				'Static insertion requires a self-contained fragment'
+			);
 	}
 	for (const placement of plan.placements) {
 		for (const row of placement.fragment.rows) {
@@ -205,7 +220,7 @@ export function validate(plan: Plan, capture: Capture, budget: Budget): Graph {
 		instances = new Set<LogicalKey>();
 	const bindings = new Set<string>();
 	const overrides = new Map<string, Interval[]>();
-	const occupied = new Set<string>();
+	const occupied = new Set<string>(capture.staticInsertion?.invocations);
 	for (const row of previous?.byKey.values() ?? []) occupied.add(row.key.split('/')[0]!);
 	for (const row of graph.values()) {
 		requireValid(

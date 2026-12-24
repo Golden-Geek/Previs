@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
+
+assert(process.argv[3], 'Supply the packed Previs Scene archive');
+const {
+	native,
+	root,
+	proof,
+	errors,
+	session,
+	post,
+	intent,
+	set,
+	refresh,
+	node,
+	children,
+	child,
+	verifyHost
+} = await openInstalledMedia([
+	{ name: 'previs-scene', packageId: 'studio.previs', archive: resolve(process.argv[3]) }
+]);
+const { base, page } = native;
+let stage = 'create typed scene';
+
+async function until(test) {
+	const deadline = Date.now() + 10000;
+	do {
+		await refresh();
+		if (await test()) return;
+		await delay(80);
+	} while (Date.now() < deadline);
+	assert.fail('Timed out during ' + stage);
+}
+
+const value = (owner, key) => child(owner, key).data.param.value;
+const referenceTo = (owner, key) => value(owner, key).Reference.uuid;
+const name = (row) => row.meta.label;
+const edit = (operation, payload) =>
+	intent({ kind: 'invokeAppOperation', namespace: 'mapgyver.media', operation, payload });
+
+async function add(parent, nodeType, label) {
+	await intent({
+		kind: 'createUserItem',
+		parent: parent.node_id,
+		node_type: nodeType,
+		label,
+		initial_params: []
+	});
+	await refresh();
+	return children(node(parent.uuid)).find((item) => !parent.children?.includes(item.node_id));
+}
+
+async function preview(reference, token, matches) {
+	let rgb;
+	const deadline = Date.now() + 12000;
+	do {
+		const response = await fetch(base + '/api/ui/browser-preview', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+			body: JSON.stringify({
+				source: JSON.stringify({ kind: 'Channel', reference }),
+				quality: 'low',
+				refresh: true
+			}),
+			signal: AbortSignal.timeout(6000)
+		});
+		assert(response.ok, 'Preview request failed ' + response.status);
+		if (response.status === 200) {
+			const bytes = Buffer.from(await response.arrayBuffer());
+			rgb = await page.evaluate(async (data) => {
+				const image = await createImageBitmap(
+					new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })
+				);
+				const context = document.createElement('canvas').getContext('2d');
+				context.drawImage(image, -Math.floor(image.width / 2), -Math.floor(image.height / 2));
+				image.close();
+				return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+			}, bytes.toString('base64'));
+			if (matches(rgb)) {
+				await writeFile(join(root, stage + '.jpg'), bytes);
+				proof.cases.push({ stage, rgb });
+				return;
+			}
+		}
+		await delay(150);
+	} while (Date.now() < deadline);
+	assert.fail('Unexpected center pixel ' + JSON.stringify(rgb));
+}
+
+try {
+	const token = await session();
+	const { reference } = await edit('edit', {
+		kind: 'CreateMediaByType',
+		media_type: 'blueprint::extensions::studio.previs:source',
+		label: 'Scene Test'
+	});
+	const media = () => node(reference.media);
+	const settings = () => child(child(media(), 'parameters'), 'extension_settings');
+	const rows = (id) => children(child(settings(), id));
+	const byName = (id, label) => rows(id).find((row) => name(row) === label);
+	const scene = () => edit('spatialScene', { media: media().node_id });
+	const open = async (label) => {
+		await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
+		const row = page
+			.locator(
+				'section[data-panel-id="media-manager"] [data-tree-node-id="' + media().node_id + '"]'
+			)
+			.first();
+		await row.getByRole('button', { name: label, exact: true }).click();
+	};
+	await refresh();
+	const channels = children(child(media(), 'channels'));
+	assert.deepEqual(
+		channels.map((row) => row.decl_id),
+		['view/depth', 'view/color']
+	);
+	assert.equal(reference.channel, channels[0].uuid);
+	const color = { media: reference.media, channel: channels[1].uuid };
+
+	stage = 'world only color';
+	await preview(color, token, ([r, g, b]) => b > g && g > r && r > 20);
+	stage = 'review the installed hinge tool';
+	await open('Open Scene tools');
+	await page
+		.frameLocator('iframe[title="Scene tools"]')
+		.getByText(/Add a transform/)
+		.waitFor();
+	const tool = page.getByRole('button', { name: 'Add linked hinge', exact: true });
+	const review = page.getByRole('dialog', { name: 'Add linked hinge' });
+	await tool.click();
+	await review.getByRole('button', { name: 'Apply changes' }).waitFor();
+	await refresh();
+	assert.equal(rows('entities').length, 0);
+	await review.screenshot({ path: join(root, 'hinge-review.png') });
+	await review.getByRole('button', { name: 'Discard' }).click();
+	await review.waitFor({ state: 'hidden' });
+	await tool.click();
+	await review.getByRole('button', { name: 'Apply changes' }).click();
+	await until(() => rows('entities').length === 2);
+	const hinge = byName('entities', 'Hinge');
+	const panel = byName('entities', 'Panel');
+	const joint = byName('joints', 'Panel hinge');
+	const socket = byName('sockets', 'Panel tip');
+	const verifyLinks = () => {
+		assert.equal(referenceTo(node(panel.uuid), 'parent'), hinge.uuid);
+		assert.equal(referenceTo(node(joint.uuid), 'owner'), hinge.uuid);
+		assert.equal(referenceTo(node(joint.uuid), 'child'), panel.uuid);
+		assert.equal(referenceTo(node(socket.uuid), 'owner'), panel.uuid);
+		assert.deepEqual(value(node(panel.uuid), 'pivot').Vec3, [-1, 0, 0]);
+	};
+	verifyLinks();
+	assert.equal(value(child(hinge, 'draw'), 'enabled').Bool, false);
+	assert.equal(value(child(panel, 'draw'), 'enabled').Bool, true);
+	await intent({ kind: 'undo' });
+	await until(() => ['entities', 'joints', 'sockets'].every((id) => rows(id).length === 0));
+	await intent({ kind: 'redo' });
+	await until(() => node(hinge.uuid) && node(socket.uuid));
+	verifyLinks();
+	proof.cases.push(stage);
+
+	stage = 'draw the typed panel';
+	const camera = child(settings(), 'camera');
+	await set(child(camera, 'eye'), { Vec3: [1, 0, -5] });
+	await set(child(camera, 'target'), { Vec3: [1, 0, 0] });
+	await preview(color, token, ([r, g, b]) => r > 60 && r > g + 15 && g > b + 12);
+
+	stage = 'scrub an inherited local rotation';
+	const timeline = child(media(), 'timeline');
+	const layer = await add(timeline, 'golden.timeline.clips', 'Assembly motion');
+	const clip = await add(layer, 'golden.timeline.clip', 'Turn');
+	const tracksFolder = () => child(child(node(clip.uuid), 'extension_settings'), 'tracks');
+	const track = await add(tracksFolder(), 'golden.extension.row', 'Hinge turn');
+	await set(child(track, 'target'), { Reference: { uuid: hinge.uuid } });
+	await set(child(track, 'to_vector'), { Vec3: [0, 180, 0] });
+	await open('Open 3D Editor');
+	const editor = page.locator('[data-panel-id="scene-editor"]');
+	const canvas = editor.getByRole('application', { name: 'Scene 3D viewport' });
+	const select = (owner) =>
+		editor
+			.locator('[role="treeitem"][data-tree-node-id="' + owner.node_id + '"] .outliner-item-label')
+			.click();
+	await select(node(panel.uuid));
+	const guide = canvas.locator('[data-particle-pick="' + panel.uuid + '"] .wire');
+	await guide.waitFor();
+	const frame = editor.getByLabel('Scene frame');
+	await frame.press('Home');
+	const initial = await guide.getAttribute('d');
+	await frame.press('ArrowRight');
+	await until(
+		async () =>
+			Number(await frame.inputValue()) === 1 && (await guide.getAttribute('d')) !== initial
+	);
+	assert.deepEqual(value(node(panel.uuid), 'rotation').Vec3, [0, 0, 0]);
+	assert.equal(children(tracksFolder()).length, 1);
+	await frame.press('Home');
+	await until(async () => (await guide.getAttribute('d')) === initial);
+	proof.cases.push(stage);
+
+	stage = 'duplicate the subtree and its local track';
+	await select(node(hinge.uuid));
+	await editor.getByRole('button', { name: 'Duplicate subtree', exact: true }).click();
+	await until(() => rows('entities').length === 4 && children(tracksFolder()).length === 2);
+	const copies = rows('entities').filter((n) => n.uuid !== hinge.uuid && n.uuid !== panel.uuid);
+	const copyRoot = copies.find((n) =>
+		copies.some((entry) => referenceTo(entry, 'parent') === n.uuid)
+	);
+	assert(copyRoot);
+	const copyPanel = copies.find((n) => referenceTo(n, 'parent') === copyRoot.uuid);
+	const copyTrack = children(tracksFolder()).find(
+		(n) => referenceTo(n, 'target') === copyRoot.uuid
+	);
+	assert(copyTrack);
+	assert.equal(referenceTo(node(track.uuid), 'target'), hinge.uuid);
+	verifyLinks();
+	proof.cases.push(stage);
+
+	stage = 'author typed origin and control references';
+	const origin = await add(child(settings(), 'origins'), 'golden.extension.row', 'Panel recipe');
+	await set(child(origin, 'implementation'), { Str: 'fixture.panel:panel' });
+	await set(child(node(panel.uuid), 'origin'), { Reference: { uuid: origin.uuid } });
+	const member = await add(child(node(origin.uuid), 'outputs'), 'golden.extension.row', 'Panel');
+	await set(child(member, 'member'), { Reference: { uuid: panel.uuid } });
+	const control = await add(child(settings(), 'controls'), 'golden.extension.row', 'Hinge scale');
+	await set(child(control, 'target'), { Reference: { uuid: hinge.uuid } });
+	await set(child(control, 'property'), { Str: 'scale' });
+	await set(child(control, 'number_value'), { Float: 0.75 });
+	const verifyMetadata = () => {
+		assert.equal(referenceTo(node(panel.uuid), 'origin'), origin.uuid);
+		assert.equal(referenceTo(node(member.uuid), 'member'), panel.uuid);
+		assert.equal(referenceTo(node(control.uuid), 'target'), hinge.uuid);
+		assert.equal(value(node(control.uuid), 'number_value').Float, 0.75);
+		assert.equal(value(node(origin.uuid), 'implementation').Str, 'fixture.panel:panel');
+	};
+	await refresh();
+	verifyMetadata();
+	proof.cases.push(stage);
+
+	stage = 'save and reopen both assemblies';
+	const project = join(root, 'Assemblies.mapgyver');
+	assert((await post('project-save', { path: project })).ok);
+	await post('project-new', {});
+	await until(() => !media());
+	assert.equal((await post('project-load', { path: project })).path, project);
+	await until(() => node(copyPanel.uuid) && node(copyTrack.uuid) && node(socket.uuid));
+	verifyLinks();
+	verifyMetadata();
+	assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
+	assert.equal(referenceTo(node(copyTrack.uuid), 'target'), copyRoot.uuid);
+	assert.equal(referenceTo(node(track.uuid), 'target'), hinge.uuid);
+	const reopened = await scene();
+	assert.equal(reopened.graph.length, 4);
+	assert.equal(reopened.motion.links.length, 2);
+	proof.cases.push(stage);
+
+	stage = 'edit the original root independently';
+	const position = () => value(node(hinge.uuid), 'position').Vec3;
+	await set(child(node(hinge.uuid), 'position'), { Vec3: [3, 0, 0] });
+	await until(() => position()[0] === 3);
+	assert.deepEqual(value(node(copyRoot.uuid), 'position').Vec3, [0, 0, 0]);
+	const edited = await scene();
+	assert.deepEqual(edited.graph.find(({ id }) => id === panel.uuid).origin, [4, 0, 0]);
+	assert.deepEqual(edited.graph.find(({ id }) => id === copyPanel.uuid).origin, [1, 0, 0]);
+	verifyLinks();
+	await intent({ kind: 'undo' });
+	await until(() => position()[0] === 0);
+	proof.cases.push(stage);
+	await verifyHost();
+	assert.deepEqual(errors, []);
+	await writeFile(join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
+	console.log(JSON.stringify(proof));
+} catch (error) {
+	await page.screenshot({ path: join(root, 'failed.png') }).catch(() => {});
+	await writeFile(
+		join(root, 'failure.log'),
+		stage + '\n' + errors.join('\n') + '\n' + native.log()
+	);
+	throw Error(stage, { cause: error });
+} finally {
+	await native.close();
+}

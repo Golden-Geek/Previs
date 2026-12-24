@@ -310,6 +310,7 @@ export function diff(
 	for (const row of capture.snapshot?.rows ?? []) reserve(row.handle);
 	for (const id of capture.cues.values()) reserve(id);
 	for (const ids of capture.clips.values()) for (const id of ids) reserve(id);
+	for (const id of capture.occupied ?? []) occupied.add(handle(id));
 	const outputs = new Map<LogicalKey, Fields[]>();
 	function resolve(key: LogicalKey): Address {
 		const output = outputs.get(key);

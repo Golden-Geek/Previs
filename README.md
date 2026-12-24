@@ -12,6 +12,18 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ![Traveler approaching a glowing gate at sunrise](assets/traveler.jpg)
 
+## Previs Scene candidate
+
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes `mapgyver.media.source@2.6`.
+
+```sh
+node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
+```
+
+Install the archive in a test profile and create **Previs Scene**. From the media row, open **Scene tools** to review and apply a transform, box or linked hinge. Use the **3D Editor** for attachments and the **Sequence Editor** for local motion. The renderer uses the media resolution and exposes Depth and Color channels.
+
+The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
+
 ## Try a shot
 
 1. Create a Previs media. Open its Sequence Editor from the media row. Double-click the cue bar and select the new cue. Write Scene, Animation and Camera directions in the Inspector. Mark a hard change of shot with Camera cut.
