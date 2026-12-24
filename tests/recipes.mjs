@@ -69,4 +69,6 @@ for (const fragment of builds) {
 exportContract(kit.archive, kit.authorTest.digest, 'lab.mechanisms.profile@1');
 const sections = buildProvider('sections', kit.archive, 'lab.mechanisms', [{ widthM: 11 }]);
 assert.deepEqual(sections.authorTest.tests.map(({ id }) => id), ['slim-section']);
-console.log(JSON.stringify({ publisher: packed.inspection.digest, kit, sections }, null, 2));
+const plinths = buildProvider('plinths', publisher, 'studio.previs', [{ widthM: 0 }]);
+assert.deepEqual(plinths.authorTest.tests.map(({ id }) => id), ['describe-plinth', 'static-plinth']);
+console.log(JSON.stringify({ publisher: packed.inspection.digest, kit, sections, plinths }, null, 2));

@@ -266,7 +266,7 @@ Prepare the [Golden author tools](https://github.com/Golden-Geek/MapGyverExtensi
 node tests/recipes.mjs .golden-author/packages/golden-extension-tool/cli.mjs ../host-sdk/sdk.json ../recipe-packages
 ```
 
-Each provider builds in a separate directory with its direct publisher's archive. The command exports both publisher SDKs, checks missing dependencies, and runs bounded QuickJS cases for the panel and section. The panel's width sets both the distance from the pin to the panel centre and the offset from the centre to the tip, each at half width. Only the pin has an angular track.
+Each provider builds in a separate directory with its direct publisher's archive. The command exports both publisher SDKs, checks missing dependencies, and runs bounded QuickJS cases for the panel, section and plinth. The panel's width sets both the distance from the pin to the panel centre and the offset from the centre to the tip, each at half width. Only the pin has an angular track. The independent plinth package accepts the same request and returns a static square base with a socket on top.
 
 ## MapGyver integration checks
 

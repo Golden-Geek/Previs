@@ -1,0 +1,22 @@
+[
+  {
+    "id": "describe-plinth",
+    "contribution": "square",
+    "input": { "op": "describe" },
+    "expect": { "kind": "description", "label": "Square plinth", "entityCount": 1, "trackCount": 0 }
+  },
+  {
+    "id": "static-plinth",
+    "contribution": "square",
+    "input": { "op": "build", "widthM": 1, "angleDeg": 90, "durationS": 1 },
+    "expect": {
+      "kind": "fragment",
+      "root": "base",
+      "entities": [{ "id": "base", "t": [0, 0.1, 0], "pivot": [0, 0, 0] }],
+      "surfaces": [{ "entity": "base", "geometry": "box", "dimensions": [1, 0.2, 1] }],
+      "sockets": [{ "id": "top", "entity": "base", "at": [0, 0.1, 0] }],
+      "hinges": [],
+      "tracks": []
+    }
+  }
+]
