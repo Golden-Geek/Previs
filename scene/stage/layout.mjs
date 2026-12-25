@@ -1,5 +1,6 @@
 import { capacity, geometryShapes, namespace, settingsType, types } from './authored.mjs';
 import { arrangementTools } from './arrange.ts';
+import { motionTools } from './animate.ts';
 import { constructionTools } from './construction.ts';
 import { socketTools } from './sockets.ts';
 
@@ -79,6 +80,7 @@ const output = (role, property, path, mode, scalar = false) => ({
 
 const gpu = { kind: 'gpu', scope: 'triangles' };
 const tool = 'scene-tools';
+const animationView = 'animate';
 const tools = [
 	{ id: 'add-transform', label: 'Add transform' },
 	{ id: 'add-box', label: 'Add box' },
@@ -90,7 +92,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.9',
+	version: '0.30.0-alpha.10',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -101,16 +103,18 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 11 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 12 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
 	],
 	permissions: [
 		{ ...gpu, required: true },
-		...['projectRead', 'command', 'projectWrite'].map((kind) => ({
-			kind,
-			scope: tool,
-			required: false
-		}))
+		...[tool, animationView].flatMap((scope) =>
+			['projectRead', 'command', 'projectWrite'].map((kind) => ({
+				kind,
+				scope,
+				required: false
+			}))
+		)
 	],
 	authoredTypes: types,
 	views: [
@@ -121,11 +125,13 @@ export const definition = {
 			module: 'ui/guide.js',
 			category: '3D'
 		},
-		{ id: tool, label: 'Scene tools', target: settingsType, module: 'ui/tools.js' }
+		{ id: tool, label: 'Scene tools', target: settingsType, module: 'ui/tools.js' },
+		{ id: animationView, label: 'Animate', target: settingsType, module: 'ui/animate.js' }
 	],
 	ui: [
 		{ entry: 'stage/guide.ts', path: 'ui/guide.js' },
-		{ entry: 'stage/actions.ts', path: 'ui/tools.js' }
+		{ entry: 'stage/actions.ts', path: 'ui/tools.js' },
+		{ entry: 'stage/animate.ts', path: 'ui/animate.js' }
 	],
 	contributes: [
 		{
@@ -220,10 +226,14 @@ export const definition = {
 					drawEmpty: true
 				},
 				proposals: {
-					roots: ['settings', 'cue', 'clip'],
+					roots: ['settings', 'cue', 'layer', 'clip'],
 					operations: ['create', 'set', 'reference', 'move', 'enable', 'delete', 'rename', 'bind'],
 					reviewMetadata: true,
-					tools: tools.map((entry) => ({ ...entry, view: tool }))
+					timelineAppend: true,
+					tools: [
+						...tools.map((entry) => ({ ...entry, view: tool })),
+						...motionTools.map(({ id, label }) => ({ id, label, view: animationView }))
+					]
 				}
 			}
 		},

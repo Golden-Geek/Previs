@@ -38,4 +38,24 @@ export type Change =
 
 export interface Proposal {
 	readonly changes: readonly Change[];
+	readonly review?: {
+		readonly diagnostics: readonly {
+			readonly code: LocalId;
+			readonly severity: 'error';
+			readonly expected: string;
+			readonly actual: string;
+			readonly remedy?: string;
+			readonly subjects?: readonly Handle[];
+		}[];
+	};
+	readonly timelineAppend?: readonly {
+		readonly handle: Handle;
+		readonly label: string;
+		readonly clips: readonly {
+			readonly handle: Handle;
+			readonly label: string;
+			readonly startFrame: number;
+			readonly endFrame: number;
+		}[];
+	}[];
 }

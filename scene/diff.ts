@@ -7,24 +7,24 @@ import type { Color, Control, Frame, Input, Interval, Plan, Track, Vec3, World }
 import type { Capture } from './validate.ts';
 
 type Emit = (change: Change) => void;
-type Create = (parent: Address, label: string) => Fields;
-type Resolve = (key: LogicalKey) => Address;
+type Create<R> = (parent: Address, label: string) => Fields<R>;
+type Resolve<R = LogicalKey> = (key: R) => Address;
 type Assignment = Extract<Change, { kind: 'set' | 'reference' }>;
 
 // Every declaration path is selected here by the package. User strings,
 // override names and enum choices appear only as values.
-class Fields {
+class Fields<R = LogicalKey> {
 	readonly root: Handle;
 	private readonly emit: Emit;
-	private readonly create: Create;
-	private readonly resolve: Resolve;
+	private readonly create: Create<R>;
+	private readonly resolve: Resolve<R>;
 	private readonly path: readonly string[];
 
 	constructor(
 		root: Handle,
 		emit: Emit,
-		create: Create,
-		resolve: Resolve,
+		create: Create<R>,
+		resolve: Resolve<R>,
 		path: readonly string[] = []
 	) {
 		this.root = root;
@@ -66,13 +66,13 @@ class Fields {
 	color(name: string, value: Color) {
 		this.set(name, { kind: 'color', value });
 	}
-	link(name: string, key: LogicalKey) {
+	link(name: string, key: R) {
 		this.reference(name, this.resolve(key));
 	}
 	reference(name: string, target: Address) {
 		this.emit({ kind: 'reference', at: this.address(name), target });
 	}
-	input(input: Input<LogicalKey>) {
+	input(input: Input<R>) {
 		this.emit(inputAssignment(this.address(valueFields[input.kind]), input, this.resolve));
 	}
 	frame(value: Frame) {
@@ -95,7 +95,7 @@ const valueFields = {
 	reference: 'reference_value'
 } as const;
 
-function inputAssignment(at: Address, input: Input<LogicalKey>, resolve: Resolve): Assignment {
+function inputAssignment<R>(at: Address, input: Input<R>, resolve: Resolve<R>): Assignment {
 	switch (input.kind) {
 		case 'number':
 			return { kind: 'set', at, value: { kind: 'float', value: input.value } };
@@ -177,7 +177,7 @@ function control(out: Fields, { input, binding }: Control<LogicalKey>) {
 	} else out.text('argument', binding.argument);
 }
 
-function segment(out: Fields, row: Track<LogicalKey>, index: number) {
+function segment<R>(out: Fields<R>, row: Track<R>, index: number) {
 	const a = row.keys[index]!,
 		b = row.keys[index + 1];
 	out.int('segment', index);
@@ -201,6 +201,45 @@ function segment(out: Fields, row: Track<LogicalKey>, index: number) {
 		out.vec('from_vector', a.value);
 		out.vec('to_vector', end.value);
 	}
+}
+
+export function appendMotionClip(
+	label: string,
+	timing: { readonly startFrame: number; readonly endFrame: number },
+	tracks: readonly (Track<Handle> & { readonly key: LogicalKey; readonly label: string })[],
+	occupied: readonly Handle[]
+): Proposal {
+	const changes: Change[] = [];
+	const used = new Set(occupied);
+	let next = 0;
+	function allocate() {
+		let id: Handle;
+		do id = handle('motion' + next++);
+		while (used.has(id));
+		used.add(id);
+		return id;
+	}
+	const layer = allocate();
+	const clip = allocate();
+	const emit = (change: Change) => changes.push(change);
+	const resolve = (handle: Handle): Address => ({ handle, fields: [] });
+	function create(parent: Address, label: string): Fields<Handle> {
+		const id = allocate();
+		emit({ kind: 'create', handle: id, parent, branch: 'row', label });
+		return new Fields(id, emit, create, resolve);
+	}
+	const payload = new Fields(clip, emit, create, resolve);
+	for (const track of tracks) {
+		const row = payload.row('tracks', track.label);
+		row.text('key', track.key);
+		segment(row, track, 0);
+	}
+	return {
+		timelineAppend: [
+			{ handle: layer, label: 'Local motion', clips: [{ handle: clip, label, ...timing }] }
+		],
+		changes
+	};
 }
 
 function write(out: Fields, row: Member, index: number) {

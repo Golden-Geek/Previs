@@ -14,7 +14,7 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ## Previs Scene candidate
 
-The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 11.
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 12.
 
 ```sh
 node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
@@ -27,6 +27,8 @@ After adding a box, use **Geometry → Shape** to choose a box, sphere, cylinder
 Select two sibling pivots in the **3D Editor** and use **Sweep through pivots** to create a beam. Select up to nine pivots in order to build a sweep with a rectangular profile and rounded elbows. Each span starts at 0.18 m wide and thick in its parent's units. Edit the resulting parts and their surface dimensions individually, or move the new assembly root to carry them together.
 
 To repeat a surface, select its transform first and then two to eight sibling pivots. **Repeat surface at pivots** places copies at those pivots, retaining the prototype's local rotation, scale and pivot. The instance group records the path and ordered members. Edit the copies' transforms and sizes directly, and edit their shared geometry or paint on the referenced records. **Add socket** accepts an owner transform or an existing socket record.
+
+Open **Animate** from the media row, select one transform in the **3D Editor** and pause on the starting frame. **Hold local pose** keys position, rotation, pivot and uniform scale. **Translate X**, **Y** or **Z** moves one metre along that axis in the parent frame. **Rotate** adds 45° to the selected local rotation component and **Spin** adds 360°. The clip lasts one second or fits the remaining frames if the timeline ends sooner. Each property starts at its authored value or the preceding track endpoint. The tool reports overlaps on the same transform property during review. After applying, change the clip timing in the **Sequence Editor** and edit its endpoints and progress curve in the Inspector.
 
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 
