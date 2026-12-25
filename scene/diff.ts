@@ -127,6 +127,7 @@ function world(out: Fields, w: World) {
 	grid.bool('enabled', w.grid.enabled);
 	grid.float('spacing', w.grid.spacing);
 	const background = out.folder('background');
+	background.bool('enabled', w.background.kind !== 'clear');
 	background.choice('kind', w.background.kind);
 	if (w.background.kind === 'gradient') {
 		background.color('top', w.background.top);

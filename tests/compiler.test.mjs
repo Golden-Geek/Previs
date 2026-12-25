@@ -32,10 +32,10 @@ const freeze = (value) => {
 
 test('repeated builds and row permutations yield byte-identical proposals without providers', () => {
 	for (const [fixture, count, links, depth] of [
-		[ship, 155, 21, 2],
-		[creature, 326, 49, 3],
-		[house, 168, 26, 2],
-		[unnamed, 135, 16, 3]
+		[ship, 156, 21, 2],
+		[creature, 327, 49, 3],
+		[house, 169, 26, 2],
+		[unnamed, 136, 16, 3]
 	]) {
 		const plan = freeze(structuredClone(fixture.plan));
 		const result = build(plan);
@@ -195,9 +195,12 @@ test('an environment-only scene preserves independent settings and unsigned seed
 	const values = assignments(proposal.changes, 'settings');
 	assert.deepEqual(values.seed, { kind: 'int', value: -1 });
 	assert.deepEqual(values['world.background.kind'], { kind: 'enum', value: 'clear' });
+	assert.equal(values['world.background.enabled'].value, false);
 	assert.equal(values['world.ground.enabled'].value, false);
 	assert.equal(values['world.shadows'].value, true);
 	assert.equal(values['world.background.top'], undefined);
+	plan.world.background = structuredClone(ship.plan.world.background);
+	assert.equal(assignments(edits(plan), 'settings')['world.background.enabled'].value, true);
 	plan.world.background = { kind: 'texture', resource: 'sky' };
 	assert.throws(() => build(plan), /Unapproved texture/);
 });

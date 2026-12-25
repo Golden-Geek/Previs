@@ -34,6 +34,8 @@ Open **Animate** from the media row, select one transform in the **3D Editor** a
 
 For **Follow path**, select the moving transform first, then one to eight guide pivots in order. It travels from its starting pivot through the guides. **Follow and face path** also points local +Z along each span and changes heading at each turn. The tool converts authored guide positions into the mover's parent frame. A guide at the starting pivot can mark the start explicitly. **Orbit X**, **Y** or **Z** uses a second selected pivot as the center and makes a full turn around that parent-frame axis at the current axial offset. Its 16 editable chords stay within 2% of the orbit radius. These tools start with two seconds, with a minimum of one frame per segment. They fit the remaining timeline when there are enough frames for every segment. The baked motion continues to inherit movement from the mover's attachment parent.
 
+Open **World** to review and apply **Clear environment**, **Studio environment** or **Exterior environment**. The resulting settings live under **Media Parameters → World**. Ground, grid and horizon have separate switches. Use **Ground** to set the plane height and color, **Grid** to set the spacing in scene metres, and **Fog** to set the distance density and tint. **Use lighting** switches between the world light and the surface's unlit color. Enable **Cast shadows** to project shadows onto the ground from visible surfaces with **Casts shadow** enabled. These controls can render an environment before any objects have been added.
+
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 
 ## Try a shot

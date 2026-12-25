@@ -8,6 +8,7 @@ struct Part {
     shape: vec4f,
     radius: vec4f,
     thickness: vec4f,
+    castsShadow: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> frame: array<vec4f, {{frameLanes}}>;
@@ -22,6 +23,13 @@ const roundFaceSteps = {{roundFaceSteps}}u;
 const tau = 6.28318530718;
 const pi = 3.14159265359;
 const epsilon = 0.000001;
+const near = 0.01;
+const far = 1000.0;
+const keyLight = vec3f(-0.4, 0.8, -0.4);
+const partRole = 0u;
+const backgroundRole = 1u;
+const groundRole = 2u;
+const shadowRole = 3u;
 const quad = array<vec2u, 6>(vec2u(0, 0), vec2u(1, 0), vec2u(1, 1),
                             vec2u(0, 0), vec2u(1, 1), vec2u(0, 1));
 
@@ -40,7 +48,8 @@ fn advance(@builtin(global_invocation_id) id: vec3u) {
         textureLoad(entities, vec2i({{column_color}}, row), 0),
         textureLoad(entities, vec2i({{column_shape}}, row), 0),
         textureLoad(entities, vec2i({{column_radius}}, row), 0),
-        textureLoad(entities, vec2i({{column_thickness}}, row), 0)
+        textureLoad(entities, vec2i({{column_thickness}}, row), 0),
+        textureLoad(entities, vec2i({{column_castsShadow}}, row), 0)
     );
 }
 
@@ -48,7 +57,17 @@ fn rotate(q: vec4f, v: vec3f) -> vec3f {
     return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
 
-fn project(point: vec3f) -> vec4f {
+struct Camera {
+    eye: vec3f,
+    right: vec3f,
+    up: vec3f,
+    forward: vec3f,
+    aspect: f32,
+    slope: f32,
+    offset: f32,
+}
+
+fn camera() -> Camera {
     var eye = frame[{{uniform_eye}}].xyz;
     let aim = frame[{{uniform_aim}}].xyz - eye;
     var forward = normalize(select(vec3f(0, 0, 1), aim, length(aim) > 0.00001));
@@ -66,20 +85,26 @@ fn project(point: vec3f) -> vec4f {
         offset = -frame[3].w;
         aspect = -frame[4].w / frame[5].w;
     }
-    let relative = point - eye;
-    let depth = dot(relative, forward);
-    let halfHeight = slope * depth + offset;
-    let clipZ = (depth - 0.01) * (slope * 1000.0 + offset) / 999.99;
-    return vec4f(dot(relative, right) / aspect, dot(relative, up), clipZ, halfHeight);
+    return Camera(eye, right, up, forward, aspect, slope, offset);
+}
+
+fn project(view: Camera, point: vec3f) -> vec4f {
+    let relative = point - view.eye;
+    let depth = dot(relative, view.forward);
+    let halfHeight = view.slope * depth + view.offset;
+    let clipZ = (depth - near) * (view.slope * far + view.offset) / (far - near);
+    return vec4f(dot(relative, view.right) / view.aspect, dot(relative, view.up), clipZ, halfHeight);
 }
 
 struct Vertex {
     @builtin(position) clip: vec4f,
     @location(0) color: vec4f,
+    @location(1) world: vec3f,
+    @location(2) @interpolate(flat) role: u32,
 }
 
 fn emptyVertex() -> Vertex {
-    return Vertex(vec4f(0, 0, 0, 1), vec4f(0));
+    return Vertex(vec4f(0, 0, 0, 1), vec4f(0), vec3f(0), partRole);
 }
 
 struct MeshVertex { position: vec3f, normal: vec3f }
@@ -182,18 +207,32 @@ fn ringVertex(corner: u32, halfSize: vec3f, requested: f32) -> MeshVertex {
 
 @vertex
 fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> Vertex {
-    if index % groupSize == 0u {
-        if index != 0u || corner >= 3u || frame[{{uniform_backgroundEnabled}}].x < 0.5 {
-            return emptyVertex();
+    let slot = index % groupSize;
+    let view = camera();
+    let groundHeight = frame[{{uniform_groundHeight}}].x;
+    let groundEnabled = frame[{{uniform_groundEnabled}}].x > 0.5;
+    let gridEnabled = frame[{{uniform_gridEnabled}}].x > 0.5;
+    if slot == 0u {
+        if index != 0u { return emptyVertex(); }
+        if corner < 3u && (frame[{{uniform_backgroundEnabled}}].x > 0.5 || frame[{{uniform_horizonEnabled}}].x > 0.5) {
+            let background = array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
+            let p = background[corner];
+            return Vertex(vec4f(p, 0.999999, 1), vec4f(0), vec3f(0), backgroundRole);
         }
-        let background = array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
-        let p = background[corner];
-        let tint = mix(frame[{{uniform_horizon}}].rgb, frame[{{uniform_sky}}].rgb, (p.y + 1.0) * 0.5);
-        let color = select(tint, vec3f(1.0), frame[6].x == 0.0);
-        return Vertex(vec4f(p, 0.999999, 1), vec4f(color, 1));
+        if corner < 3u || corner >= 9u || (!groundEnabled && !gridEnabled) { return emptyVertex(); }
+        // Cover the camera frustum out to its far plane, including wide views.
+        let halfSpan = far + (1.0 + abs(view.aspect)) * (abs(view.slope) * far + abs(view.offset));
+        let p = view.eye.xz + halfSpan * (2.0 * vec2f(quad[corner - 3u]) - vec2f(1));
+        let point = vec3f(p.x, groundHeight, p.y);
+        return Vertex(project(view, point), vec4f(0), point, groundRole);
     }
     if index / groupSize >= u32(frame[6].y) { return emptyVertex(); }
     let part = geometry[index];
+    let shadow = slot == 2u;
+    if shadow && (frame[6].x == 0.0 || !groundEnabled || view.eye.y <= groundHeight
+        || frame[{{uniform_shadowsEnabled}}].x < 0.5 || part.castsShadow.x < 0.5) {
+        return emptyVertex();
+    }
     let halfSize = part.size.xyz * 0.5;
     var mesh: MeshVertex;
     switch u32(part.shape.x) {
@@ -233,16 +272,77 @@ fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u3
         default: { return emptyVertex(); }
     }
     let local = (part.center.xyz + mesh.position) * part.scale.x;
-    let clip = project(part.origin.xyz + rotate(part.orientation, local));
+    let point = part.origin.xyz + rotate(part.orientation, local);
+    if shadow {
+        let height = point.y - groundHeight;
+        let p = point.xz - keyLight.xz / keyLight.y * max(height, 0.0);
+        let projected = vec3f(p.x, groundHeight, p.y);
+        var clip = project(view, projected);
+        clip.z -= 0.000002 * clip.w;
+        return Vertex(clip, vec4f(height, 0, 0, 0), projected, shadowRole);
+    }
+    let clip = project(view, point);
     let normal = rotate(part.orientation, mesh.normal);
-    let lighting = 0.45 + 0.55 * max(0.0, dot(normal, normalize(vec3f(-0.4, 0.8, -0.4))));
-    return Vertex(clip, vec4f(part.color.rgb * lighting, part.color.a));
+    var tint = part.color.rgb;
+    if frame[{{uniform_lightingEnabled}}].x > 0.5 {
+        let ambient = frame[{{uniform_ambient}}].rgb;
+        let intensity = max(frame[{{uniform_lightIntensity}}].x, 0.0);
+        let diffuse = max(0.0, dot(normal, normalize(keyLight)));
+        tint *= 0.45 * ambient + vec3f(0.55 * diffuse * intensity);
+    }
+    return Vertex(clip, vec4f(tint, part.color.a), point, partRole);
+}
+
+fn withFog(color: vec3f, distance: f32) -> vec3f {
+    let density = max(frame[{{uniform_fogDensity}}].x, 0.0);
+    let amount = select(0.0, 1.0 - exp(-distance * density), frame[{{uniform_fogEnabled}}].x > 0.5);
+    return mix(color, frame[{{uniform_fogColor}}].rgb, amount);
+}
+
+fn premultiplied(color: vec4f) -> vec4f {
+    return vec4f(color.rgb * color.a, color.a);
 }
 
 @fragment
 fn pixel(vertex: Vertex) -> @location(0) vec4f {
-    if frame[6].x == 0.0 {
-        return vec4f(vec3f(vertex.clip.z), vertex.color.a);
+    let view = camera();
+    let ndc = (vertex.clip.xy / frame[0].xy * 2.0 - vec2f(1.0)) * vec2f(1, -1);
+    let rayY = view.forward.y + view.slope * (view.up.y * ndc.y + view.right.y * ndc.x * view.aspect);
+    let horizonSlope = view.slope * length(vec2f(view.right.y * view.aspect, view.up.y));
+    let horizonWidth = max(max(fwidth(rayY) * 1.4, horizonSlope * 0.016), epsilon);
+    let grid = vertex.world.xz / max(frame[{{uniform_gridSpacing}}].x, epsilon);
+    let width = max(fwidth(grid), vec2f(epsilon));
+    let distanceToLine = abs(fract(grid + 0.5) - 0.5);
+    let axisCoverage = vec2f(1) - smoothstep(vec2f(0), width * 0.85, distanceToLine);
+    let gridCoverage = max(axisCoverage.x, axisCoverage.y) * (1.0 - smoothstep(0.2, 0.5, max(width.x, width.y)));
+    if vertex.role == backgroundRole {
+        var sky = vec4f(0);
+        if frame[{{uniform_backgroundEnabled}}].x > 0.5 {
+            sky = premultiplied(mix(frame[{{uniform_backgroundBottom}}], frame[{{uniform_sky}}], ndc.y * 0.5 + 0.5));
+        }
+        if frame[{{uniform_horizonEnabled}}].x > 0.5 && view.slope > epsilon {
+            let line = 0.72 * (1.0 - smoothstep(0.0, horizonWidth, abs(rayY)));
+            sky = vec4f(vec3f(line), line) + sky * (1.0 - line);
+        }
+        if sky.a <= 0.0 { discard; }
+        return select(sky, vec4f(vec3f(vertex.clip.z) * sky.a, sky.a), frame[6].x == 0.0);
     }
-    return vertex.color;
+    var color = vertex.color;
+    if vertex.role == groundRole || vertex.role == shadowRole {
+        let groundEnabled = frame[{{uniform_groundEnabled}}].x > 0.5;
+        let gridEnabled = frame[{{uniform_gridEnabled}}].x > 0.5;
+        let line = select(0.0, gridCoverage, gridEnabled);
+        let base = frame[{{uniform_groundColor}}];
+        color = vec4f(mix(base.rgb, vec3f(0.65), line * 0.65), base.a);
+        if !groundEnabled { color = vec4f(0.65, 0.65, 0.65, line); }
+        if vertex.role == shadowRole {
+            if vertex.color.x <= epsilon { discard; }
+            color = vec4f(color.rgb * 0.42, color.a);
+        }
+        if color.a <= 0.001 { discard; }
+    }
+    if frame[6].x == 0.0 {
+        return premultiplied(vec4f(vec3f(vertex.clip.z), color.a));
+    }
+    return premultiplied(vec4f(withFog(color.rgb, distance(view.eye, vertex.world)), color.a));
 }

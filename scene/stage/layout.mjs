@@ -3,6 +3,7 @@ import { arrangementTools } from './arrange.ts';
 import { motionTools } from './animate.ts';
 import { constructionTools } from './construction.ts';
 import { socketTools } from './sockets.ts';
+import { worldTools } from './world.ts';
 
 const uniforms = [
 	['eye', ['camera', 'eye']],
@@ -10,7 +11,20 @@ const uniforms = [
 	['fov', ['camera', 'fov']],
 	['backgroundEnabled', ['world', 'background', 'enabled']],
 	['sky', ['world', 'background', 'top']],
-	['horizon', ['world', 'background', 'bottom']]
+	['backgroundBottom', ['world', 'background', 'bottom']],
+	['groundEnabled', ['world', 'ground', 'enabled']],
+	['groundHeight', ['world', 'ground', 'height']],
+	['groundColor', ['world', 'ground', 'color']],
+	['gridEnabled', ['world', 'grid', 'enabled']],
+	['gridSpacing', ['world', 'grid', 'spacing']],
+	['horizonEnabled', ['world', 'horizon']],
+	['fogEnabled', ['world', 'fog', 'enabled']],
+	['fogDensity', ['world', 'fog', 'density']],
+	['fogColor', ['world', 'fog', 'color']],
+	['lightingEnabled', ['world', 'lighting', 'enabled']],
+	['ambient', ['world', 'lighting', 'ambient']],
+	['lightIntensity', ['world', 'lighting', 'intensity']],
+	['shadowsEnabled', ['world', 'shadows']]
 ];
 const geometryField = (field) => ({
 	path: [field],
@@ -32,9 +46,10 @@ const columns = [
 	],
 	['shape', { kind: 'surface-choice', field: geometryField('shape'), keys: geometryShapes }],
 	['radius', { kind: 'surface-field', field: geometryField('radius') }],
-	['thickness', { kind: 'surface-field', field: geometryField('thickness') }]
+	['thickness', { kind: 'surface-field', field: geometryField('thickness') }],
+	['castsShadow', { kind: 'surface-field', field: { path: ['casts_shadow'] } }]
 ];
-const instancesPerRow = 2;
+const instancesPerRow = 3;
 const parameters = 5 + uniforms.length;
 const radialSegments = 16;
 const hemisphereSteps = 4;
@@ -81,6 +96,7 @@ const output = (role, property, path, mode, scalar = false) => ({
 const gpu = { kind: 'gpu', scope: 'triangles' };
 const tool = 'scene-tools';
 const animationView = 'animate';
+const worldView = 'world';
 const tools = [
 	{ id: 'add-transform', label: 'Add transform' },
 	{ id: 'add-box', label: 'Add box' },
@@ -92,7 +108,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.12',
+	version: '0.30.0-alpha.13',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -108,7 +124,7 @@ export const definition = {
 	],
 	permissions: [
 		{ ...gpu, required: true },
-		...[tool, animationView].flatMap((scope) =>
+		...[tool, animationView, worldView].flatMap((scope) =>
 			['projectRead', 'command', 'projectWrite'].map((kind) => ({
 				kind,
 				scope,
@@ -126,12 +142,14 @@ export const definition = {
 			category: '3D'
 		},
 		{ id: tool, label: 'Scene tools', target: settingsType, module: 'ui/tools.js' },
-		{ id: animationView, label: 'Animate', target: settingsType, module: 'ui/animate.js' }
+		{ id: animationView, label: 'Animate', target: settingsType, module: 'ui/animate.js' },
+		{ id: worldView, label: 'World', target: settingsType, module: 'ui/world.js' }
 	],
 	ui: [
 		{ entry: 'stage/guide.ts', path: 'ui/guide.js' },
 		{ entry: 'stage/actions.ts', path: 'ui/tools.js' },
-		{ entry: 'stage/animate.ts', path: 'ui/animate.js' }
+		{ entry: 'stage/animate.ts', path: 'ui/animate.js' },
+		{ entry: 'stage/world.ts', path: 'ui/world.js' }
 	],
 	contributes: [
 		{
@@ -232,7 +250,8 @@ export const definition = {
 					timelineAppend: true,
 					tools: [
 						...tools.map((entry) => ({ ...entry, view: tool })),
-						...motionTools.map(({ id, label }) => ({ id, label, view: animationView }))
+						...motionTools.map(({ id, label }) => ({ id, label, view: animationView })),
+						...worldTools.map((entry) => ({ ...entry, view: worldView }))
 					]
 				}
 			}
