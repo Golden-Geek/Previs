@@ -1,0 +1,67 @@
+[
+	{
+		"id": "phase-on-approved-rotation",
+		"contribution": "swing",
+		"input": {
+			"seed": 31,
+			"args": [],
+			"interval": { "startS": 0.5, "endS": 1.5 },
+			"phase": 0.25,
+			"fps": 24,
+			"remaining": {
+				"transforms": 0,
+				"drawables": 0,
+				"components": 1,
+				"tracks": 2,
+				"keys": 3,
+				"depth": 0,
+				"instances": 0,
+				"samples": 0
+			},
+			"targets": [
+				{
+					"handle": "pin",
+					"position": [0, 0, 0],
+					"rotation": [0, 0, 0],
+					"pivot": [0, 0, 0],
+					"scale": 1,
+					"sockets": [],
+					"properties": ["rotation"]
+				},
+				{
+					"handle": "static",
+					"position": [3, 0, 0],
+					"rotation": [0, 0, 0],
+					"pivot": [0, 0, 0],
+					"scale": 1,
+					"sockets": [],
+					"properties": ["position"]
+				}
+			]
+		},
+		"expect": {
+			"tracks": [
+				{
+					"kind": "track",
+					"id": "swing-0",
+					"label": "Phase swing",
+					"enabled": true,
+					"target": { "role": "row", "entity": "pin" },
+					"property": "rotation",
+					"space": "local",
+					"interval": { "startS": 0.5, "endS": 1.5 },
+					"blend": "add",
+					"loop": false,
+					"channel": "rotation",
+					"unit": "deg",
+					"interpolation": "angular",
+					"keys": [
+						{ "timeS": 0.5, "value": [0, 30, 0] },
+						{ "timeS": 1, "value": [0, -30, 0] },
+						{ "timeS": 1.5, "value": [0, 30, 0] }
+					]
+				}
+			]
+		}
+	}
+]

@@ -1,0 +1,112 @@
+[
+	{
+		"id": "editable-panel",
+		"contribution": "panel",
+		"input": {
+			"seed": 31,
+			"args": [{ "kind": "number", "key": "width", "unit": "m", "value": 1.5 }],
+			"attachment": { "position": [2, 1, 0], "rotation": [0, 30, 0] },
+			"sockets": [],
+			"references": [],
+			"detail": "standard",
+			"remaining": {
+				"transforms": 2,
+				"drawables": 1,
+				"components": 6,
+				"tracks": 0,
+				"keys": 0,
+				"depth": 2,
+				"instances": 0,
+				"samples": 0
+			}
+		},
+		"expect": {
+			"kind": "fragment",
+			"root": "pin",
+			"tracks": [],
+			"rows": [
+				{
+					"kind": "entity",
+					"id": "pin",
+					"label": "Pin",
+					"enabled": true,
+					"position": [2, 1, 0],
+					"rotation": [0, 30, 0],
+					"pivot": [0, 0, 0],
+					"scale": 1
+				},
+				{
+					"kind": "entity",
+					"id": "panel",
+					"label": "Panel",
+					"enabled": true,
+					"parent": "pin",
+					"position": [0.75, 0, 0],
+					"rotation": [0, 0, 0],
+					"pivot": [0, 0, 0],
+					"scale": 1
+				},
+				{
+					"kind": "geometry",
+					"id": "section",
+					"label": "Panel section",
+					"enabled": true,
+					"shape": { "kind": "box" },
+					"bounds": { "center": [0, 0, 0], "size": [1.5, 2, 0.06] }
+				},
+				{
+					"kind": "material",
+					"id": "paint",
+					"label": "Panel paint",
+					"enabled": true,
+					"color": [0.2, 0.35, 0.7, 1],
+					"roughness": 0.6,
+					"emission": 0
+				},
+				{
+					"kind": "surface",
+					"id": "face",
+					"label": "Panel face",
+					"enabled": true,
+					"entity": "panel",
+					"geometry": "section",
+					"material": "paint",
+					"dimensions": [1.5, 2, 0.06],
+					"visible": true,
+					"castsShadow": true,
+					"receivesShadow": true
+				},
+				{
+					"kind": "socket",
+					"id": "tip",
+					"label": "Panel tip",
+					"enabled": true,
+					"owner": "panel",
+					"position": [0.75, 0, 0],
+					"rotation": [0, 0, 0]
+				},
+				{
+					"kind": "joint",
+					"id": "hinge",
+					"label": "Hinge",
+					"enabled": true,
+					"owner": "pin",
+					"child": "panel",
+					"position": [0, 0, 0],
+					"rotation": [0, 0, 0],
+					"axis": [0, 1, 0],
+					"minDeg": -90,
+					"maxDeg": 90
+				},
+				{
+					"kind": "control",
+					"id": "width",
+					"label": "Width",
+					"enabled": true,
+					"input": { "kind": "number", "unit": "m", "min": 0.25, "max": 5, "value": 1.5 },
+					"binding": { "mode": "rebuild", "argument": "width" }
+				}
+			]
+		}
+	}
+]

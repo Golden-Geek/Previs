@@ -175,7 +175,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.18',
+	version: '0.30.0-alpha.19',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -184,7 +184,7 @@ export const definition = {
 		tags: ['Previsualization', '3D', 'Animation'],
 		icon: 'assets/icon.png'
 	},
-	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
+	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json', 'sdk/arguments.ts', 'sdk/README.md'],
 	requires: [
 		{ id: 'mapgyver.media.source', major: 2, minMinor: 18 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }

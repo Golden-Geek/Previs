@@ -1,0 +1,40 @@
+[
+	{
+		"id": "right-edge-overflow",
+		"contribution": "margin",
+		"input": {
+			"args": [],
+			"interval": { "startS": 0, "endS": 1 },
+			"metersPerUnit": 1,
+			"targets": [{ "handle": "panel", "label": "Panel" }],
+			"goals": [
+				{
+					"key": "screen-margin",
+					"targets": ["panel"],
+					"description": "Keep the full panel inside the margins.",
+					"margin": 0.1
+				}
+			],
+			"samples": [
+				{
+					"atS": 0.5,
+					"camera": { "eye": [0, 0, 0], "aim": [0, 0, 1], "aspect": 1, "fovYDeg": 90 },
+					"targets": [{ "handle": "panel", "bounds": { "center": [5, 0, 5], "size": [2, 2, 2] } }]
+				}
+			]
+		},
+		"expect": {
+			"diagnostics": [
+				{
+					"code": "screen-margin",
+					"severity": "warning",
+					"message": "Sampled bounds cross the screen margin.",
+					"targets": ["panel"],
+					"interval": { "startS": 0.5, "endS": 0.5 },
+					"metrics": [{ "key": "normalized-overflow", "value": 0.7, "unit": "scalar" }],
+					"suggestion": "Widen the frame or reposition the output camera."
+				}
+			]
+		}
+	}
+]

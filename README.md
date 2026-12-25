@@ -290,7 +290,11 @@ golden_extension pack . --host ../host-sdk/sdk.json --out ../Previs-local.golden
 node --test "tests/{carriage,close-up,continuity,custom,folders,generation,library,lights,recorder,revision}.test.mjs"
 ```
 
-### Recipe package checks
+### Independent Previs Scene providers
+
+Previs Scene publishes recipe, motion and advisory check contracts. The [provider SDK guide](sdk/README.md) shows how to export the signatures from a packed Previs archive and build against a selected host SDK. The [hinged panel](tests/fixtures/providers/panel), [phase swing](tests/fixtures/providers/phase) and [frame margin](tests/fixtures/providers/margin) examples each build in their own package against that same archive.
+
+### Recipe routing fixture checks
 
 The [recipe fixtures](tests/fixtures/recipes) exercise two package-owned decisions. The mechanism kit implements `studio.previs.recipe@1` and publishes `lab.mechanisms.profile@1`. The sections package implements the latter. The test publisher uses the Previs package ID, so install the test archives only in a disposable profile.
 
