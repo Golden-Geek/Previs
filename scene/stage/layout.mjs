@@ -11,7 +11,7 @@ import { arrangementTools } from './arrange.ts';
 import { motionTools } from './animate.ts';
 import { cameraTools } from './camera.ts';
 import { constructionTools } from './construction.ts';
-import { clipMeters } from './framing.ts';
+import { clipMeters, framingDefaults } from './framing.ts';
 import { socketTools } from './sockets.ts';
 import { worldTools } from './world.ts';
 
@@ -47,7 +47,8 @@ const optionalUniforms = [
 	[
 		'metersPerUnit',
 		{ path: ['world', 'meters_per_unit'], fallback: [metersPerUnitDefault, 0, 0, 0] }
-	]
+	],
+	['focusDistance', { path: ['camera', 'focus_m'], fallback: [framingDefaults.focus, 0, 0, 0] }]
 ];
 const uniformNames = [...uniforms, ...uniformChoices, ...optionalUniforms].map(([name]) => name);
 const rasterInputs = [['world', 'background', 'image']];
@@ -134,7 +135,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.16',
+	version: '0.30.0-alpha.17',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -145,7 +146,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 16 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 17 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
@@ -246,6 +247,7 @@ export const definition = {
 						eye: ['camera', 'eye'],
 						target: ['camera', 'target'],
 						fov: ['camera', 'fov'],
+						focus: ['camera', 'focus_m'],
 						eyeParent: ['camera', 'eye_parent'],
 						targetParent: ['camera', 'target_parent'],
 						targetBounds: ['camera', 'target_bounds']
@@ -263,7 +265,8 @@ export const definition = {
 							output('row', 'scale', ['scale'], 'linear', true),
 							output('camera', 'eye', ['camera', 'eye'], 'linear'),
 							output('camera', 'target', ['camera', 'target'], 'linear'),
-							output('camera', 'fov_y_deg', ['camera', 'fov'], 'linear', true)
+							output('camera', 'fov_y_deg', ['camera', 'fov'], 'linear', true),
+							output('camera', 'focus', ['camera', 'focus_m'], 'linear', true)
 						]
 					},
 					uniforms: uniforms.map(([, path]) => path),

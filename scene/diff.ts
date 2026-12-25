@@ -3,7 +3,18 @@ import type { Budget } from './cost.ts';
 import { handle, localId, type Handle, type Invocation, type LogicalKey } from './identity.ts';
 import type { Member } from './index.ts';
 import type { PreparedOrigin } from './origins.ts';
-import type { Color, Control, Frame, Input, Interval, Plan, Track, Vec3, World } from './types.ts';
+import type {
+	Color,
+	Control,
+	Frame,
+	Input,
+	Interval,
+	Plan,
+	Target,
+	Track,
+	Vec3,
+	World
+} from './types.ts';
 import type { Capture } from './validate.ts';
 
 type Emit = (change: Change) => void;
@@ -178,14 +189,21 @@ function control(out: Fields, { input, binding }: Control<LogicalKey>) {
 	} else out.text('argument', binding.argument);
 }
 
-function segment<R>(out: Fields<R>, row: Track<R>, index: number, segmentIndex = index) {
+type RenderTarget<R> = Target<R> | { readonly role: 'camera'; readonly camera?: never };
+
+function segment<R>(
+	out: Fields<R>,
+	row: Track<R, RenderTarget<R>>,
+	index: number,
+	segmentIndex = index
+) {
 	const a = row.keys[index]!,
 		b = row.keys[index + 1];
 	out.int('segment', segmentIndex);
 	out.interval({ startS: a.timeS, endS: b?.timeS ?? row.interval.endS });
 	out.choice('role', row.target.role);
 	if (row.target.role === 'row') out.link('target', row.target.entity);
-	if (row.target.role === 'camera') out.link('camera', row.target.camera);
+	if (row.target.role === 'camera' && row.target.camera) out.link('camera', row.target.camera);
 	if (row.cue) out.link('cue', row.cue);
 	out.text('property', row.property);
 	out.choice('channel', row.channel);
@@ -204,7 +222,7 @@ function segment<R>(out: Fields<R>, row: Track<R>, index: number, segmentIndex =
 	}
 }
 
-export type MotionTrack = Track<Handle> & {
+export type MotionTrack = Track<Handle, RenderTarget<Handle>> & {
 	readonly key: LogicalKey;
 	readonly label: string;
 	readonly segmentIndex?: number;

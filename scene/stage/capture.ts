@@ -14,6 +14,7 @@ type CaptureItem = {
 	readonly handle: Handle;
 	readonly label: string;
 	readonly enabled: boolean;
+	readonly effectiveEnabled?: boolean;
 };
 type CaptureRoot = CaptureItem & { readonly branch: 'root'; readonly schema: string } & (
 		| { readonly root: 'settings' | 'layer' }
@@ -95,6 +96,12 @@ export class CaptureReader {
 		const item = this.items.get(row);
 		if (!item) throw Error('Missing captured item ' + row);
 		return item;
+	}
+
+	isEnabled(row: Handle): boolean {
+		const item = this.item(row);
+		if (item.effectiveEnabled !== undefined) return item.effectiveEnabled;
+		return item.enabled && (item.branch === 'root' || this.isEnabled(item.parent.handle));
 	}
 
 	fields(row: Handle): readonly Field[] {

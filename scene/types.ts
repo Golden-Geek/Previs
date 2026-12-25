@@ -174,9 +174,9 @@ export type Target<R> =
 	| { readonly role: 'global' };
 
 export type Keyframe<T> = { readonly timeS: number; readonly value: T };
-export type Track<R> = {
+export type Track<R, T = Target<R>> = {
 	readonly kind: 'track';
-	readonly target: Target<R>;
+	readonly target: T;
 	readonly property: LocalId;
 	readonly space: 'local' | 'world';
 	readonly interval: Interval;

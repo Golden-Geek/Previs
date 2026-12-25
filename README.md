@@ -14,7 +14,7 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ## Previs Scene candidate
 
-The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 16.
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 17.
 
 ```sh
 node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
@@ -39,6 +39,8 @@ Open **World** to review and apply **Clear environment**, **Studio environment**
 Under **Background**, choose **Texture** and point **Background image** at a Picture or another media output. The image fills the camera frame with a centered crop at its original proportions. Transparent pixels show the gradient colors. **Show background** and **Show horizon** work independently. Freeze Frame uses the same image and framing as the Color output.
 
 Open **Frame** and choose **Focus on selection** to fit the visible bounds of the selected parts or assemblies at the paused playhead. It uses the output's aspect ratio and the camera's current direction and vertical field of view. **Safe margin** reserves space at the edges. **Screen offset** places the subject centre in the frame. Use **Keep fixed composition** to save the sampled Eye, Aim and physical focus distance in the output camera. Review the shot before applying. If the requested bounds cannot fit, the review reports a correction for the lens, world scale or selection.
+
+For a moving shot, pause at its start and select the assembly. **Follow with camera** tracks its bounds over the next second. **Orbit camera** turns around the selection on the world Y axis over two seconds. Both stop at the sequence end if it comes sooner. **Cut to selection** switches at the paused frame and holds that composition until the next camera clip. The resulting clips expose editable Eye, Aim, field of view and focus tracks in the **Sequence Editor**. Use an unattached output camera and a free camera interval for these tools.
 
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 

@@ -14,6 +14,7 @@ export interface FrameCamera {
 	readonly target: Vec3;
 	readonly fov: number | null;
 	readonly roll: number;
+	readonly focus?: number;
 }
 
 export interface FrameSettings {
@@ -106,9 +107,9 @@ function lens(camera: FrameCamera, settings: FrameSettings) {
 	};
 }
 
-type Fit = { readonly eye: Vec3; readonly target: Vec3; readonly focus: number };
+export type Fit = { readonly eye: Vec3; readonly target: Vec3; readonly focus: number };
 
-function projectInside(
+export function projectInside(
 	camera: FrameCamera,
 	settings: FrameSettings,
 	bounds?: Bounds
@@ -131,11 +132,24 @@ function projectInside(
 	return { eye: camera.eye, target: camera.target, focus };
 }
 
-function fit(camera: FrameCamera, settings: FrameSettings, bounds: Bounds): Fit | undefined {
+export function fitCamera(
+	camera: FrameCamera,
+	settings: FrameSettings,
+	bounds: Bounds,
+	minimumDistance = 0
+): Fit | undefined {
+	const safe = 1 - 2 * settings.margin;
+	if (
+		!settings.offset.every((component) => Number.isFinite(component) && Math.abs(component) < safe)
+	)
+		throw new FramingError(
+			'Screen offset places the centre outside the safe area.',
+			'Move Screen offset toward zero or reduce Safe margin.'
+		);
 	const projection = lens(camera, settings);
 	const subject = center(bounds);
 	const [x, y] = settings.offset;
-	let distance = projection.near;
+	let distance = Math.max(projection.near, minimumDistance);
 	let farthest = -Infinity;
 	for (const point of corners(bounds)) {
 		const delta = subtract(point, subject);
@@ -168,22 +182,14 @@ function fit(camera: FrameCamera, settings: FrameSettings, bounds: Bounds): Fit 
 }
 
 export function focusCamera(camera: FrameCamera, settings: FrameSettings, bounds: Bounds): Fit {
-	const safe = 1 - 2 * settings.margin;
-	if (
-		!settings.offset.every((component) => Number.isFinite(component) && Math.abs(component) < safe)
-	)
-		throw new FramingError(
-			'Screen offset places the centre outside the safe area.',
-			'Move Screen offset toward zero or reduce Safe margin.'
-		);
-	const result = fit(camera, settings, bounds);
+	const result = fitCamera(camera, settings, bounds);
 	if (result) return result;
 	const wider = [60, 75, 90, 110, 135, 160, 175].find(
-		(fov) => fov > (camera.fov ?? 0) && fit({ ...camera, fov }, settings, bounds)
+		(fov) => fov > (camera.fov ?? 0) && fitCamera({ ...camera, fov }, settings, bounds)
 	);
 	const smaller = { ...settings, metersPerUnit: Math.max(0.001, settings.metersPerUnit / 100) };
 	const smallerFits =
-		smaller.metersPerUnit !== settings.metersPerUnit && fit(camera, smaller, bounds);
+		smaller.metersPerUnit !== settings.metersPerUnit && fitCamera(camera, smaller, bounds);
 	const remedy = wider
 		? `Set Vertical field of view to ${wider}° or frame a smaller selection.`
 		: smallerFits
