@@ -436,14 +436,16 @@ function timelinePlacement(
 	return clip;
 }
 
-export function diff(
+export function* diff(
 	plan: Plan,
 	graph: ReadonlyMap<LogicalKey, Member>,
 	capture: Capture,
 	budget: Budget,
 	origins: readonly PreparedOrigin[]
-): Proposal {
+): Generator<void, Proposal> {
 	const changes: Change[] = [];
+	let batchStart = 0;
+	const batchSize = 192;
 	const initial = new Map<string, Assignment>();
 	const emit: Emit = (change) => {
 		let edit = change;
@@ -540,13 +542,17 @@ export function diff(
 	}
 	for (const [key, items] of outputs) {
 		const row = graph.get(key)!;
-		items.forEach((out, i) => {
+		for (const [i, out] of items.entries()) {
 			if (!row.enabled || row.kind === 'cue')
 				emit({ kind: 'enable', at: out.address(), enabled: row.enabled });
 			write(out, row, i);
 			const origin = originRows.get(row.invocation);
 			if (origin && row.kind === 'entity') out.reference('origin', origin.address());
-		});
+			if (changes.length - batchStart >= batchSize) {
+				batchStart = changes.length;
+				yield;
+			}
+		}
 	}
 	for (const origin of origins) {
 		const out = originRows.get(origin.invocation)!;
@@ -571,11 +577,21 @@ export function diff(
 			item.text('key', argument.key);
 			inputValue(item, argument.input);
 		}
+		for (const { input, choice } of origin.children ?? []) {
+			const item = out.row('arguments', input);
+			item.text('key', 'child:' + input);
+			item.text('child_input', input);
+			item.text('child_choice', choice);
+		}
 		for (const { key } of origin.outputs) {
 			for (const member of outputs.get(key)!) {
 				const item = out.row('outputs', key);
 				item.text('key', key);
 				item.reference('member', member.address());
+				if (changes.length - batchStart >= batchSize) {
+					batchStart = changes.length;
+					yield;
+				}
 			}
 		}
 	}

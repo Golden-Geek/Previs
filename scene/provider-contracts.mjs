@@ -228,11 +228,11 @@ export function providerContracts(s) {
 		{ interval, suggestion: summary }
 	);
 
-	function publish(key, documentation, input, output) {
+	function publish(key, documentation, input, output, minor = 0) {
 		return {
 			owner: providerOwner,
 			key,
-			minor: 0,
+			minor,
 			documentation,
 			input: s.document(input),
 			output: s.document(output),
@@ -270,7 +270,7 @@ export function providerContracts(s) {
 		),
 		publish(
 			providerKeys.motion,
-			'Propose local timeline tracks for the approved target handles.',
+			'Propose local timeline tracks for the approved target handles and their declared joints.',
 			record({
 				seed,
 				args: argumentsList,
@@ -279,19 +279,25 @@ export function providerContracts(s) {
 				fps: s.integer(1, 240),
 				remaining,
 				targets: s.list(
-					record({
-						handle: key,
-						...frame,
-						pivot: vector,
-						scale: positive,
-						sockets,
-						properties: s.list(property, 4, 1)
-					}),
+					record(
+						{
+							handle: key,
+							...frame,
+							pivot: vector,
+							scale: positive,
+							sockets,
+							properties: s.list(property, 4, 1)
+						},
+						{
+							joint: record({ key, axis: vector, minDeg: numeric, maxDeg: numeric })
+						}
+					),
 					limit.targets,
 					1
 				)
 			}),
-			record({ tracks })
+			record({ tracks }),
+			1
 		),
 		publish(
 			providerKeys.check,

@@ -309,12 +309,18 @@ export interface Provider {
 
 // Flat records preserve nested provenance through an optional parent invocation.
 // Provider identity is supplied by the approved route, never by its fragment.
+export interface ChildBinding {
+	readonly input: string;
+	readonly choice: string;
+}
+
 export interface Origin<R> {
 	readonly invocation: Invocation;
 	readonly parent?: Invocation;
 	readonly provider: Provider;
 	readonly seed: number;
 	readonly generatedFingerprint?: string;
+	readonly children?: readonly ChildBinding[];
 	readonly placement?: {
 		readonly attachment: Frame;
 		readonly detail: 'draft' | 'standard' | 'fine';
@@ -366,7 +372,8 @@ export type CapturedMember = Pick<CapturedRow, 'key' | 'handle' | 'label' | 'ena
 		| (Pick<Track<Handle>, 'kind' | 'property' | 'interval' | 'blend'> & {
 				readonly target: Target<Handle> | { readonly role: 'camera'; readonly camera?: Handle };
 		  })
-		| (Frame & { readonly kind: 'socket' | 'joint' })
+		| (Frame & { readonly kind: 'socket' })
+		| Omit<Joint<Handle>, 'owner'>
 		| { readonly kind: Exclude<CapturedRow['kind'], 'entity' | 'track' | 'socket' | 'joint'> }
 	);
 

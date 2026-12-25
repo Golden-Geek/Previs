@@ -8,7 +8,7 @@ import {
 } from '../identity.ts';
 import { checkInputValue } from '../origins.ts';
 import { readCapturedInput } from '../read.ts';
-import type { Origin } from '../types.ts';
+import type { ChildBinding, Origin } from '../types.ts';
 import type { CaptureReader } from './capture.ts';
 
 export function readInput(reader: CaptureReader, row: Handle) {
@@ -129,13 +129,29 @@ export function readOrigins(reader: CaptureReader, only?: Handle): readonly Capt
 				members.set(key, group);
 			}
 			const argumentsByKey = new Set<string>();
-			const args = reader.rows(row, 'arguments').map((item) => {
-				const key = localId(reader.value(item, 'str', 'key'));
+			const children: ChildBinding[] = [];
+			const childInputs = new Set<string>();
+			const args = reader.rows(row, 'arguments').flatMap((item) => {
+				const authored = reader.value(item, 'str', 'key');
+				if (authored.startsWith('child:')) {
+					const input = localId(reader.value(item, 'str', 'child_input'));
+					const choice = reader.value(item, 'str', 'child_choice');
+					if (
+						authored !== 'child:' + input ||
+						childInputs.has(input) ||
+						!/^[0-9a-f]{64}$/.test(choice)
+					)
+						throw Error('Invalid authored child provider choice');
+					childInputs.add(input);
+					children.push({ input, choice });
+					return [];
+				}
+				const key = localId(authored);
 				if (argumentsByKey.has(key)) throw Error('Duplicate authored argument ' + key);
 				argumentsByKey.add(key);
 				const input = readInput(reader, item);
 				checkInputValue(input, key, 'argument');
-				return { key, input };
+				return [{ key, input }];
 			});
 			const removed = new Set<LogicalKey>();
 			for (const item of reader.rows(row, 'removed')) {
@@ -190,6 +206,7 @@ export function readOrigins(reader: CaptureReader, only?: Handle): readonly Capt
 				seed: reader.value(row, 'int', 'seed') >>> 0,
 				...(generatedFingerprint ? { generatedFingerprint } : {}),
 				...(placement ? { placement } : {}),
+				...(children.length ? { children } : {}),
 				buildRevision: reader.value(row, 'int', 'build_revision'),
 				arguments: args,
 				outputs: [...members.keys()],

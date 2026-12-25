@@ -67,7 +67,19 @@ export function captureForProviders(input: SceneCapture) {
 					pivot: reader.value(row, 'vec3', 'pivot'),
 					scale: reader.value(row, 'float', 'scale')
 				});
-			} else if (kind === 'socket' || kind === 'joint') {
+			} else if (kind === 'joint') {
+				const child = link(row, 'child');
+				rows.push({
+					...identity,
+					kind,
+					...(child ? { child } : {}),
+					position: reader.value(row, 'vec3', 'position'),
+					rotation: reader.value(row, 'vec3', 'rotation'),
+					axis: reader.value(row, 'vec3', 'axis'),
+					minDeg: reader.value(row, 'float', 'min_deg'),
+					maxDeg: reader.value(row, 'float', 'max_deg')
+				});
+			} else if (kind === 'socket') {
 				rows.push({
 					...identity,
 					kind,

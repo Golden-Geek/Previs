@@ -1,6 +1,6 @@
 import type { CatalogEntry, FeatureContracts, ServiceContracts } from '@golden/sdk';
 import { resolveArguments } from '../../sdk/arguments.ts';
-import { compile } from '../compile.ts';
+import { compileReviewed, type Checkpoint } from '../compile.ts';
 import {
 	composeMotion,
 	composeRecipes,
@@ -20,10 +20,16 @@ import {
 } from '../identity.ts';
 import { collectAdvisories } from '../provider-checks.ts';
 import { providerKeys } from '../provider-limits.ts';
-import type { CapturedMember, Interval, Plan } from '../types.ts';
+import type { CapturedMember, ChildBinding, Interval, Plan } from '../types.ts';
 import type { SceneCapture } from './capture.ts';
 import { readScene } from './read-scene.ts';
 import { captureForProviders, compositionCapture, compositionLimits } from './reviewed-capture.ts';
+import { jointMotionTargets } from './reviewed-motion-targets.ts';
+import {
+	childChoiceFields,
+	resolveChildChoices,
+	type ChildPicker
+} from './reviewed-child-choices.ts';
 
 const author = 'studio.previs.author@1';
 type Service = ServiceContracts[typeof author];
@@ -32,7 +38,7 @@ type Spec = CatalogEntry<typeof providerKeys.recipe>['descriptor']['inputs'][num
 type Arg = FeatureContracts[typeof providerKeys.recipe]['input']['args'][number];
 type Scope = ReturnType<typeof captureForProviders>;
 
-interface Features {
+interface Features extends ChildPicker {
 	catalog<K extends Key>(contract: K): readonly CatalogEntry<K>[];
 	invokeApproved<K extends Key>(
 		contract: K,
@@ -56,7 +62,11 @@ type Entry = {
 	context: Arg[];
 };
 type Selection = { entries: Entry[] };
-type BoundEntry = Omit<Entry, 'option'> & { call: string; route: CatalogEntry<Key> };
+type BoundEntry = Omit<Entry, 'option'> & {
+	call: string;
+	route: CatalogEntry<Key>;
+	children?: readonly ChildBinding[];
+};
 type Frozen = Omit<Scope, 'atS'> & { entries: BoundEntry[]; issue?: string };
 const properties = ['position', 'pivot', 'rotation', 'scale'] as const;
 const referenceKinds = ['entity', 'surface', 'socket', 'joint', 'camera'] as const;
@@ -136,7 +146,7 @@ function routeOption(route: CatalogEntry<Key>) {
 function capabilities(group: Group, refs: readonly ProviderTarget[]) {
 	return new Set<string>(
 		group === 'motion'
-			? properties
+			? [...properties, 'joint']
 			: group === 'checks'
 				? ['sampled-bounds']
 				: ['local-frame', ...refs.map(({ type }) => type)]
@@ -145,7 +155,8 @@ function capabilities(group: Group, refs: readonly ProviderTarget[]) {
 
 export function providerMenu(
 	snapshot: unknown,
-	features: Features
+	features: Features,
+	fingerprint?: (text: string) => string
 ): Service['provider-menu']['output'] {
 	const data = captureForProviders(snapshot as SceneCapture);
 	const refs = selectedReferences(data);
@@ -184,13 +195,16 @@ export function providerMenu(
 						label,
 						source: entry.implementation,
 						detail: `${summary}${cost}`,
-						inputs: inputs.map((input) => {
-							if (input.kind === 'reference') {
-								const { target, ...field } = input;
-								return { ...field, choices: choicesFor(target, group.key) };
-							}
-							return input;
-						})
+						inputs: [
+							...inputs.map((input) => {
+								if (input.kind === 'reference') {
+									const { target, ...field } = input;
+									return { ...field, choices: choicesFor(target, group.key) };
+								}
+								return input;
+							}),
+							...childChoiceFields(entry, features, fingerprint)
+						]
 					};
 				});
 			return {
@@ -209,7 +223,8 @@ export function providerMenu(
 
 export function providerPreflight(
 	value: unknown,
-	features: Features
+	features: Features,
+	fingerprint?: (text: string) => string
 ): Service['preflight']['output'] {
 	const { snapshot, input } = value as { snapshot: SceneCapture; input: Selection };
 	const data = captureForProviders(snapshot);
@@ -265,8 +280,10 @@ export function providerPreflight(
 			break;
 		}
 		let context;
+		let selectedChildren;
 		try {
 			context = resolveArguments(groupInputs(entry.group, data), entry.context);
+			selectedChildren = resolveChildChoices(route, entry.args, features, fingerprint);
 		} catch (error) {
 			issue = display(error instanceof Error ? error.message : 'Invalid authoring inputs.', 512);
 			break;
@@ -280,14 +297,16 @@ export function providerPreflight(
 			handle: id,
 			contract: route.contract,
 			implementation: route.implementation,
-			revision: route.revision
+			revision: route.revision,
+			...(selectedChildren.children.length ? { children: selectedChildren.children } : {})
 		});
 		entries.push({
 			group: entry.group,
 			id,
 			call: invocation(originPrefix(index) + id),
 			route,
-			args: entry.args,
+			args: selectedChildren.args,
+			...(selectedChildren.bindings.length ? { children: selectedChildren.bindings } : {}),
 			context: effective,
 			...(entry.target ? { target: entry.target } : {})
 		});
@@ -329,7 +348,8 @@ function blocked(reason: string): Service['compose']['output'] {
 export async function composeProviders(
 	value: unknown,
 	features: Features,
-	fingerprint?: (text: string) => string
+	fingerprint?: (text: string) => string,
+	checkpoint?: Checkpoint
 ): Promise<Service['compose']['output']> {
 	const data = value as Frozen;
 	if (data.issue) return blocked(data.issue);
@@ -368,7 +388,13 @@ export async function composeProviders(
 				references: new Map(refs.map((ref) => [ref.handle, ref.key])),
 				capabilities: capabilities('recipes', refs)
 			});
-			return { invocation: entry.call, recipe: entry.id, args: entry.args, detail: 'standard' };
+			return {
+				invocation: entry.call,
+				recipe: entry.id,
+				args: entry.args,
+				detail: 'standard',
+				...(entry.children ? { children: entry.children } : {})
+			};
 		});
 		const recipe = await composeRecipes(base, capture, limits, recipesToCall, {
 			approved: new Map(
@@ -377,13 +403,14 @@ export async function composeProviders(
 			sites: recipeSites,
 			metresPerUnit: data.metresPerUnit,
 			...(fingerprint ? { fingerprint } : {}),
+			...(checkpoint ? { checkpoint } : {}),
 			invoke: (alias, input) => features.invokeApproved(providerKeys.recipe, alias, input)
 		});
 		const recipeById = new Map(recipes.map((entry) => [entry.id, entry]));
 		const motionSites = new Map<string, MotionSite>();
 		const motionCalls: MotionInvocation[] = motions.map((entry) => {
-			const recipe = entry.target && recipeById.get(entry.target);
-			const placement = recipe && recipePlanPlacement(recipe.call);
+			const recipe = entry.target ? recipeById.get(entry.target) : undefined;
+			const placement = recipe ? recipePlanPlacement(recipe.call) : undefined;
 			const root =
 				placement && placement.fragment.rows.find((row) => row.kind === 'entity' && !row.parent);
 			const selected = refs.find((ref) => ref.type === 'entity' && ref.handle === entry.target);
@@ -410,15 +437,21 @@ export async function composeProviders(
 								: []
 						)
 					: [];
+			const targets = entry.route.descriptor.requires.includes('joint')
+				? jointMotionTargets(placement, data.rows, selected?.handle)
+				: new Map([['target', { key, properties, sockets }]]);
+			if (!targets.size)
+				throw Error(`Choose an assembly with declared joints for ${entry.route.descriptor.label}.`);
 			motionSites.set(entry.call, {
 				interval: { startS: 0, endS: data.durationS },
 				capabilities: capabilities('motion', refs),
-				targets: new Map([['target', { key, properties, sockets }]])
+				targets
 			});
 			return {
 				invocation: entry.call,
 				motion: entry.id,
 				args: entry.args,
+				...(entry.children ? { children: entry.children } : {}),
 				interval,
 				phase: scalar(entry, 'phase')
 			};
@@ -440,17 +473,19 @@ export async function composeProviders(
 				),
 				sites: motionSites,
 				metresPerUnit: data.metresPerUnit,
+				...(checkpoint ? { checkpoint } : {}),
 				invoke: (alias, input) => features.invokeApproved(providerKeys.motion, alias, input)
 			}
 		);
-		const { proposal } = compile(
+		const { proposal } = await compileReviewed(
 			motion.plan,
 			{
 				...capture,
 				approvedOrigins: motion.origins,
 				approvedMotionTargets: motion.targets
 			},
-			limits
+			limits,
+			checkpoint
 		);
 		if (!proposal.changes.length)
 			return blocked('The selected providers returned no scene changes.');
@@ -471,7 +506,8 @@ function reviewTime(interval: Interval | undefined, durationS: number) {
 
 export async function inspectProviders(
 	value: unknown,
-	features: Features
+	features: Features,
+	checkpoint?: Checkpoint
 ): Promise<Service['inspect-draft']['output']> {
 	const { request, observations } = value as {
 		request: Frozen;
@@ -484,6 +520,7 @@ export async function inspectProviders(
 	const checks = request.entries.filter((entry) => entry.group === 'checks');
 	if (!checks.length) return { diagnostics: [] };
 	const { reader, records } = readScene(observations.snapshot);
+	if (checkpoint) await checkpoint();
 	const recipeIds = new Set(
 		request.entries.filter(({ group }) => group === 'recipes').map(({ call }) => call)
 	);
@@ -498,6 +535,7 @@ export async function inspectProviders(
 			roots.set(entity, display(reader.item(entity).label, 128));
 	}
 	const { width, height } = observations.extent;
+	if (checkpoint) await checkpoint();
 	const samples = (observations.poseSamples ?? []).flatMap(({ camera, selection, atNs }) => {
 		if (!camera || typeof camera.fov !== 'number') return [];
 		return [
@@ -530,6 +568,7 @@ export async function inspectProviders(
 		.filter(([handle]) => visible.has(handle))
 		.map(([handle, label]) => ({ handle, label }));
 	try {
+		if (checkpoint) await checkpoint();
 		if (!samples.length || !targets.length)
 			throw Error('No visible target bounds were sampled for the selected checks.');
 		const interval = { startS: samples[0]!.atS, endS: samples[samples.length - 1]!.atS };

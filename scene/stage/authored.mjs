@@ -203,7 +203,12 @@ function origins() {
 			collection(
 				'arguments',
 				'Arguments',
-				[key('Argument ID'), ...input()],
+				[
+					key('Argument ID'),
+					...input(),
+					compatible(text('child_input', 'Child provider slot')),
+					compatible(text('child_choice', 'Child provider choice'))
+				],
 				originLimits.arguments
 			),
 			collection(

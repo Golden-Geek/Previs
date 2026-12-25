@@ -161,6 +161,7 @@ export function reviewedServices(s) {
 		childInputs: s.list(id, 16),
 		descriptor
 	});
+	const childBindings = s.list(record({ input: id, choice: s.string(64) }), 8);
 	const group = s.enum(['recipes', 'motion', 'checks']);
 	const userEntry = { group, id: s.string(24), option: s.string(256), args, context: args };
 	const selection = record({ entries: s.list(record(userEntry, { target: id }), 16, 1) });
@@ -182,7 +183,12 @@ export function reviewedServices(s) {
 					blend: s.enum(['add', 'override'])
 				}
 			],
-			...['socket', 'joint'].map((kind) => [kind, { position: vec3, rotation: vec3 }]),
+			['socket', { position: vec3, rotation: vec3 }],
+			[
+				'joint',
+				{ position: vec3, rotation: vec3, axis: vec3, minDeg: number, maxDeg: number },
+				{ child: id }
+			],
 			...[
 				'geometry',
 				'material',
@@ -212,7 +218,10 @@ export function reviewedServices(s) {
 			origins: s.list(record({ invocation: id }), originLimits.origins),
 			selected: s.list(id, 64),
 			entries: s.list(
-				record({ group, id, call: id, route: catalog, args, context: args }, { target: id }),
+				record(
+					{ group, id, call: id, route: catalog, args, context: args },
+					{ target: id, children: childBindings }
+				),
 				16
 			)
 		},
@@ -268,7 +277,12 @@ export function reviewedServices(s) {
 		record({
 			request,
 			routes: s.list(
-				record({ handle: id, contract: text, implementation: text, revision: s.string(64) }),
+				record(
+					{ handle: id, contract: text, implementation: text, revision: s.string(64) },
+					{
+						children: s.list(record({ input: id, handle: s.string(64) }), 8)
+					}
+				),
 				16
 			)
 		});
@@ -290,7 +304,9 @@ export function reviewedServices(s) {
 		{
 			issue: s.string(512),
 			origin: id,
-			route: catalog
+			route: catalog,
+			children: childBindings,
+			baselineRoute: s.enum(['recipe', 'baseline'])
 		}
 	);
 	return [

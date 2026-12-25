@@ -64,13 +64,13 @@ writeFileSync(
 		}).slice(1, -1) +
 		`,
   activate(ctx) {
-    ctx.services.bind('provider-menu', (input, { features }) => providerMenu(input, features));
-    ctx.services.bind('preflight', (input, { features }) => providerPreflight(input, features));
-    ctx.services.bind('compose', (input, { features, data }) => composeProviders(input, features, data?.fingerprint));
-    ctx.services.bind('inspect-draft', (input, { features }) => inspectProviders(input, features));
-    ctx.services.bind('rebuild-menu', (input, { features }) => rebuildMenu(input, features));
-    ctx.services.bind('rebuild-preflight', (input, { features }) => rebuildPreflight(input, features));
-    ctx.services.bind('rebuild', (input, { features, data }) => rebuildRecipe(input, features, data?.fingerprint));
+    ctx.services.bind('provider-menu', (input, { features, data }) => providerMenu(input, features, data?.fingerprint));
+    ctx.services.bind('preflight', (input, { features, data }) => providerPreflight(input, features, data?.fingerprint));
+    ctx.services.bind('compose', (input, { features, data }) => composeProviders(input, features, data?.fingerprint, data?.checkpoint));
+    ctx.services.bind('inspect-draft', (input, { features, data }) => inspectProviders(input, features, data?.checkpoint));
+    ctx.services.bind('rebuild-menu', (input, { features, data }) => rebuildMenu(input, features, data?.fingerprint));
+    ctx.services.bind('rebuild-preflight', (input, { features, data }) => rebuildPreflight(input, features, data?.fingerprint));
+    ctx.services.bind('rebuild', (input, { features, data }) => rebuildRecipe(input, features, data?.fingerprint, data?.checkpoint));
   }
 });\n`
 );

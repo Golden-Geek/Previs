@@ -1,5 +1,6 @@
 import type { CatalogEntry, FeatureContracts } from '@golden/sdk';
 import { resolveArguments } from '../sdk/arguments.ts';
+import type { Checkpoint } from './compile.ts';
 import { Budget, type Cost } from './cost.ts';
 import {
 	invocation,
@@ -13,7 +14,7 @@ import { originLimits, prepareOrigins } from './origins.ts';
 import { providerKeys, providerLimits } from './provider-limits.ts';
 import { providerScale, scaleRecipeRow, scaleTrack } from './provider-units.ts';
 import { readOriginInput, readPlan } from './read.ts';
-import type { ApprovedOrigin, CapturedMember, Interval, Plan } from './types.ts';
+import type { ApprovedOrigin, CapturedMember, ChildBinding, Interval, Plan } from './types.ts';
 import { validate, type Capture } from './validate.ts';
 
 type RecipeKey = typeof providerKeys.recipe;
@@ -33,6 +34,7 @@ export interface RecipeInvocation {
 	readonly args: Request['args'];
 	readonly detail: Request['detail'];
 	readonly seed?: number;
+	readonly children?: readonly ChildBinding[];
 }
 
 /** Local admission data obtained from the scene capture and the selected attachment. */
@@ -48,6 +50,7 @@ export interface RecipeSession {
 	readonly sites: ReadonlyMap<string, RecipeSite>;
 	readonly metresPerUnit?: number;
 	readonly fingerprint?: (text: string) => string;
+	readonly checkpoint?: Checkpoint;
 	/** The service invokes the handle from the reviewed preflight, with its frozen revision. */
 	invoke(handle: string, input: Request): Promise<Recipe['output']>;
 }
@@ -58,28 +61,30 @@ export interface MotionInvocation {
 	readonly args: MotionRequest['args'];
 	readonly interval: Interval;
 	readonly phase: number;
+	readonly children?: readonly ChildBinding[];
 }
 
 type MotionTarget = MotionRequest['targets'][number];
 type MotionProperty = MotionTarget['properties'][number];
 
+export interface MotionTargetSite {
+	readonly key: LogicalKey;
+	readonly properties: readonly MotionProperty[];
+	readonly sockets: MotionTarget['sockets'];
+	readonly joint?: MotionTarget['joint'];
+}
+
 export interface MotionSite {
 	readonly interval: Interval;
 	readonly capabilities: ReadonlySet<string>;
-	readonly targets: ReadonlyMap<
-		string,
-		{
-			readonly key: LogicalKey;
-			readonly properties: readonly MotionProperty[];
-			readonly sockets: MotionTarget['sockets'];
-		}
-	>;
+	readonly targets: ReadonlyMap<string, MotionTargetSite>;
 }
 
 export interface MotionSession {
 	readonly approved: ReadonlyMap<string, CatalogEntry<MotionKey>>;
 	readonly sites: ReadonlyMap<string, MotionSite>;
 	readonly metresPerUnit?: number;
+	readonly checkpoint?: Checkpoint;
 	invoke(handle: string, input: MotionRequest): Promise<Motion['output']>;
 }
 
@@ -196,6 +201,7 @@ function bindRecipe(
 	};
 	const origin = {
 		...originFor(id, seed, route, provenance),
+		...(call.children?.length ? { children: call.children } : {}),
 		...(call.seed === undefined ? {} : { seed: call.seed }),
 		placement: {
 			attachment: {
@@ -253,7 +259,8 @@ function beginComposition<T extends { invocation: string }>(
 	base: Plan,
 	capture: Capture,
 	limits: Readonly<Cost>,
-	calls: readonly T[]
+	calls: readonly T[],
+	checkpoint?: Checkpoint
 ) {
 	const origins = [...(capture.approvedOrigins ?? [])];
 	if (
@@ -276,9 +283,10 @@ function beginComposition<T extends { invocation: string }>(
 		if (seen.has(id)) throw Error('Duplicate provider invocation ' + id);
 		seen.add(id);
 	}
-	function measure(value: unknown, targets = capture.approvedMotionTargets) {
+	async function measure(value: unknown, targets = capture.approvedMotionTargets) {
 		const budget = new Budget(limits);
 		const plan = readPlan(value, budget);
+		if (checkpoint) await checkpoint();
 		const graph = validate(plan, { ...capture, approvedMotionTargets: targets }, budget);
 		prepareOrigins(origins, graph, capture.snapshot, budget);
 		return { plan, graph, cost: budget.cost };
@@ -316,12 +324,18 @@ export async function composeRecipes(
 	session: RecipeSession
 ): Promise<{ plan: Plan; origins: readonly ApprovedOrigin[]; cost: Readonly<Cost> }> {
 	const factor = 1 / providerScale(session.metresPerUnit);
-	const { origins, ordered, byKey, measure } = beginComposition(base, capture, limits, calls);
+	const { origins, ordered, byKey, measure } = beginComposition(
+		base,
+		capture,
+		limits,
+		calls,
+		session.checkpoint
+	);
 	const bound = ordered.map((call) => ({
 		handle: call.recipe,
 		...bindRecipe(call, base.seed, session, byKey)
 	}));
-	let current = measure(base);
+	let current = await measure(base);
 	for (const { handle, origin, estimate, input } of bound) {
 		const remaining = remainingFor(estimate, limits, current.cost);
 		const output = await session.invoke(handle, { ...input, remaining });
@@ -334,7 +348,8 @@ export async function composeRecipes(
 			)
 		);
 		origins.push(fingerprint ? { ...origin, generatedFingerprint: fingerprint } : origin);
-		const next = measure(append(current.plan, origin.invocation, rows));
+		if (session.checkpoint) await session.checkpoint();
+		const next = await measure(append(current.plan, origin.invocation, rows));
 		checkAllowance(remaining, current.cost, next.cost);
 		current = next;
 	}
@@ -363,9 +378,15 @@ export async function composeMotion(
 	targets: ReadonlyMap<LogicalKey, LogicalKey>;
 }> {
 	const metresPerUnit = providerScale(session.metresPerUnit);
-	const { origins, ordered, byKey, measure } = beginComposition(base, capture, limits, calls);
+	const { origins, ordered, byKey, measure } = beginComposition(
+		base,
+		capture,
+		limits,
+		calls,
+		session.checkpoint
+	);
 	const targets = new Map(capture.approvedMotionTargets);
-	let current = measure(base, targets);
+	let current = await measure(base, targets);
 	const initial = current.graph;
 	const bound = ordered.map((call) => {
 		const id = invocation(call.invocation);
@@ -411,7 +432,8 @@ export async function composeMotion(
 				pivot: entity.pivot.map((lane) => lane * metresPerUnit),
 				scale: entity.scale,
 				sockets: target.sockets,
-				properties: [...target.properties]
+				properties: [...target.properties],
+				...(target.joint ? { joint: target.joint } : {})
 			});
 		}
 		if (new Set(keys.values()).size !== keys.size) throw Error('Duplicate motion target');
@@ -421,7 +443,10 @@ export async function composeMotion(
 			references,
 			keys
 		);
-		const origin = originFor(id, base.seed, route, provenance);
+		const origin = {
+			...originFor(id, base.seed, route, provenance),
+			...(call.children?.length ? { children: call.children } : {})
+		};
 		return { call, site, origin, estimate: route.descriptor.estimate, offered, args };
 	});
 	for (const { call, site, origin, estimate, offered, args } of bound) {
@@ -452,7 +477,7 @@ export async function composeMotion(
 			targets.set(key, target.key);
 		}
 		origins.push(origin);
-		const next = measure(
+		const next = await measure(
 			append(
 				current.plan,
 				origin.invocation,

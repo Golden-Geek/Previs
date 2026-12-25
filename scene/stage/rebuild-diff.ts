@@ -146,6 +146,14 @@ export function rebuildDiff(
 		}
 	}
 	pair(draft.origin, origin.handle, baseline?.origin, true);
+	const nextArguments = new Set(
+		(draft.children.get(draft.origin)?.get('arguments') ?? []).map(draft.key)
+	);
+	for (const item of reader.rows(origin.handle, 'arguments')) {
+		const key = capturedKey(reader, item);
+		if (key?.startsWith('child:') && !nextArguments.has(key))
+			emit({ kind: 'delete', handle: item });
+	}
 	const tombstones = new Set(origin.removed);
 	for (const [slot, next] of draft.outputs) {
 		const current = live.get(slot);

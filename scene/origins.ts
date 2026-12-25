@@ -78,8 +78,20 @@ export function prepareOrigins(
 			entry.buildRevision > 0x7fffffff
 		)
 			throw Error('Invalid origin version or seed for ' + id);
-		if (!Array.isArray(entry.arguments) || entry.arguments.length > originLimits.arguments)
+		if (
+			!Array.isArray(entry.arguments) ||
+			entry.arguments.length + (entry.children?.length ?? 0) > originLimits.arguments
+		)
 			throw Error('Too many recipe arguments for ' + id);
+		const childInputs = new Set<string>();
+		const children = entry.children?.map(({ input, choice }) => {
+			const name = localId(input);
+			if (childInputs.has(name) || !/^[0-9a-f]{64}$/.test(choice))
+				throw Error('Invalid child provider choice for ' + id);
+			childInputs.add(name);
+			return { input: name, choice };
+		});
+		if ((children?.length ?? 0) > 8) throw Error('Too many child providers for ' + id);
 		const keys = new Set<string>();
 		const args = entry.arguments.map((argument: ApprovedOrigin['arguments'][number]) => {
 			const key = localId(argument.key);
@@ -118,6 +130,7 @@ export function prepareOrigins(
 			provider: { implementation, version, contract, minor, revision },
 			seed: entry.seed,
 			...(entry.generatedFingerprint ? { generatedFingerprint: entry.generatedFingerprint } : {}),
+			...(children?.length ? { children: children.sort((a, b) => ascii(a.input, b.input)) } : {}),
 			...(entry.placement ? { placement: entry.placement } : {}),
 			buildRevision: entry.buildRevision,
 			arguments: args.sort((a, b) => ascii(a.key, b.key)),

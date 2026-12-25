@@ -22,3 +22,7 @@ node <golden-cli.mjs> pack ./my-provider --host <host-sdk/sdk.json> --dependency
 Treat descriptor text as display data. Limit outputs to the approved scope and charge the actual expansion against `remaining`. Golden enforces the declared wire and byte limits. The caller validates local links, track conflicts, bounds and project changes before a review is applied.
 
 On a desktop host that exposes media source 2 minor 19, open **Scene tools → Compose with providers**. Choose recipe, motion, and check providers and review their proposed edits. Checks inspect the staged scene and appear as advisory findings. If a selected provider changes or is disabled during review, start a new review before applying the draft.
+
+Recipes that publish or explicitly require a child decision can declare its named slot with Golden's composite binding. The picker offers the slot's checked child options on hosts that expose stable child choices. Use the selected scoped handle at invocation. With no selection, use the recipe's documented local baseline. A saved explicit choice must be resolved again when rebuilding. The saved choice carries no call authority.
+
+Motion contract minor 1 adds an optional `joint` to an approved motion target. Require minor 1 and list `joint` in the contribution's required context to animate the declared joints of the selected assembly. Each supplied target is the joint's controlled entity. The joint describes its local rotation axis and minimum and maximum travel in degrees. Keep the emitted track within that range.

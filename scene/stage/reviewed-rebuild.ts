@@ -1,16 +1,21 @@
 import type { CatalogEntry, FeatureContracts, ServiceContracts } from '@golden/sdk';
-import { compile } from '../compile.ts';
+import { compileReviewed, type Checkpoint } from '../compile.ts';
 import { composeRecipes, type RecipeSite } from '../compose-providers.ts';
 import { bytes } from '../cost.ts';
 import { localId, type Handle } from '../identity.ts';
 import { providerKeys } from '../provider-limits.ts';
-import type { Input, Plan } from '../types.ts';
+import type { ChildBinding, Input, Plan } from '../types.ts';
 import { detachGenerators, selectedOrigins } from './assembly-origins.ts';
 import type { SceneCapture } from './capture.ts';
 import { readInput, readOrigins, type CapturedOrigin } from './read-origins.ts';
 import { readScene } from './read-scene.ts';
 import { rebuildDiff } from './rebuild-diff.ts';
 import { captureForProviders, compositionCapture, compositionLimits } from './reviewed-capture.ts';
+import {
+	childChoiceFields,
+	resolveChildChoices,
+	type ChildPicker
+} from './reviewed-child-choices.ts';
 
 type Service = ServiceContracts['studio.previs.rebuild@1'];
 type RecipeKey = typeof providerKeys.recipe;
@@ -22,7 +27,7 @@ type Preflight = Service['preflight']['input'];
 type Output = Service['rebuild']['output'];
 type Data = ReturnType<typeof captureForProviders>;
 
-interface Features {
+interface Features extends ChildPicker {
 	catalog(contract: RecipeKey): readonly Route[];
 	invokeApproved(
 		contract: RecipeKey,
@@ -101,7 +106,11 @@ function controlInputs(scene: ReturnType<typeof readScene>, origin: CapturedOrig
 
 const optionKey = (route: Route) => `${route.implementation}|${route.revision}`;
 
-export function rebuildMenu(value: unknown, features: Features): Service['rebuild-menu']['output'] {
+export function rebuildMenu(
+	value: unknown,
+	features: Features,
+	fingerprint?: (text: string) => string
+): Service['rebuild-menu']['output'] {
 	const snapshot = value as SceneCapture;
 	const scene = readScene(snapshot);
 	const selected = selectedRecipe(snapshot, scene);
@@ -128,60 +137,63 @@ export function rebuildMenu(value: unknown, features: Features): Service['rebuil
 						: `${route.descriptor.summary} · Review provider ${route.version}`,
 					512
 				),
-				inputs: route.descriptor.inputs.map((spec) => {
-					const saved = current.get(localId(spec.key));
-					if (spec.kind === 'reference') {
-						const { target, ...rest } = spec;
-						return {
-							...rest,
-							choices: refs
-								.filter(({ kind }) => kind === target)
-								.map(({ handle, label }) => ({ key: handle, label: display(label, 128) }))
-						};
-					}
-					if (
-						(spec.kind === 'number' || spec.kind === 'integer') &&
-						(saved?.kind === 'number' || saved?.kind === 'integer')
-					) {
-						return saved.unit === spec.unit && saved.value >= spec.min && saved.value <= spec.max
-							? { ...spec, default: saved.value }
-							: spec;
-					}
-					if (spec.kind === 'vector') {
-						const { min, max, default: fallback, ...rest } = spec;
-						const value =
-							saved?.kind === 'vector' &&
-							saved.unit === spec.unit &&
-							saved.value.every((lane, i) => lane >= min[i]! && lane <= max[i]!)
-								? saved.value
-								: fallback;
-						return {
-							...rest,
-							min: [...min],
-							max: [...max],
-							...(value ? { default: [...value] } : {})
-						};
-					}
-					if (spec.kind === 'enum') {
-						const value =
-							saved?.kind === 'enum' && spec.choices.includes(saved.value)
-								? saved.value
-								: spec.default;
-						return {
-							...spec,
-							choices: [...spec.choices],
-							...(value === undefined ? {} : { default: value })
-						};
-					}
-					if (spec.kind === 'color') {
-						const { default: fallback, ...rest } = spec;
-						const value = saved?.kind === 'color' ? saved.value : fallback;
-						return { ...rest, ...(value ? { default: [...value] } : {}) };
-					}
-					if (spec.kind === 'bool' && saved?.kind === 'bool')
-						return { ...spec, default: saved.value };
-					return spec;
-				})
+				inputs: [
+					...route.descriptor.inputs.map((spec) => {
+						const saved = current.get(localId(spec.key));
+						if (spec.kind === 'reference') {
+							const { target, ...rest } = spec;
+							return {
+								...rest,
+								choices: refs
+									.filter(({ kind }) => kind === target)
+									.map(({ handle, label }) => ({ key: handle, label: display(label, 128) }))
+							};
+						}
+						if (
+							(spec.kind === 'number' || spec.kind === 'integer') &&
+							(saved?.kind === 'number' || saved?.kind === 'integer')
+						) {
+							return saved.unit === spec.unit && saved.value >= spec.min && saved.value <= spec.max
+								? { ...spec, default: saved.value }
+								: spec;
+						}
+						if (spec.kind === 'vector') {
+							const { min, max, default: fallback, ...rest } = spec;
+							const value =
+								saved?.kind === 'vector' &&
+								saved.unit === spec.unit &&
+								saved.value.every((lane, i) => lane >= min[i]! && lane <= max[i]!)
+									? saved.value
+									: fallback;
+							return {
+								...rest,
+								min: [...min],
+								max: [...max],
+								...(value ? { default: [...value] } : {})
+							};
+						}
+						if (spec.kind === 'enum') {
+							const value =
+								saved?.kind === 'enum' && spec.choices.includes(saved.value)
+									? saved.value
+									: spec.default;
+							return {
+								...spec,
+								choices: [...spec.choices],
+								...(value === undefined ? {} : { default: value })
+							};
+						}
+						if (spec.kind === 'color') {
+							const { default: fallback, ...rest } = spec;
+							const value = saved?.kind === 'color' ? saved.value : fallback;
+							return { ...rest, ...(value ? { default: [...value] } : {}) };
+						}
+						if (spec.kind === 'bool' && saved?.kind === 'bool')
+							return { ...spec, default: saved.value };
+						return spec;
+					}),
+					...childChoiceFields(route, features, fingerprint, origin.children)
+				]
 			});
 		}
 	}
@@ -190,7 +202,8 @@ export function rebuildMenu(value: unknown, features: Features): Service['rebuil
 
 export function rebuildPreflight(
 	value: unknown,
-	features: Features
+	features: Features,
+	fingerprint?: (text: string) => string
 ): Service['preflight']['output'] {
 	const request = value as Preflight;
 	const selected = selectedRecipe(request.snapshot as unknown as SceneCapture);
@@ -212,21 +225,68 @@ export function rebuildPreflight(
 			},
 			routes: []
 		};
-	return {
-		request: {
-			...request,
-			origin: selected.origin.handle,
-			route: route as NonNullable<Req['route']>
-		},
-		routes: [
-			{
-				handle: 'recipe',
-				contract: route.contract,
-				implementation: route.implementation,
-				revision: route.revision
-			}
-		]
+	const mode = entry.context.find(({ key }) => key === 'merge-policy');
+	const reviewed = {
+		...request,
+		origin: selected.origin.handle,
+		route: route as NonNullable<Req['route']>
 	};
+	if (mode?.kind === 'enum' && mode.value === 'detach') return { request: reviewed, routes: [] };
+	const saved = selected.origin.children ?? [];
+	try {
+		const next = resolveChildChoices(route, entry.args, features, fingerprint, saved);
+		const approval = {
+			contract: route.contract,
+			implementation: route.implementation,
+			revision: route.revision
+		};
+		const routes: Service['preflight']['output']['routes'] = [
+			{
+				...approval,
+				handle: 'recipe',
+				...(next.children.length ? { children: next.children } : {})
+			}
+		];
+		let baselineRoute: Req['baselineRoute'];
+		if (
+			saved.length === next.bindings.length &&
+			saved.every(({ input, choice }) =>
+				next.bindings.some((binding) => binding.input === input && binding.choice === choice)
+			)
+		) {
+			baselineRoute = 'recipe';
+		} else {
+			try {
+				const baseline = resolveChildChoices(route, [], features, fingerprint, saved);
+				routes.push({
+					...approval,
+					handle: 'baseline',
+					...(baseline.children.length ? { children: baseline.children } : {})
+				});
+				baselineRoute = 'baseline';
+			} catch {
+				// An explicit replacement may proceed with conservative local edits
+				// even when the previous provider can no longer be replayed.
+			}
+		}
+		return {
+			request: {
+				...reviewed,
+				input: { entries: [{ ...entry, args: next.args }] },
+				...(next.bindings.length ? { children: next.bindings } : {}),
+				...(baselineRoute ? { baselineRoute } : {})
+			},
+			routes
+		};
+	} catch (error) {
+		return {
+			request: {
+				...request,
+				issue: display(error instanceof Error ? error.message : 'Invalid child provider.', 512)
+			},
+			routes: []
+		};
+	}
 }
 
 function wireArg(key: string, input: Input<Handle>): Args[number] {
@@ -265,7 +325,8 @@ function blocked(reason: string): Output {
 export async function rebuildRecipe(
 	value: unknown,
 	features: Features,
-	fingerprint?: (text: string) => string
+	fingerprint?: (text: string) => string,
+	checkpoint?: Checkpoint
 ): Promise<Output> {
 	const request = value as Req;
 	if (request.issue || !request.route)
@@ -340,7 +401,12 @@ export async function rebuildRecipe(
 			.filter(({ key }) => keys.has(key))
 			.map(({ key, input }) => wireArg(key, input));
 		const next = new Map([...saved, ...entry.args].map((argument) => [argument.key, argument]));
-		const build = async (args: Args, revision: number) => {
+		const build = async (
+			args: Args,
+			revision: number,
+			alias: string,
+			children?: readonly ChildBinding[]
+		) => {
 			const result = await composeRecipes(
 				base,
 				capture,
@@ -348,21 +414,23 @@ export async function rebuildRecipe(
 				[
 					{
 						invocation: origin.invocation,
-						recipe: 'recipe',
+						recipe: alias,
 						args,
 						detail: placement.detail,
-						seed: origin.seed
+						seed: origin.seed,
+						...(children ? { children } : {})
 					}
 				],
 				{
-					approved: new Map([['recipe', route]]),
+					approved: new Map([[alias, route]]),
 					sites: new Map([[origin.invocation, site]]),
 					metresPerUnit: data.metresPerUnit,
 					...(fingerprint ? { fingerprint } : {}),
+					...(checkpoint ? { checkpoint } : {}),
 					invoke: (alias, input) => features.invokeApproved(providerKeys.recipe, alias, input)
 				}
 			);
-			const proposal = compile(
+			const { proposal } = await compileReviewed(
 				result.plan,
 				{
 					...capture,
@@ -371,20 +439,34 @@ export async function rebuildRecipe(
 						buildRevision: revision
 					}))
 				},
-				limits
-			).proposal;
+				limits,
+				checkpoint
+			);
 			return { proposal, fingerprint: result.origins[0]?.generatedFingerprint };
 		};
-		const draft = await build([...next.values()], origin.buildRevision + 1);
+		const draft = await build(
+			[...next.values()],
+			origin.buildRevision + 1,
+			'recipe',
+			request.children
+		);
 		let previous: Awaited<ReturnType<typeof build>> | undefined;
-		if (origin.generatedFingerprint && fingerprint) {
+		const baselineRoute = request.baselineRoute;
+		if (baselineRoute && origin.generatedFingerprint && fingerprint) {
 			// A current route can reproduce data from an earlier registry. Only
 			// admit the replay as a baseline if it matches the stored fingerprint.
-			const replay = await build(saved, origin.buildRevision).catch(() => undefined);
+			const replay = await build(saved, origin.buildRevision, baselineRoute, origin.children).catch(
+				() => undefined
+			);
 			if (replay?.fingerprint === origin.generatedFingerprint) previous = replay;
-		} else if (!origin.generatedFingerprint && route.revision === origin.provider.revision) {
-			previous = await build(saved, origin.buildRevision);
+		} else if (
+			baselineRoute &&
+			!origin.generatedFingerprint &&
+			route.revision === origin.provider.revision
+		) {
+			previous = await build(saved, origin.buildRevision, baselineRoute, origin.children);
 		}
+		if (checkpoint) await checkpoint();
 		const proposal = rebuildDiff(
 			scene.reader,
 			snapshot,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compile } from '../scene/compile.ts';
+import { compile, compileReviewed } from '../scene/compile.ts';
 import { action } from '../scene/stage/actions.ts';
 import { ship, creature, house, unnamed } from './fixtures/scene/assemblies.ts';
 import { capture, limits } from './fixtures/scene/capture.ts';
@@ -29,6 +29,18 @@ const freeze = (value) => {
 	}
 	return value;
 };
+
+test('reviewed compilation can pause between batches without changing the editable output', async () => {
+	const plan = structuredClone(creature.plan);
+	const context = capture(plan);
+	let checkpoints = 0;
+	const reviewed = await compileReviewed(plan, context, limits, async () => {
+		checkpoints++;
+		return null;
+	});
+	assert(checkpoints > 4);
+	assert.deepEqual(reviewed, compile(plan, context, limits));
+});
 
 test('repeated builds and row permutations yield byte-identical proposals without providers', () => {
 	for (const [fixture, count, links, depth] of [
