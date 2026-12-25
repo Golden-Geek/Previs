@@ -1,21 +1,12 @@
 struct Part {
-    origin: vec4f,
-    orientation: vec4f,
-    scale: vec4f,
-    center: vec4f,
-    size: vec4f,
-    color: vec4f,
-    shape: vec4f,
-    radius: vec4f,
-    thickness: vec4f,
-    castsShadow: vec4f,
+{{partFields}}
 }
 
-@group(0) @binding(0) var<uniform> frame: array<vec4f, {{frameLanes}}>;
-@group(0) @binding(1) var<storage, read_write> pool: array<Part>;
-@group(0) @binding(2) var<storage, read> geometry: array<Part>;
-@group(0) @binding(3) var entities: texture_2d<f32>;
-@group(0) @binding(20) var backgroundImage: texture_2d<f32>;
+@group(0) @binding({{binding_frame}}) var<uniform> frame: array<vec4f, {{frameLanes}}>;
+@group(0) @binding({{binding_pool}}) var<storage, read_write> pool: array<Part>;
+@group(0) @binding({{binding_parts}}) var<storage, read> geometry: array<Part>;
+@group(0) @binding({{binding_rows}}) var entities: texture_2d<f32>;
+@group(0) @binding({{binding_backgroundImage}}) var backgroundImage: texture_2d<f32>;
 
 const groupSize = {{instancesPerRow}}u;
 const radialSegments = {{radialSegments}}u;
@@ -41,21 +32,12 @@ fn backgroundVisible() -> bool {
 
 @compute @workgroup_size(64)
 fn advance(@builtin(global_invocation_id) id: vec3u) {
-    if id.x >= u32(frame[1].x) || id.x / groupSize >= u32(frame[6].y) {
+    if id.x >= u32(frame[{{register_procedure}}].x) || id.x / groupSize >= u32(frame[{{register_view}}].y) {
         return;
     }
     let row = i32(id.x / groupSize);
     pool[id.x] = Part(
-        textureLoad(entities, vec2i({{column_origin}}, row), 0),
-        textureLoad(entities, vec2i({{column_orientation}}, row), 0),
-        textureLoad(entities, vec2i({{column_scale}}, row), 0),
-        textureLoad(entities, vec2i({{column_center}}, row), 0),
-        textureLoad(entities, vec2i({{column_size}}, row), 0),
-        textureLoad(entities, vec2i({{column_color}}, row), 0),
-        textureLoad(entities, vec2i({{column_shape}}, row), 0),
-        textureLoad(entities, vec2i({{column_radius}}, row), 0),
-        textureLoad(entities, vec2i({{column_thickness}}, row), 0),
-        textureLoad(entities, vec2i({{column_castsShadow}}, row), 0)
+{{partEncoder}}
     );
 }
 
@@ -82,17 +64,17 @@ fn camera() -> Camera {
     var forward = normalize(select(vec3f(0, 0, 1), aim, length(aim) > 0.00001));
     var right = normalize(cross(select(vec3f(0, 1, 0), vec3f(0, 0, 1), abs(forward.y) > 0.999), forward));
     var up = cross(forward, right);
-    var aspect = frame[0].x / frame[0].y;
+    var aspect = frame[{{register_extent}}].x / frame[{{register_extent}}].y;
     var slope = tan(radians(clamp(frame[{{uniform_fov}}].x, 1.0, 175.0)) * 0.5);
     var offset = 0.0;
-    if frame[5].w > 0.0 {
-        eye = frame[2].xyz;
-        right = frame[3].xyz;
-        up = frame[4].xyz;
-        forward = frame[5].xyz;
-        slope = frame[2].w;
-        offset = -frame[3].w;
-        aspect = -frame[4].w / frame[5].w;
+    if frame[{{register_forward}}].w > 0.0 {
+        eye = frame[{{register_projectionEye}}].xyz;
+        right = frame[{{register_right}}].xyz;
+        up = frame[{{register_up}}].xyz;
+        forward = frame[{{register_forward}}].xyz;
+        slope = frame[{{register_projectionEye}}].w;
+        offset = -frame[{{register_right}}].w;
+        aspect = -frame[{{register_up}}].w / frame[{{register_forward}}].w;
     }
     let metersPerUnit = frame[{{uniform_metersPerUnit}}].x;
     return Camera(eye, right, up, forward, aspect, slope, offset,
@@ -217,30 +199,38 @@ fn ringVertex(corner: u32, halfSize: vec3f, requested: f32) -> MeshVertex {
 }
 
 @vertex
-fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> Vertex {
+fn vertex(@builtin(vertex_index) vertexId: u32, @builtin(instance_index) index: u32) -> Vertex {
+    let backdropTriangle = array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
+    if resolving() {
+        return Vertex(vec4f(backdropTriangle[vertexId], 0, 1), vec4f(0), vec3f(0), backgroundRole);
+    }
     let slot = index % groupSize;
     let view = camera();
     let groundHeight = frame[{{uniform_groundHeight}}].x;
     let groundEnabled = frame[{{uniform_groundEnabled}}].x > 0.5;
     let gridEnabled = frame[{{uniform_gridEnabled}}].x > 0.5;
-    if slot == 0u {
+    // The host dispatches one group for an empty world. The leading triangle
+    // and quad are independent of the number and order of drawable rows.
+    if vertexId < {{environmentVertices}}u {
         if index != 0u { return emptyVertex(); }
-        if corner < 3u && (backgroundVisible() || frame[{{uniform_horizonEnabled}}].x > 0.5) {
-            let background = array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
-            let p = background[corner];
-            return Vertex(vec4f(p, 0.999999, 1), vec4f(0), vec3f(0), backgroundRole);
+        if vertexId < {{backgroundVertices}}u {
+            if backgroundVisible() || frame[{{uniform_horizonEnabled}}].x > 0.5 {
+                return Vertex(vec4f(backdropTriangle[vertexId], 0.999999, 1), vec4f(0), vec3f(0), backgroundRole);
+            }
+            return emptyVertex();
         }
-        if corner < 3u || corner >= 9u || (!groundEnabled && !gridEnabled) { return emptyVertex(); }
+        if !groundEnabled && !gridEnabled { return emptyVertex(); }
         // Cover the camera frustum out to its far plane, including wide views.
         let halfSpan = view.far + (1.0 + abs(view.aspect)) * (abs(view.slope) * view.far + abs(view.offset));
-        let p = view.eye.xz + halfSpan * (2.0 * vec2f(quad[corner - 3u]) - vec2f(1));
+        let p = view.eye.xz + halfSpan * (2.0 * vec2f(quad[vertexId - {{backgroundVertices}}u]) - vec2f(1));
         let point = vec3f(p.x, groundHeight, p.y);
         return Vertex(project(view, point), vec4f(0), point, groundRole);
     }
-    if index / groupSize >= u32(frame[6].y) { return emptyVertex(); }
+    if index / groupSize >= u32(frame[{{register_view}}].y) { return emptyVertex(); }
+    let corner = vertexId - {{environmentVertices}}u;
     let part = geometry[index];
-    let shadow = slot == 2u;
-    if shadow && (frame[6].x == 0.0 || !groundEnabled || view.eye.y <= groundHeight
+    let shadow = slot == {{draw_shadow}}u;
+    if shadow && (depthView() || !groundEnabled || view.eye.y <= groundHeight
         || frame[{{uniform_shadowsEnabled}}].x < 0.5 || part.castsShadow.x < 0.5) {
         return emptyVertex();
     }
@@ -316,7 +306,7 @@ fn premultiplied(color: vec4f) -> vec4f {
 
 fn backdrop(pixel: vec2f) -> vec4f {
     let size = vec2f(textureDimensions(backgroundImage));
-    let outputSize = frame[0].xy;
+    let outputSize = frame[{{register_extent}}].xy;
     let ratios = outputSize / size;
     let scale = max(ratios.x, ratios.y);
     let point = (pixel - outputSize * 0.5) / scale + size * 0.5 - 0.5;
@@ -334,8 +324,9 @@ fn backdrop(pixel: vec2f) -> vec4f {
 
 @fragment
 fn pixel(vertex: Vertex) -> @location(0) vec4f {
+    if resolving() { return resolveLens(vertex.clip.xy); }
     let view = camera();
-    let ndc = (vertex.clip.xy / frame[0].xy * 2.0 - vec2f(1.0)) * vec2f(1, -1);
+    let ndc = (vertex.clip.xy / frame[{{register_extent}}].xy * 2.0 - vec2f(1.0)) * vec2f(1, -1);
     let rayY = view.forward.y + view.slope * (view.up.y * ndc.y + view.right.y * ndc.x * view.aspect);
     let horizonSlope = view.slope * length(vec2f(view.right.y * view.aspect, view.up.y));
     let horizonWidth = max(max(fwidth(rayY) * 1.4, horizonSlope * 0.016), epsilon);
@@ -358,7 +349,8 @@ fn pixel(vertex: Vertex) -> @location(0) vec4f {
             sky = vec4f(vec3f(line), line) + sky * (1.0 - line);
         }
         if sky.a <= 0.0 { discard; }
-        return select(sky, vec4f(vec3f(vertex.clip.z) * sky.a, sky.a), frame[6].x == 0.0);
+        if depthView() { return vec4f(vec3f(vertex.clip.z) * sky.a, sky.a); }
+        return lensInput(sky, farMeters);
     }
     var color = vertex.color;
     if vertex.role == groundRole || vertex.role == shadowRole {
@@ -374,9 +366,10 @@ fn pixel(vertex: Vertex) -> @location(0) vec4f {
         }
         if color.a <= 0.001 { discard; }
     }
-    if frame[6].x == 0.0 {
+    if depthView() {
         return premultiplied(vec4f(vec3f(vertex.clip.z), color.a));
     }
     let distanceMeters = distance(view.eye, vertex.world) * view.metersPerUnit;
-    return premultiplied(vec4f(withFog(color.rgb, distanceMeters), color.a));
+    let depthMeters = dot(vertex.world - view.eye, view.forward) * view.metersPerUnit;
+    return lensInput(premultiplied(vec4f(withFog(color.rgb, distanceMeters), color.a)), depthMeters);
 }

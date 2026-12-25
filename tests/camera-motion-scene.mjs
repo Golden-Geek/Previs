@@ -167,6 +167,7 @@ try {
 	await dialog.getByText('Follow with camera 1', { exact: true }).waitFor();
 	assert.equal(cameraClips().length, 0);
 	await close(dialog, 'Discard');
+	await select(rig);
 	await apply('Follow with camera');
 	const follow = clips(await until(() => layersNamed('Follow with camera')[0]));
 	assert.equal(follow.length, 12);

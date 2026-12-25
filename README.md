@@ -40,6 +40,8 @@ Under **Background**, choose **Texture** and point **Background image** at a Pic
 
 Open **Frame** and choose **Focus on selection** to fit the visible bounds of the selected parts or assemblies at the paused playhead. It uses the output's aspect ratio and the camera's current direction and vertical field of view. **Safe margin** reserves space at the edges. **Screen offset** places the subject centre in the frame. Use **Keep fixed composition** to save the sampled Eye, Aim and physical focus distance in the output camera. Review the shot before applying. If the requested bounds cannot fit, the review reports a correction for the lens, world scale or selection.
 
+Under **Output camera**, enable **Depth of field** to soften the Color output and its Freeze Frame. **Focus distance** measures metres along the camera's view axis and follows any authored focus track. **Defocus amount** sets the strength. The Depth channel and the free editing view stay sharp.
+
 For a moving shot, pause at its start and select the assembly. **Follow with camera** tracks its bounds over the next second. **Orbit camera** turns around the selection on the world Y axis over two seconds. Both stop at the sequence end if it comes sooner. **Cut to selection** switches at the paused frame and holds that composition until the next camera clip. The resulting clips expose editable Eye, Aim, field of view and focus tracks in the **Sequence Editor**. Use an unattached output camera and a free camera interval for these tools.
 
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.

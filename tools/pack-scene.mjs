@@ -24,7 +24,8 @@ writeFileSync(
 );
 writeFileSync(join(project.path, 'scene.json'), JSON.stringify(triangleProgram, null, 2) + '\n');
 const source = readFileSync(join(project.path, 'stage', 'scene.wgsl'), 'utf8');
-writeFileSync(join(project.path, 'scene.wgsl'), shaderLayout(source));
+const optics = readFileSync(join(project.path, 'stage', 'optics.wgsl'), 'utf8');
+writeFileSync(join(project.path, 'scene.wgsl'), shaderLayout(source + '\n' + optics));
 
 execFileSync(
 	process.execPath,

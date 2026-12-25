@@ -8,6 +8,7 @@ export const namespace = 'studio.previs';
 export const settingsType = namespace + ':scene-settings';
 export const backgroundKinds = ['clear', 'gradient', 'texture'];
 export const metersPerUnitDefault = 1;
+export const optics = { enabled: false, amount: 0.65 };
 export const geometryShapes = [
 	'box',
 	'sphere',
@@ -418,6 +419,16 @@ export const types = [
 					}
 				),
 				'Distance in metres along the view axis to the subject plane.'
+			),
+			compatible(flag('optics_enabled', 'Depth of field', optics.enabled)),
+			compatible(
+				parameter(
+					'optics_amount',
+					'Defocus amount',
+					{ Float: optics.amount },
+					{ policy: 'ClampAdapt', range: { kind: 'uniform', min: 0, max: 1 } }
+				),
+				'Controls the maximum defocus at the output resolution.'
 			)
 		]),
 		entities(),

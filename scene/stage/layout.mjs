@@ -4,6 +4,7 @@ import {
 	geometryShapes,
 	metersPerUnitDefault,
 	namespace,
+	optics,
 	settingsType,
 	types
 } from './authored.mjs';
@@ -15,10 +16,19 @@ import { clipMeters, framingDefaults } from './framing.ts';
 import { socketTools } from './sockets.ts';
 import { worldTools } from './world.ts';
 
+const camera = {
+	eye: ['camera', 'eye'],
+	target: ['camera', 'target'],
+	fov: ['camera', 'fov'],
+	focus: ['camera', 'focus_m'],
+	eyeParent: ['camera', 'eye_parent'],
+	targetParent: ['camera', 'target_parent'],
+	targetBounds: ['camera', 'target_bounds']
+};
 const uniforms = [
-	['eye', ['camera', 'eye']],
-	['aim', ['camera', 'target']],
-	['fov', ['camera', 'fov']],
+	['eye', camera.eye],
+	['aim', camera.target],
+	['fov', camera.fov],
 	['backgroundEnabled', ['world', 'background', 'enabled']],
 	['sky', ['world', 'background', 'top']],
 	['backgroundBottom', ['world', 'background', 'bottom']],
@@ -48,7 +58,8 @@ const optionalUniforms = [
 		'metersPerUnit',
 		{ path: ['world', 'meters_per_unit'], fallback: [metersPerUnitDefault, 0, 0, 0] }
 	],
-	['focusDistance', { path: ['camera', 'focus_m'], fallback: [framingDefaults.focus, 0, 0, 0] }]
+	['focusDistance', { path: camera.focus, fallback: [framingDefaults.focus, 0, 0, 0] }],
+	['defocusAmount', { path: ['camera', 'optics_amount'], fallback: [optics.amount, 0, 0, 0] }]
 ];
 const uniformNames = [...uniforms, ...uniformChoices, ...optionalUniforms].map(([name]) => name);
 const rasterInputs = [['world', 'background', 'image']];
@@ -71,28 +82,47 @@ const columns = [
 	['thickness', { kind: 'surface-field', field: geometryField('thickness') }],
 	['castsShadow', { kind: 'surface-field', field: { path: ['casts_shadow'] } }]
 ];
-const instancesPerRow = 3;
-const parameters = 5 + uniformNames.length;
+const draws = ['surface', 'shadow'];
+const registers = ['extent', 'procedure', 'projectionEye', 'right', 'up', 'forward', 'view'];
+const procedureRegisters = 2;
+const parameters = registers.length - procedureRegisters + uniformNames.length;
+const views = [
+	{ id: 'depth', label: 'Depth', enabled: true },
+	{
+		id: 'color',
+		label: 'Color',
+		enabled: true,
+		resolveWhen: ['camera', 'optics_enabled'],
+		resolveFallback: optics.enabled
+	}
+];
 const radialSegments = 16;
 const hemisphereSteps = 4;
 const roundFaceSteps = 4;
 const quadVertices = 6;
+const backgroundVertices = 3;
+const environmentVertices = backgroundVertices + quadVertices;
+const bindings = { frame: 0, pool: 1, parts: 2, rows: 3, resolve: 19, backgroundImage: 20 };
 
 export const triangleProgram = {
 	shader: 'scene.wgsl',
-	capacity: capacity * instancesPerRow,
+	capacity: capacity * draws.length,
 	stride: columns.length * 16,
 	vertices:
+		environmentVertices +
 		Math.max(radialSegments * (2 * hemisphereSteps + 1), 6 * roundFaceSteps ** 2) * quadVertices,
 	parameters,
 	inputs: 1,
-	rasterInputs: rasterInputs.length
+	rasterInputs: rasterInputs.length,
+	resolve: views.some(({ resolveWhen }) => resolveWhen)
 };
 
 export function shaderLayout(source) {
-	const bindings = new Map([
-		['frameLanes', parameters + 2],
-		['instancesPerRow', instancesPerRow],
+	const constants = new Map([
+		['frameLanes', parameters + procedureRegisters],
+		['instancesPerRow', draws.length],
+		['backgroundVertices', backgroundVertices],
+		['environmentVertices', environmentVertices],
 		['radialSegments', radialSegments],
 		['hemisphereSteps', hemisphereSteps],
 		['roundFaceSteps', roundFaceSteps],
@@ -100,11 +130,21 @@ export function shaderLayout(source) {
 		['farMeters', clipMeters.far],
 		...geometryShapes.map((name, index) => ['shape_' + name, index + 1]),
 		...backgroundKinds.map((name, index) => ['background_' + name, index + 1]),
-		...uniformNames.map((name, index) => ['uniform_' + name, 7 + index]),
-		...columns.map(([name], index) => ['column_' + name, index])
+		...uniformNames.map((name, index) => ['uniform_' + name, registers.length + index]),
+		...registers.map((name, index) => ['register_' + name, index]),
+		...views.map(({ id }, index) => ['view_' + id, index]),
+		...draws.map((name, index) => ['draw_' + name, index]),
+		...Object.entries(bindings).map(([name, index]) => ['binding_' + name, index]),
+		['partFields', columns.map(([name]) => `    ${name}: vec4f,`).join('\n')],
+		[
+			'partEncoder',
+			columns
+				.map((_, index) => `        textureLoad(entities, vec2i(${index}, row), 0)`)
+				.join(',\n')
+		]
 	]);
 	return source.replace(/\{\{(\w+)\}\}/g, (_, name) => {
-		const value = bindings.get(name);
+		const value = constants.get(name);
 		if (value === undefined) throw Error('Unknown scene shader binding ' + name);
 		return String(value);
 	});
@@ -135,7 +175,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.17',
+	version: '0.30.0-alpha.18',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -146,7 +186,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 17 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 18 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
@@ -201,10 +241,7 @@ export const definition = {
 					tracks: 'tracks'
 				},
 				geometry: {
-					views: [
-						{ id: 'depth', label: 'Depth', enabled: true },
-						{ id: 'color', label: 'Color', enabled: true }
-					],
+					views,
 					reviewView: 'color',
 					collection: ['entities'],
 					duplicateKeys: { row: ['key'], track: ['key'] },
@@ -243,15 +280,7 @@ export const definition = {
 						boundsCenter: geometryField('center'),
 						boundsSize: { path: ['dimensions'] }
 					},
-					camera: {
-						eye: ['camera', 'eye'],
-						target: ['camera', 'target'],
-						fov: ['camera', 'fov'],
-						focus: ['camera', 'focus_m'],
-						eyeParent: ['camera', 'eye_parent'],
-						targetParent: ['camera', 'target_parent'],
-						targetBounds: ['camera', 'target_bounds']
-					},
+					camera,
 					animation: {
 						role: ['role'],
 						target: ['target'],
@@ -263,10 +292,10 @@ export const definition = {
 							output('row', 'position', ['position'], 'linear'),
 							output('row', 'pivot', ['pivot'], 'linear'),
 							output('row', 'scale', ['scale'], 'linear', true),
-							output('camera', 'eye', ['camera', 'eye'], 'linear'),
-							output('camera', 'target', ['camera', 'target'], 'linear'),
-							output('camera', 'fov_y_deg', ['camera', 'fov'], 'linear', true),
-							output('camera', 'focus', ['camera', 'focus_m'], 'linear', true)
+							output('camera', 'eye', camera.eye, 'linear'),
+							output('camera', 'target', camera.target, 'linear'),
+							output('camera', 'fov_y_deg', camera.fov, 'linear', true),
+							output('camera', 'focus', camera.focus, 'linear', true)
 						]
 					},
 					uniforms: uniforms.map(([, path]) => path),
@@ -274,7 +303,7 @@ export const definition = {
 					optionalUniforms: optionalUniforms.map(([, binding]) => binding),
 					rasterInputs,
 					columns: columns.map(([, spec]) => spec),
-					instancesPerRow,
+					instancesPerRow: draws.length,
 					drawEmpty: true
 				},
 				proposals: {
