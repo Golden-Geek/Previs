@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
+import { action } from '../scene/stage/actions.ts';
 
 assert(process.argv[3], 'Supply the packed Previs Scene archive');
 const {
@@ -241,6 +242,159 @@ try {
 		}
 	}
 	verifyMotion();
+	proof.cases.push(stage);
+
+	const scope = (request, selected = []) =>
+		page.evaluate(
+			(payload) =>
+				window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|media_proposal', payload),
+			{ media: reference.media, request, selected }
+		);
+	const referenceTo = (row, field) => value(row, field).Reference.uuid;
+	const pins = async (...rows) => {
+		const { graph } = await sample();
+		return rows.map((row) => graph.find(({ id }) => id === row.uuid).pin);
+	};
+	const coincide = async (socket, part) => {
+		const [a, b] = await pins(socket, part);
+		assert(a.every((value, axis) => Math.abs(value - b[axis]) < 1e-8));
+	};
+	const frames = () =>
+		children(node(entities.uuid)).filter(
+			(row) => child(row, 'socket_frame')?.data.param.value.Bool
+		);
+
+	stage = 'create a socket at the owner pivot in a reviewed edit';
+	await set(child(node(carrier.uuid), 'pivot'), { Vec3: [1, 0, 0] });
+	const part = await make('Payload', [-2, 1, 0]);
+	await set(child(part, 'pivot'), { Vec3: [0.5, 0, 0] });
+	await set(child(part, 'scale'), { Float: 1.5 });
+	await set(child(part, 'rotation'), { Vec3: [25, 0, 0] });
+	const payloadLeaf = await make('Payload tip', [0, 1, 0], part);
+	await open('Open Scene tools');
+	await select(carrier);
+	const addSocket = await review('Add socket');
+	await refresh();
+	assert.equal(frames().length, 0);
+	await apply(addSocket);
+	await until(() => frames().length === 1);
+	const [socket] = frames();
+	assert.equal(referenceTo(socket, 'parent'), carrier.uuid);
+	assert.deepEqual(position(socket), [1, 0, 0]);
+	await coincide(socket, carrier);
+	proof.cases.push(stage);
+
+	stage = 'attach the payload and preserve its own pivot and child';
+	await select(socket, part);
+	const attach = await review('Attach to socket');
+	await refresh();
+	assert.deepEqual(position(part), [-2, 1, 0]);
+	await apply(attach);
+	await until(() => referenceTo(part, 'parent') === socket.uuid);
+	assert.deepEqual(position(part), [0, 0, 0]);
+	assert.deepEqual(value(part, 'rotation').Vec3, [0, 0, 0]);
+	assert.deepEqual(value(part, 'pivot').Vec3, [0.5, 0, 0]);
+	assert.equal(value(part, 'scale').Float, 1.5);
+	assert.equal(referenceTo(payloadLeaf, 'parent'), part.uuid);
+	await coincide(socket, part);
+	await intent({ kind: 'undo' });
+	await until(() => position(part)[0] === -2);
+	assert.deepEqual(value(part, 'rotation').Vec3, [25, 0, 0]);
+	await intent({ kind: 'redo' });
+	await until(() => referenceTo(part, 'parent') === socket.uuid);
+	const [, before] = await pins(socket, payloadLeaf);
+	await set(child(node(socket.uuid), 'rotation'), { Vec3: [0, 0, 90] });
+	await set(child(node(socket.uuid), 'position'), { Vec3: [3, 0, 0] });
+	await until(() => position(socket)[0] === 3);
+	await coincide(socket, part);
+	const [, after] = await pins(socket, payloadLeaf);
+	assert(Math.hypot(...after.map((value, axis) => value - before[axis])) > 1);
+	assert.deepEqual(position(part), [0, 0, 0]);
+	assert.deepEqual(
+		children(tracks()).map(({ uuid }) => uuid),
+		[track.uuid]
+	);
+	proof.cases.push(stage);
+
+	stage = 'reject a cyclic socket attachment';
+	await select(socket, carrier);
+	await tool('Attach to socket').click();
+	await page
+		.getByText('The extension action did not return a valid result.', { exact: false })
+		.waitFor();
+	await refresh();
+	assert.equal(referenceTo(socket, 'parent'), carrier.uuid);
+	await coincide(socket, part);
+	proof.cases.push(stage);
+
+	stage = 'materialize a frame from an existing socket record';
+	const socketRows = child(node(settings.uuid), 'sockets');
+	const record = await add(socketRows, 'golden.extension.row', 'Recipe mount');
+	await set(child(record, 'owner'), { Reference: { uuid: carrier.uuid } });
+	await set(child(record, 'position'), { Vec3: [1, 2, 3] });
+	await set(child(record, 'rotation'), { Vec3: [0, 35, 0] });
+	const capture = await scope({ kind: 'begin' }, [record.uuid]);
+	const proposal = action({ id: 'socket-from-record', input: capture.snapshot });
+	const { review: receipt } = await scope({
+		kind: 'preview',
+		session: capture.session,
+		changes: proposal.changes
+	});
+	assert((await scope({ kind: 'inspect', review: receipt })).canApply);
+	assert((await scope({ kind: 'apply', review: receipt })).applied);
+	await until(() => frames().length === 2);
+	const materialized = frames().find((row) => row.uuid !== socket.uuid);
+	assert.deepEqual(position(materialized), [1, 2, 3]);
+	assert.deepEqual(value(materialized, 'rotation').Vec3, [0, 35, 0]);
+	assert.equal(referenceTo(materialized, 'parent'), carrier.uuid);
+	assert.equal(referenceTo(record, 'owner'), carrier.uuid);
+	proof.cases.push(stage);
+
+	stage = 'duplicate a socket subtree and reopen its live attachments';
+	await outliner(socket).locator('.outliner-item-label').click();
+	await editor.getByRole('button', { name: 'Duplicate subtree', exact: true }).click();
+	await until(() => frames().length === 3);
+	const copy = frames().find((row) => row.uuid !== socket.uuid && row.uuid !== materialized.uuid);
+	const copyPart = children(node(entities.uuid)).find(
+		(row) => referenceTo(row, 'parent') === copy.uuid
+	);
+	assert(copyPart);
+	assert.equal(referenceTo(copy, 'parent'), carrier.uuid);
+	await coincide(copy, copyPart);
+	const withSockets = join(root, 'Socket assemblies.mapgyver');
+	assert((await post('project-save', { path: withSockets })).ok);
+	await post('project-new', {});
+	await until(() => !media());
+	assert.equal((await post('project-load', { path: withSockets })).path, withSockets);
+	await until(() => node(copyPart.uuid) && node(part.uuid));
+	assert.equal(referenceTo(copyPart, 'parent'), copy.uuid);
+	assert.equal(value(copy, 'socket_frame').Bool, true);
+	assert.equal(referenceTo(part, 'parent'), socket.uuid);
+	await set(child(node(copy.uuid), 'position'), { Vec3: [4, 0, 0] });
+	await until(() => position(copy)[0] === 4);
+	await coincide(copy, copyPart);
+	await coincide(socket, part);
+	assert.deepEqual(position(socket), [3, 0, 0]);
+	assert.deepEqual(
+		children(tracks()).map(({ uuid }) => uuid),
+		[track.uuid]
+	);
+	proof.cases.push(stage);
+
+	stage = 'detach a socket payload while keeping its current world pose';
+	await open('Open 3D Editor');
+	await outliner(copyPart).locator('.outliner-item-label').click();
+	const savedPose = await pins(copyPart);
+	await editor.getByLabel('Attachment parent').selectOption('');
+	await editor.getByRole('button', { name: 'Keep world pose here', exact: true }).click();
+	await until(
+		async () => (await sample()).graph.find(({ id }) => id === copyPart.uuid).parent === null
+	);
+	const [detached] = await pins(copyPart);
+	assert(detached.every((value, axis) => Math.abs(value - savedPose[0][axis]) < 1e-8));
+	await intent({ kind: 'undo' });
+	await until(() => referenceTo(copyPart, 'parent') === copy.uuid);
+	await coincide(copy, copyPart);
 	proof.cases.push(stage);
 
 	await verifyHost();

@@ -6,6 +6,7 @@ import type { LocalRow, Plan, Vec3 } from '../types.ts';
 import { arrange, arrangementTools } from './arrange.ts';
 import type { SceneCapture } from './capture.ts';
 import { readScene } from './read-scene.ts';
+import { socketAction, socketTools } from './sockets.ts';
 
 const limits: Cost = {
 	inputBytes: 16384,
@@ -27,7 +28,7 @@ const limits: Cost = {
 const zero: Vec3 = [0, 0, 0];
 
 export default function render() {
-	return 'Select siblings in the 3D Editor to arrange their pivots in the parent’s local axes. Align and mirror use the first selected pivot.';
+	return 'Select siblings in the 3D Editor to arrange their pivots in the parent’s local axes. Align and mirror use the first selected pivot. To attach a part, select a socket frame first, then the part.';
 }
 
 const entity = (id: string, label: string, parent?: string, pivot = zero): LocalRow => ({
@@ -56,6 +57,8 @@ export function action({
 	let sequence = 1;
 	while (invocations.has('manual' + sequence)) sequence++;
 	const placement = invocation('manual' + sequence);
+	const socket = socketTools.find((tool) => tool.id === id);
+	if (socket) return socketAction(socket, scene, input.selected ?? [], placement);
 	let rows: LocalRow[];
 	let drawable: { id: string; size: Vec3 } | undefined;
 	switch (id) {

@@ -132,7 +132,8 @@ function entities() {
 				paint('color', 'Color', [0.75, 0.53, 0.27, 1])
 			]),
 			reference('origin', 'Recipe origin'),
-			overrides()
+			overrides(),
+			{ ...flag('socket_frame', 'Socket frame'), required: false, compatibleAddition: true }
 		],
 		capacity,
 		true,
