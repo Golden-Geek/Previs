@@ -559,6 +559,13 @@ export function diff(
 		out.text('revision', origin.provider.revision);
 		out.int('seed', origin.seed | 0);
 		out.int('build_revision', origin.buildRevision);
+		if (origin.generatedFingerprint) out.text('generated_fingerprint', origin.generatedFingerprint);
+		if (origin.placement) {
+			out.bool('has_placement', true);
+			out.vec('attachment_position', origin.placement.attachment.position);
+			out.vec('attachment_rotation', origin.placement.attachment.rotation);
+			out.choice('detail', origin.placement.detail);
+		}
 		for (const argument of origin.arguments) {
 			const item = out.row('arguments', argument.key);
 			item.text('key', argument.key);

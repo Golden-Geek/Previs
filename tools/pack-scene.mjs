@@ -18,6 +18,32 @@ const { schema } = await import(
 	pathToFileURL(createRequire(authorTool).resolve('@golden/sdk')).href
 );
 
+// Let the author tool evaluate schema constructors directly. The expanded
+// schema shapes stay available to the package's declaration builders.
+const constructors = new WeakMap();
+const declaredSchema = Object.fromEntries(
+	Object.entries(schema).map(([name, build]) => [
+		name,
+		(...args) => {
+			const value = build(...args);
+			constructors.set(value, { name, args });
+			return value;
+		}
+	])
+);
+
+function declaration(value) {
+	if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+	const constructor = constructors.get(value);
+	if (constructor)
+		return `schema.${constructor.name}(${constructor.args.map(declaration).join(', ')})`;
+	if (Array.isArray(value)) return `[${value.map(declaration).join(', ')}]`;
+	return `{${Object.entries(value)
+		.filter(([, member]) => member !== undefined)
+		.map(([key, member]) => `${JSON.stringify(key)}: ${declaration(member)}`)
+		.join(',\n')}}`;
+}
+
 using project = mkdtempDisposableSync(join(tmpdir(), 'previs-scene-author-'));
 const root = join(import.meta.dirname, '..');
 cpSync(join(root, 'scene'), join(project.path, 'scene'), { recursive: true });
@@ -26,25 +52,25 @@ mkdirSync(join(project.path, 'assets'));
 cpSync(join(root, 'assets', 'icon.png'), join(project.path, 'assets', 'icon.png'));
 writeFileSync(
 	join(project.path, 'extension.ts'),
-	"import { defineExtension } from '@golden/sdk';\n" +
+	"import { defineExtension, schema } from '@golden/sdk';\n" +
 		"import { providerMenu, providerPreflight, composeProviders, inspectProviders } from './scene/stage/reviewed-author.ts';\n\n" +
+		"import { rebuildMenu, rebuildPreflight, rebuildRecipe } from './scene/stage/reviewed-rebuild.ts';\n\n" +
 		'export default defineExtension({\n' +
-		JSON.stringify(
-			{
-				...definition,
-				ui: definition.ui.map((entry) => ({ ...entry, entry: 'scene/' + entry.entry })),
-				publishes: providerContracts(schema),
-				publishesServices: reviewedServices(schema)
-			},
-			null,
-			2
-		).slice(2, -2) +
+		declaration({
+			...definition,
+			ui: definition.ui.map((entry) => ({ ...entry, entry: 'scene/' + entry.entry })),
+			publishes: providerContracts(declaredSchema),
+			publishesServices: reviewedServices(declaredSchema)
+		}).slice(1, -1) +
 		`,
   activate(ctx) {
     ctx.services.bind('provider-menu', (input, { features }) => providerMenu(input, features));
     ctx.services.bind('preflight', (input, { features }) => providerPreflight(input, features));
-    ctx.services.bind('compose', (input, { features }) => composeProviders(input, features));
+    ctx.services.bind('compose', (input, { features, data }) => composeProviders(input, features, data?.fingerprint));
     ctx.services.bind('inspect-draft', (input, { features }) => inspectProviders(input, features));
+    ctx.services.bind('rebuild-menu', (input, { features }) => rebuildMenu(input, features));
+    ctx.services.bind('rebuild-preflight', (input, { features }) => rebuildPreflight(input, features));
+    ctx.services.bind('rebuild', (input, { features, data }) => rebuildRecipe(input, features, data?.fingerprint));
   }
 });\n`
 );

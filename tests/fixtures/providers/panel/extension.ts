@@ -12,7 +12,8 @@ const inputs = [
 		min: 0.25,
 		max: 8,
 		default: 2
-	}
+	},
+	{ kind: 'bool', key: 'brace', label: 'Include brace', required: false, default: false }
 ] as const;
 type Fragment = FeatureContracts['studio.previs.recipe@1']['output'];
 
@@ -47,11 +48,13 @@ export default defineExtension({
 			const args = resolveArguments(inputs, request.args, request.references);
 			const width = args.get('width');
 			const height = args.get('height');
+			const brace = args.get('brace');
+			const includeBrace = brace?.kind === 'bool' && brace.value;
 			if (width?.kind !== 'number' || height?.kind !== 'number')
 				throw Error('Expected panel dimensions');
 			const { remaining } = request;
 			if (
-				remaining.transforms < 2 ||
+				remaining.transforms < (includeBrace ? 3 : 2) ||
 				remaining.drawables < 1 ||
 				remaining.components < 6 ||
 				remaining.depth < 2
@@ -85,6 +88,21 @@ export default defineExtension({
 						pivot: [0, 0, 0],
 						scale: 1
 					},
+					...(includeBrace
+						? [
+								{
+									kind: 'entity' as const,
+									id: 'brace',
+									label: 'Brace',
+									enabled: true,
+									parent: 'panel',
+									position: [0, height.value / 2, 0],
+									rotation: [0, 0, 0],
+									pivot: [0, 0, 0],
+									scale: 1
+								}
+							]
+						: []),
 					{
 						kind: 'geometry',
 						id: 'section',

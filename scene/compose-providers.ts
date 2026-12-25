@@ -32,6 +32,7 @@ export interface RecipeInvocation {
 	readonly recipe: string;
 	readonly args: Request['args'];
 	readonly detail: Request['detail'];
+	readonly seed?: number;
 }
 
 /** Local admission data obtained from the scene capture and the selected attachment. */
@@ -46,6 +47,7 @@ export interface RecipeSession {
 	readonly approved: ReadonlyMap<string, ApprovedRecipe>;
 	readonly sites: ReadonlyMap<string, RecipeSite>;
 	readonly metresPerUnit?: number;
+	readonly fingerprint?: (text: string) => string;
 	/** The service invokes the handle from the reviewed preflight, with its frozen revision. */
 	invoke(handle: string, input: Request): Promise<Recipe['output']>;
 }
@@ -187,7 +189,22 @@ function bindRecipe(
 		references,
 		site.references
 	);
-	const origin = originFor(id, seed, route, provenance);
+	const vector = (items: readonly number[]) => {
+		if (items.length !== 3 || !items.every(Number.isFinite))
+			throw Error('Invalid recipe attachment');
+		return [items[0]!, items[1]!, items[2]!] as const;
+	};
+	const origin = {
+		...originFor(id, seed, route, provenance),
+		...(call.seed === undefined ? {} : { seed: call.seed }),
+		placement: {
+			attachment: {
+				position: vector(site.attachment.position),
+				rotation: vector(site.attachment.rotation)
+			},
+			detail: call.detail
+		}
+	} satisfies ApprovedOrigin;
 	return {
 		origin,
 		estimate: descriptor.estimate,
@@ -309,7 +326,14 @@ export async function composeRecipes(
 		const remaining = remainingFor(estimate, limits, current.cost);
 		const output = await session.invoke(handle, { ...input, remaining });
 		const rows = recipeRows(output, origin).map((row) => scaleRecipeRow(row, factor));
-		origins.push(origin);
+		const fingerprint = session.fingerprint?.(
+			JSON.stringify({ format: 1, root: output.root, rows }, (_, value: unknown) =>
+				value !== null && typeof value === 'object' && !Array.isArray(value)
+					? Object.fromEntries(Object.entries(value).sort(([a], [b]) => compare(a, b)))
+					: value
+			)
+		);
+		origins.push(fingerprint ? { ...origin, generatedFingerprint: fingerprint } : origin);
 		const next = measure(append(current.plan, origin.invocation, rows));
 		checkAllowance(remaining, current.cost, next.cost);
 		current = next;

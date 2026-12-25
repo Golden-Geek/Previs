@@ -9,11 +9,12 @@ import {
 	types
 } from './authored.mjs';
 import { arrangementTools } from './arrange.ts';
+import { detachTool } from './assembly-origins.ts';
 import { motionTools } from './animate.ts';
 import { cameraTools } from './camera.ts';
 import { constructionTools } from './construction.ts';
 import { clipMeters, framingDefaults } from './framing.ts';
-import { reviewedAuthor, reviewedScope } from './reviewed-tool-wire.mjs';
+import { reviewedAuthor, reviewedRebuild, reviewedScope } from './reviewed-tool-wire.mjs';
 import { socketTools } from './sockets.ts';
 import { worldTools } from './world.ts';
 
@@ -166,6 +167,7 @@ const animationView = 'animate';
 const worldView = 'world';
 const cameraView = 'frame';
 const tools = [
+	detachTool,
 	{ id: 'add-transform', label: 'Add transform' },
 	{ id: 'add-box', label: 'Add box' },
 	{ id: 'add-hinge', label: 'Add linked hinge' },
@@ -176,7 +178,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.20',
+	version: '0.30.0-alpha.21',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -206,7 +208,8 @@ export const definition = {
 			owner: namespace,
 			key: reviewedAuthor,
 			methods: ['provider-menu', 'preflight', 'compose', 'inspect-draft']
-		}
+		},
+		{ owner: namespace, key: reviewedRebuild, methods: ['rebuild-menu', 'preflight', 'rebuild'] }
 	],
 	authoredTypes: types,
 	views: [
@@ -321,6 +324,12 @@ export const definition = {
 					reviewMetadata: true,
 					timelineAppend: true,
 					tools: [
+						{
+							id: 'rebuild-generator',
+							label: 'Rebuild generated assembly',
+							view: tool,
+							reviewedService: { key: reviewedRebuild, action: 'rebuild', menu: 'rebuild-menu' }
+						},
 						{
 							id: 'compose-providers',
 							label: 'Compose with providers',

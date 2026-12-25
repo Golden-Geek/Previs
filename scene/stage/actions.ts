@@ -4,6 +4,7 @@ import type { Cost } from '../cost.ts';
 import { invocation, localId } from '../identity.ts';
 import type { LocalRow, Plan, Vec3 } from '../types.ts';
 import { arrange, arrangementTools } from './arrange.ts';
+import { detachGenerators, detachTool } from './assembly-origins.ts';
 import type { SceneCapture } from './capture.ts';
 import { construction, constructionTools, maxSpans } from './construction.ts';
 import { geometry, material, surface, transform, zero } from './parts.ts';
@@ -100,6 +101,7 @@ export function action({
 	readonly input: SceneCapture;
 }): Proposal {
 	const scene = readScene(input);
+	if (id === detachTool.id) return detachGenerators(scene, input.selected ?? []);
 	const arrangement = arrangementTools.find((tool) => tool.id === id);
 	if (arrangement) return arrange(arrangement, scene, input.selected ?? []);
 	const { reader, basis, invocations, occupied } = scene;

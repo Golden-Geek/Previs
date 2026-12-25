@@ -2,6 +2,7 @@ import { originLimits } from '../origins.ts';
 import { providerContracts } from '../provider-contracts.mjs';
 
 export const reviewedAuthor = 'studio.previs.author@1';
+export const reviewedRebuild = 'studio.previs.rebuild@1';
 export const reviewedScope = 'provider-authoring';
 
 export function reviewedServices(s) {
@@ -255,14 +256,43 @@ export function reviewedServices(s) {
 			1
 		)
 	});
-	const method = (id, input, output) => ({
+	const method = (id, input, output, handler = id) => ({
 		id,
-		handler: id,
+		handler,
 		scope: reviewedScope,
 		input: s.document(input),
 		output: s.document(output),
 		budget: { maxInputBytes: 256 * 1024, maxOutputBytes: 256 * 1024, timeoutMs: 2000 }
 	});
+	const preflightResult = (request) =>
+		record({
+			request,
+			routes: s.list(
+				record({ handle: id, contract: text, implementation: text, revision: s.string(64) }),
+				16
+			)
+		});
+	const rebuildSelection = record({
+		entries: s.list(
+			record({
+				group: s.enum(['recipe']),
+				id: s.string(24),
+				option: s.string(256),
+				args,
+				context: args
+			}),
+			1,
+			1
+		)
+	});
+	const rebuildRequest = record(
+		{ snapshot, input: rebuildSelection },
+		{
+			issue: s.string(512),
+			origin: id,
+			route: catalog
+		}
+	);
 	return [
 		{
 			owner: 'studio.previs',
@@ -272,23 +302,30 @@ export function reviewedServices(s) {
 			cancellation: 'cancel',
 			methods: [
 				method('provider-menu', snapshot, menuResult),
-				method(
-					'preflight',
-					record({ snapshot, input: selection }),
-					record({
-						request: context,
-						routes: s.list(
-							record({ handle: id, contract: text, implementation: text, revision: s.string(64) }),
-							16
-						)
-					})
-				),
+				method('preflight', record({ snapshot, input: selection }), preflightResult(context)),
 				method('compose', context, proposal),
 				method(
 					'inspect-draft',
 					record({ request: context, observations }),
 					record({ diagnostics: s.list(reports(['info', 'warning'], false), 256) })
 				)
+			]
+		},
+		{
+			owner: 'studio.previs',
+			key: reviewedRebuild,
+			minor: 0,
+			effect: 'readOnly',
+			cancellation: 'cancel',
+			methods: [
+				method('rebuild-menu', snapshot, menuResult),
+				method(
+					'preflight',
+					record({ snapshot, input: rebuildSelection }),
+					preflightResult(rebuildRequest),
+					'rebuild-preflight'
+				),
+				method('rebuild', rebuildRequest, proposal)
 			]
 		}
 	];

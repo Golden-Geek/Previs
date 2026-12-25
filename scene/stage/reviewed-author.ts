@@ -328,7 +328,8 @@ function blocked(reason: string): Service['compose']['output'] {
 
 export async function composeProviders(
 	value: unknown,
-	features: Features
+	features: Features,
+	fingerprint?: (text: string) => string
 ): Promise<Service['compose']['output']> {
 	const data = value as Frozen;
 	if (data.issue) return blocked(data.issue);
@@ -375,6 +376,7 @@ export async function composeProviders(
 			),
 			sites: recipeSites,
 			metresPerUnit: data.metresPerUnit,
+			...(fingerprint ? { fingerprint } : {}),
 			invoke: (alias, input) => features.invokeApproved(providerKeys.recipe, alias, input)
 		});
 		const recipeById = new Map(recipes.map((entry) => [entry.id, entry]));
@@ -497,7 +499,7 @@ export async function inspectProviders(
 	}
 	const { width, height } = observations.extent;
 	const samples = (observations.poseSamples ?? []).flatMap(({ camera, selection, atNs }) => {
-			if (!camera || typeof camera.fov !== 'number') return [];
+		if (!camera || typeof camera.fov !== 'number') return [];
 		return [
 			{
 				atS: Number(atNs) / 1e9,

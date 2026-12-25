@@ -34,18 +34,23 @@ export type Change =
 			readonly after?: Handle;
 	  }
 	| { readonly kind: 'enable'; readonly at: Address; readonly enabled: boolean }
+	| { readonly kind: 'rename'; readonly handle: Handle; readonly label: string }
 	| { readonly kind: 'delete'; readonly handle: Handle };
 
 export interface Proposal {
 	readonly changes: readonly Change[];
 	readonly review?: {
-		readonly diagnostics: readonly {
+		readonly diagnostics?: readonly {
 			readonly code: LocalId;
-			readonly severity: 'error';
+			readonly severity: 'info' | 'warning' | 'error';
 			readonly expected: string;
 			readonly actual: string;
 			readonly remedy?: string;
 			readonly subjects?: readonly Handle[];
+		}[];
+		readonly overrides?: readonly {
+			readonly at: Address;
+			readonly decision: 'keep-local' | 'accept-generated' | 'detach';
 		}[];
 	};
 	readonly timelineAppend?: readonly {

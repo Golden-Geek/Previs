@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compile } from '../scene/compile.ts';
@@ -108,6 +109,32 @@ test('independent recipes preserve exact route provenance, stable seeds and dist
 	);
 	assert.ok(logicalFields.some(({ value }) => value.value === 'first/pin'));
 	assert.ok(logicalFields.some(({ value }) => value.value === 'second/pin'));
+});
+
+test('a recipe fingerprint follows generated output independently of its reviewed route', async () => {
+	const fingerprint = (text) => createHash('sha256').update(text).digest('hex');
+	const build = async (revision, output) => {
+		const { session } = setup(() => output);
+		session.approved.set('r1', { ...panelEntry, revision });
+		const result = await composeRecipes(plan, capture(plan), limits, [first], {
+			...session,
+			fingerprint
+		});
+		return result.origins[0];
+	};
+	const original = await build('a'.repeat(64), panel);
+	const reordered = {
+		...panel,
+		rows: panel.rows.map((row) => Object.fromEntries(Object.entries(row).reverse()))
+	};
+	const replay = await build('b'.repeat(64), reordered);
+	assert.notEqual(replay.provider.revision, original.provider.revision);
+	assert.equal(replay.generatedFingerprint, original.generatedFingerprint);
+	const changed = await build('b'.repeat(64), {
+		...panel,
+		rows: panel.rows.map((row) => (row.id === 'pin' ? { ...row, position: [1, 0, 0] } : row))
+	});
+	assert.notEqual(changed.generatedFingerprint, original.generatedFingerprint);
 });
 
 test('reject invalid arguments, duplicate invocations and unresolved aliases before dispatch', async () => {

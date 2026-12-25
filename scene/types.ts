@@ -314,6 +314,11 @@ export interface Origin<R> {
 	readonly parent?: Invocation;
 	readonly provider: Provider;
 	readonly seed: number;
+	readonly generatedFingerprint?: string;
+	readonly placement?: {
+		readonly attachment: Frame;
+		readonly detail: 'draft' | 'standard' | 'fine';
+	};
 	readonly arguments: readonly { readonly key: LocalId; readonly input: Input<R> }[];
 	readonly outputs: readonly LogicalKey[];
 	readonly buildRevision: number;
@@ -355,14 +360,15 @@ export interface Snapshot extends Scene<Handle> {
 
 // Review needs existing identities, local entity poses and occupied track
 // intervals. The remaining fields on the captured rows stay with the host.
-export type CapturedMember = Pick<CapturedRow, 'key' | 'handle' | 'label' | 'enabled'> & (
-	| Entity<Handle>
-	| (Pick<Track<Handle>, 'kind' | 'property' | 'interval' | 'blend'> & {
-		readonly target: Target<Handle> | { readonly role: 'camera'; readonly camera?: Handle };
-	})
-	| (Frame & { readonly kind: 'socket' | 'joint' })
-	| { readonly kind: Exclude<CapturedRow['kind'], 'entity' | 'track' | 'socket' | 'joint'> }
-);
+export type CapturedMember = Pick<CapturedRow, 'key' | 'handle' | 'label' | 'enabled'> &
+	(
+		| Entity<Handle>
+		| (Pick<Track<Handle>, 'kind' | 'property' | 'interval' | 'blend'> & {
+				readonly target: Target<Handle> | { readonly role: 'camera'; readonly camera?: Handle };
+		  })
+		| (Frame & { readonly kind: 'socket' | 'joint' })
+		| { readonly kind: Exclude<CapturedRow['kind'], 'entity' | 'track' | 'socket' | 'joint'> }
+	);
 
 export interface CompositionSnapshot extends Pick<Snapshot, 'seed' | 'durationS' | 'fps'> {
 	readonly rows: readonly CapturedMember[];

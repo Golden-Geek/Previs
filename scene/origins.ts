@@ -97,13 +97,28 @@ export function prepareOrigins(
 			return { key, input };
 		});
 		const members = outputs.get(id) ?? [];
+		if (
+			entry.generatedFingerprint !== undefined &&
+			!/^[0-9a-f]{64}$/.test(entry.generatedFingerprint)
+		)
+			throw Error('Invalid generated fingerprint for ' + id);
 		if (members.reduce((total, output) => total + output.count, 0) > originLimits.outputs)
 			throw Error('Too many recipe outputs for ' + id);
+		if (
+			entry.placement &&
+			(!['draft', 'standard', 'fine'].includes(entry.placement.detail) ||
+				![entry.placement.attachment.position, entry.placement.attachment.rotation].every(
+					(vector) => Array.isArray(vector) && vector.length === 3 && vector.every(Number.isFinite)
+				))
+		)
+			throw Error('Invalid origin attachment for ' + id);
 		byInvocation.set(id, {
 			invocation: id,
 			...(entry.parent === undefined ? {} : { parent: entry.parent }),
 			provider: { implementation, version, contract, minor, revision },
 			seed: entry.seed,
+			...(entry.generatedFingerprint ? { generatedFingerprint: entry.generatedFingerprint } : {}),
+			...(entry.placement ? { placement: entry.placement } : {}),
 			buildRevision: entry.buildRevision,
 			arguments: args.sort((a, b) => ascii(a.key, b.key)),
 			outputs: members.sort((a, b) => ascii(a.key, b.key))

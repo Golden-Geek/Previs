@@ -212,7 +212,12 @@ function origins() {
 				[key(), reference('member', 'Member')],
 				originLimits.outputs
 			),
-			collection('removed', 'Removed members', [key()], originLimits.outputs)
+			collection('removed', 'Removed members', [key()], originLimits.outputs),
+			compatible(flag('has_placement', 'Recorded placement')),
+			compatible(point('attachment_position', 'Build position in metres')),
+			compatible(point('attachment_rotation', 'Build rotation in degrees')),
+			compatible(choice('detail', 'Build detail', 'standard', ['draft', 'standard', 'fine'])),
+			compatible(text('generated_fingerprint', 'Generated output fingerprint'))
 		],
 		originLimits.origins,
 		false
