@@ -1,9 +1,10 @@
 import { originLimits } from '../origins.ts';
+import { sceneCapacity } from '../provider-limits.ts';
 import { clipMeters, framingDefaults } from './framing.ts';
 
 const emptyReference = { Reference: { uuid: '00000000-0000-0000-0000-000000000000' } };
 const zero = [0, 0, 0];
-export const capacity = 128;
+export const capacity = sceneCapacity;
 export const namespace = 'studio.previs';
 export const settingsType = namespace + ':scene-settings';
 export const backgroundKinds = ['clear', 'gradient', 'texture'];

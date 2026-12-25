@@ -12,6 +12,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compile } from '../scene/compile.ts';
+import { composeMotion, composeRecipes } from '../scene/compose-providers.ts';
+import { parseLogicalKey } from '../scene/identity.ts';
+import { collectAdvisories } from '../scene/provider-checks.ts';
 import { providerKeys, providerOwner } from '../scene/provider-contracts.mjs';
 import { capture, limits } from './fixtures/scene/capture.ts';
 import { world } from './fixtures/scene/assemblies.ts';
@@ -66,6 +69,12 @@ const { contracts } = read(join(publisher, 'publisher.json'));
 assert.deepEqual(contracts.map(({ key }) => key).sort(), Object.values(providerKeys).sort());
 
 const providers = {};
+const catalog = new Map();
+const dependency = ['--dependency', archive];
+function prepareProject(fixture, path) {
+	cpSync(join(fixtures, fixture), path, { recursive: true });
+	copyFileSync(join(publisher, 'arguments.ts'), join(path, 'arguments.ts'));
+}
 for (const [fixture, published] of [
 	['panel', 'recipe'],
 	['phase', 'motion'],
@@ -74,10 +83,8 @@ for (const [fixture, published] of [
 	// This project only receives its own source, the public helper, the host
 	// SDK and the Previs archive. The packer derives its dependency types.
 	using project = mkdtempDisposableSync(join(tmpdir(), 'previs-provider-' + fixture + '-'));
-	cpSync(join(fixtures, fixture), project.path, { recursive: true });
-	copyFileSync(join(publisher, 'arguments.ts'), join(project.path, 'arguments.ts'));
+	prepareProject(fixture, project.path);
 	const file = join(output, fixture + '.golden-extension');
-	const dependency = ['--dependency', archive];
 	const { inspection, build } = run(['pack', project.path, ...dependency, '--out', file]);
 	assert.equal(build.typecheck, 'valid');
 	assert.equal(inspection.digest, hash(file));
@@ -102,6 +109,15 @@ for (const [fixture, published] of [
 		digest: inspection.digest,
 		tests: authorTest.tests
 	};
+	catalog.set(fixture, {
+		implementation: `${inspection.manifest.id}:${contribution.id}`,
+		version: inspection.manifest.version,
+		contract: providerKeys[published],
+		minor: 0,
+		revision: inspection.digest,
+		descriptor: contribution.data,
+		childInputs: []
+	});
 
 	if (fixture === 'panel') {
 		const cases = join(project.path, 'tests', 'cases.json');
@@ -146,33 +162,132 @@ for (const [fixture, published] of [
 	}
 }
 
-// Test the normalized provider result with the same compiler as manual tools.
-// The only adaptation here is mapping the fixture's approved pin handle to
-// its corresponding fragment-local member. Runtime remapping belongs to P08.
-const fragment = providers.panel.tests[0].actual;
-const motion = providers.phase.tests[0].actual;
+// Invoke each provider with the exact request produced by composition. The
+// author runner checks the actual response and the prequalified package digest.
+const dispatches = [];
+const sample = (fixture) => read(join(fixtures, fixture, 'tests', 'cases.json'))[0];
+function invoke(fixture, input) {
+	using project = mkdtempDisposableSync(join(tmpdir(), 'previs-compose-' + fixture + '-'));
+	prepareProject(fixture, project.path);
+	writeFileSync(
+		join(project.path, 'tests', 'cases.json'),
+		JSON.stringify([{ ...sample(fixture), input }])
+	);
+	const { authorTest } = run(['test', project.path, ...dependency]);
+	assert.equal(authorTest.digest, providers[fixture].digest);
+	const { actual } = authorTest.tests[0];
+	dispatches.push({ implementation: catalog.get(fixture).implementation, input, actual });
+	return actual;
+}
 const plan = {
 	scope: 'create',
 	seed: 31,
 	durationS: 2,
 	fps: 24,
 	world,
-	placements: [
+	placements: []
+};
+const initial = capture(plan);
+const panel = sample('panel').input;
+const recipe = await composeRecipes(
+	plan,
+	initial,
+	limits,
+	[
 		{
 			invocation: 'fixture',
-			fragment: { kind: 'fragment', rows: [...fragment.rows, ...motion.tracks] }
+			recipe: 'panel',
+			args: panel.args,
+			detail: panel.detail
 		}
-	]
-};
-const built = compile(plan, capture(plan), limits);
+	],
+	{
+		approved: catalog,
+		sites: new Map([
+			[
+				'fixture',
+				{
+					attachment: panel.attachment,
+					sockets: panel.sockets,
+					capabilities: new Set(),
+					references: new Map()
+				}
+			]
+		]),
+		invoke
+	}
+);
+const { interval, phase, args } = sample('phase').input;
+const motion = await composeMotion(
+	recipe.plan,
+	{ ...initial, approvedOrigins: recipe.origins },
+	limits,
+	[
+		{
+			invocation: 'movement',
+			motion: 'phase',
+			args,
+			interval,
+			phase
+		}
+	],
+	{
+		approved: catalog,
+		sites: new Map([
+			[
+				'movement',
+				{
+					interval,
+					capabilities: new Set(['rotation']),
+					targets: new Map([
+						['pin', { key: parseLogicalKey('fixture/pin'), properties: ['rotation'], sockets: [] }]
+					])
+				}
+			]
+		]),
+		invoke
+	}
+);
+const built = compile(
+	motion.plan,
+	{
+		...initial,
+		approvedOrigins: motion.origins,
+		approvedMotionTargets: motion.targets,
+		appendTimeline: true
+	},
+	limits
+);
 assert.equal(built.cost.transforms, 2);
 assert.equal(built.cost.drawables, 1);
 assert.equal(built.cost.tracks, 2);
+assert.deepEqual(
+	built.proposal.timelineAppend[0].clips.map(({ startFrame, endFrame }) => [startFrame, endFrame]),
+	[
+		[12, 24],
+		[24, 36]
+	]
+);
+const { args: checkArgs, ...observations } = sample('margin').input;
+const advisories = await collectAdvisories(observations, [{ check: 'margin', args: checkArgs }], {
+	approved: catalog,
+	capabilities: new Set(['sampled-bounds']),
+	invoke
+});
+assert.equal(advisories.length, 1);
+assert.equal(advisories[0].metrics[0].value, 0.7);
 const report = {
 	publisher: hash(archive),
 	host: hash(host),
 	sdk: sdkHashes,
 	providers,
+	composition: {
+		dispatches,
+		origins: motion.origins,
+		targets: Object.fromEntries(motion.targets),
+		advisories,
+		proposal: built.proposal
+	},
 	compiled: built.cost
 };
 writeFileSync(join(output, 'proof.json'), JSON.stringify(report, null, 2) + '\n');

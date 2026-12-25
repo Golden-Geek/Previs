@@ -1,29 +1,6 @@
-import { originLimits } from './origins.ts';
+import { providerKeys, providerLimits, providerOwner } from './provider-limits.ts';
 
-export const providerOwner = 'studio.previs';
-export const providerKeys = {
-	recipe: 'studio.previs.recipe@1',
-	motion: 'studio.previs.motion@1',
-	check: 'studio.previs.check@1'
-};
-
-// Every call also has a byte budget. The expansion allowance in a request is
-// intersected with these wire limits and the current scene's remaining space.
-export const providerLimits = {
-	rows: originLimits.outputs,
-	tracks: 48,
-	keys: 32,
-	arguments: originLimits.arguments,
-	choices: originLimits.choices,
-	targets: 32,
-	sockets: 32,
-	samples: 48,
-	diagnostics: 32,
-	durationS: 3600,
-	inputBytes: 64 * 1024,
-	outputBytes: 128 * 1024,
-	timeoutMs: 1000
-};
+export { providerKeys, providerOwner } from './provider-limits.ts';
 
 export function providerContracts(s) {
 	const limit = providerLimits;

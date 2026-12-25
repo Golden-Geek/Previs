@@ -2,13 +2,16 @@ import type { Budget } from './cost.ts';
 import { indexPlan, indexSnapshot, type CapturedLink, type Member } from './index.ts';
 import type { Handle, LogicalKey, ResourceHandle } from './identity.ts';
 import { checkInputValue } from './origins.ts';
-import type { ApprovedOrigin, Control, Interval, Plan, Snapshot, Track, Vec3 } from './types.ts';
+import type { ApprovedOrigin, CompositionSnapshot, Control, Interval, Plan, Snapshot, Track, Vec3 } from './types.ts';
 
 export interface Capture {
 	readonly settings: Handle;
 	readonly occupied?: readonly Handle[];
-	readonly snapshot?: Snapshot;
+	readonly snapshot?: CompositionSnapshot;
 	readonly approvedOrigins?: readonly ApprovedOrigin[];
+	// An authorized motion result may target one entity outside its fragment.
+	// The publisher supplies this mapping by the new track's logical key.
+	readonly approvedMotionTargets?: ReadonlyMap<LogicalKey, LogicalKey>;
 	// Static tools supply timing and occupied invocations. They may also
 	// approve captured parents, prototype transforms and surface resources.
 	readonly staticInsertion?: Pick<Snapshot, 'seed' | 'durationS' | 'fps'> & {
@@ -19,6 +22,8 @@ export interface Capture {
 	// Approved timeline slots in this media. Each segment uses its own clip.
 	readonly cues: ReadonlyMap<LogicalKey, Handle>;
 	readonly clips: ReadonlyMap<LogicalKey, readonly Handle[]>;
+	// Desktop reviewed actions can declare new clips alongside their changes.
+	readonly appendTimeline?: boolean;
 }
 type Graph = ReadonlyMap<LogicalKey, Member>;
 function requireValid(value: unknown, reason: string): asserts value {
@@ -215,8 +220,16 @@ export function validate(plan: Plan, capture: Capture, budget: Budget): Graph {
 			'Captured links require an approved static insertion'
 		);
 	}
-	const graph = indexPlan(plan, links);
+	const graph = indexPlan(plan, links, capture.approvedMotionTargets);
 	const previous = capture.snapshot ? indexSnapshot(capture.snapshot) : undefined;
+	for (const [track, target] of capture.approvedMotionTargets ?? []) {
+		const row = graph.get(track);
+		requireValid(
+			row?.kind === 'track' && row.target.role === 'row' && row.target.entity === target &&
+				(graph.get(target) ?? previous?.byKey.get(target))?.kind === 'entity',
+			'Unapproved entity for motion track ' + track
+		);
+	}
 	hierarchy(graph, budget);
 	const draw = new Set<LogicalKey>(),
 		joints = new Set<LogicalKey>(),
@@ -295,11 +308,12 @@ export function validate(plan: Plan, capture: Capture, budget: Budget): Graph {
 				break;
 		}
 	}
-	// Fresh row handles cannot collide with existing spatial tracks. Global
-	// and camera outputs share one destination on the captured media.
+	// Existing tracks may compete with a new override on an approved entity,
+	// or with a global or camera output on the same captured media.
 	for (const row of previous?.byKey.values() ?? []) {
-		if (row.kind === 'track' && row.blend === 'override' && row.target.role !== 'row') {
-			overrides.get(row.target.role + '.' + row.property)?.push(row.interval);
+		if (row.kind === 'track' && row.blend === 'override') {
+			const target = row.target.role === 'row' ? previous?.byHandle.get(row.target.entity)?.key : row.target.role;
+			if (target) overrides.get(target + '.' + row.property)?.push(row.interval);
 		}
 	}
 	for (const list of overrides.values()) {

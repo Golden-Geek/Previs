@@ -13,6 +13,7 @@ import { motionTools } from './animate.ts';
 import { cameraTools } from './camera.ts';
 import { constructionTools } from './construction.ts';
 import { clipMeters, framingDefaults } from './framing.ts';
+import { reviewedAuthor, reviewedScope } from './reviewed-tool-wire.mjs';
 import { socketTools } from './sockets.ts';
 import { worldTools } from './world.ts';
 
@@ -175,7 +176,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.19',
+	version: '0.30.0-alpha.20',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -186,11 +187,12 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json', 'sdk/arguments.ts', 'sdk/README.md'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 18 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 19 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
 		{ ...gpu, required: true },
+		{ kind: 'service', scope: reviewedScope, required: false },
 		...[tool, animationView, worldView, cameraView].flatMap((scope) =>
 			['projectRead', 'command', 'projectWrite'].map((kind) => ({
 				kind,
@@ -198,6 +200,13 @@ export const definition = {
 				required: false
 			}))
 		)
+	],
+	usesServices: [
+		{
+			owner: namespace,
+			key: reviewedAuthor,
+			methods: ['provider-menu', 'preflight', 'compose', 'inspect-draft']
+		}
 	],
 	authoredTypes: types,
 	views: [
@@ -312,6 +321,17 @@ export const definition = {
 					reviewMetadata: true,
 					timelineAppend: true,
 					tools: [
+						{
+							id: 'compose-providers',
+							label: 'Compose with providers',
+							view: tool,
+							reviewedService: {
+								key: reviewedAuthor,
+								action: 'compose',
+								menu: 'provider-menu',
+								inspection: { method: 'inspect-draft', poseSamples: { count: 4, spanSeconds: 2 } }
+							}
+						},
 						...tools.map((entry) => ({ ...entry, view: tool })),
 						...motionTools.map(({ id, label }) => ({ id, label, view: animationView })),
 						...worldTools.map((entry) => ({ ...entry, view: worldView })),

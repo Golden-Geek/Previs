@@ -1,5 +1,5 @@
 import type { Address, Change, Literal, Proposal } from './changes.ts';
-import type { Budget } from './cost.ts';
+import { bytes, type Budget } from './cost.ts';
 import { handle, localId, type Handle, type Invocation, type LogicalKey } from './identity.ts';
 import type { Member } from './index.ts';
 import type { PreparedOrigin } from './origins.ts';
@@ -393,6 +393,49 @@ const collections = {
 	shot: 'shots'
 } as const;
 
+type ClipPlacement = NonNullable<Proposal['timelineAppend']>[number]['clips'][number];
+type LayerPlacement = { handle: Handle; label: string; clips: ClipPlacement[] };
+
+function timelinePlacement(
+	layers: LayerPlacement[],
+	allocate: () => Handle,
+	row: Extract<Member, { kind: 'track' }>,
+	index: number,
+	plan: Plan
+) {
+	const startFrame = Math.round(row.keys[index]!.timeS * plan.fps);
+	const endFrame = Math.round((row.keys[index + 1]?.timeS ?? row.interval.endS) * plan.fps);
+	if (
+		!Number.isSafeInteger(startFrame) ||
+		!Number.isSafeInteger(endFrame) ||
+		startFrame < 0 ||
+		startFrame >= endFrame ||
+		endFrame > Math.round(plan.durationS * plan.fps)
+	)
+		throw Error('Motion clip must span at least one frame in the sequence');
+	for (const layer of layers) {
+		const same = layer.clips.find(
+			(clip) => clip.startFrame === startFrame && clip.endFrame === endFrame
+		);
+		if (same) return same;
+	}
+	// Clips in one lane must not crossfade distinct properties or additive
+	// tracks just because their authored intervals overlap.
+	let layer = layers.find(({ clips }) =>
+		clips.every((clip) => clip.endFrame <= startFrame || clip.startFrame >= endFrame)
+	);
+	if (!layer) {
+		if (layers.length >= 16) throw Error('Too many simultaneous motion lanes for one review');
+		layer = { handle: allocate(), label: row.label, clips: [] };
+		layers.push(layer);
+	}
+	if (layers.reduce((count, item) => count + item.clips.length, 0) >= 192)
+		throw Error('Too many motion clips for one review');
+	const clip = { handle: allocate(), label: row.label, startFrame, endFrame };
+	layer.clips.push(clip);
+	return clip;
+}
+
 export function diff(
 	plan: Plan,
 	graph: ReadonlyMap<LogicalKey, Member>,
@@ -432,14 +475,23 @@ export function diff(
 		return output[0]!.address();
 	}
 	let next = 0;
-	function create(parent: Address, label: string): Fields {
+	function allocate() {
 		let id: Handle;
 		do {
 			id = handle('new' + next++);
 		} while (occupied.has(id));
+		return id;
+	}
+	function create(parent: Address, label: string): Fields {
+		const id = allocate();
 		emit({ kind: 'create', handle: id, parent, branch: 'row', label });
 		return new Fields(id, emit, create, resolve);
 	}
+	const timelineAppend: LayerPlacement[] = [];
+	const allocateTimeline = () => {
+		budget.charge('nodes');
+		return allocate();
+	};
 	const fields = (id: Handle) => new Fields(id, emit, create, resolve);
 	const settings = fields(capture.settings);
 	if (plan.scope === 'create') {
@@ -460,9 +512,15 @@ export function diff(
 			if (!cue) throw new Error('Missing cue slot ' + key);
 			outputs.set(key, [fields(cue)]);
 		} else if (row.kind === 'track') {
-			const clips = capture.clips.get(key);
-			if (!clips || clips.length !== Math.max(1, row.keys.length - 1))
-				throw new Error('Missing clip slots ' + key);
+			const count = Math.max(1, row.keys.length - 1);
+			const clips = capture.appendTimeline
+				? Array.from(
+						{ length: count },
+						(_, index) =>
+							timelinePlacement(timelineAppend, allocateTimeline, row, index, plan).handle
+					)
+				: capture.clips.get(key);
+			if (!clips || clips.length !== count) throw new Error('Missing clip slots ' + key);
 			outputs.set(
 				key,
 				clips.map((clip) => fields(clip).row('tracks', row.label))
@@ -516,5 +574,8 @@ export function diff(
 	}
 	if (initial.size) throw Error('A live control targets an unwritten property');
 	for (const binding of bindings) emit(binding);
-	return { changes };
+	if (!timelineAppend.length) return { changes };
+	for (const layer of timelineAppend) layer.clips.sort((a, b) => a.startFrame - b.startFrame);
+	budget.charge('outputBytes', bytes(',"timelineAppend":' + JSON.stringify(timelineAppend)));
+	return { changes, timelineAppend };
 }

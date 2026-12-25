@@ -7,7 +7,7 @@ import {
 	type LocalId,
 	type LogicalKey
 } from './identity.ts';
-import type { CapturedRow, LocalRow, Origin, Plan, RecordData, Snapshot } from './types.ts';
+import type { CapturedMember, CompositionSnapshot, LocalRow, Plan, RecordData } from './types.ts';
 
 type Kind = LocalRow['kind'];
 type Resolve = (id: LocalId, field: string, expected?: Kind) => LogicalKey;
@@ -112,7 +112,8 @@ export type Member = RecordData<LogicalKey> & {
 // qualified copy or derived random state is part of the authored project.
 export function indexPlan(
 	plan: Plan,
-	capturedLinks?: ReadonlyMap<LogicalKey, CapturedLink>
+	capturedLinks?: ReadonlyMap<LogicalKey, CapturedLink>,
+	motionTargets?: ReadonlyMap<LogicalKey, LogicalKey>
 ): ReadonlyMap<LogicalKey, Member> {
 	const result = new Map<LogicalKey, Member>();
 	const seen = new Set<Invocation>();
@@ -129,6 +130,10 @@ export function indexPlan(
 		for (const { id, label, enabled, ...data } of fragment.rows) {
 			const key = locals.get(id)!.key;
 			const record = qualify(data, (target, field, expected) => {
+				if (data.kind === 'track' && field === 'target') {
+					const admitted = motionTargets?.get(key);
+					if (admitted) return admitted;
+				}
 				const match = locals.get(target);
 				if (match && (!expected || match.kind === expected)) return match.key;
 				const capturedKey = logicalKey(owner, target);
@@ -156,17 +161,11 @@ export function indexPlan(
 	return result;
 }
 
-export interface SnapshotIndex {
-	readonly byHandle: ReadonlyMap<Handle, CapturedRow>;
-	readonly byKey: ReadonlyMap<LogicalKey, CapturedRow>;
-	readonly origins: ReadonlyMap<Invocation, Origin<Handle>>;
-}
-
 // Handles are valid for one capture only. Match on the logical pair across captures.
-export function indexSnapshot(snapshot: Snapshot): SnapshotIndex {
-	const byHandle = new Map<Handle, CapturedRow>();
-	const byKey = new Map<LogicalKey, CapturedRow>();
-	const origins = new Map<Invocation, Origin<Handle>>();
+export function indexSnapshot(snapshot: CompositionSnapshot) {
+	const byHandle = new Map<Handle, CapturedMember>();
+	const byKey = new Map<LogicalKey, CapturedMember>();
+	const origins = new Map<Invocation, CompositionSnapshot['origins'][number]>();
 	for (const origin of snapshot.origins) {
 		if (origins.has(origin.invocation))
 			throw new Error('Duplicate captured origin ' + origin.invocation);

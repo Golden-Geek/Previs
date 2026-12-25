@@ -2,7 +2,7 @@ import type { Budget } from './cost.ts';
 import { invocation, localId, type Invocation, type LogicalKey } from './identity.ts';
 import type { Member } from './index.ts';
 import { readOriginInput } from './read.ts';
-import type { ApprovedOrigin, Input, Snapshot } from './types.ts';
+import type { ApprovedOrigin, CompositionSnapshot, Input } from './types.ts';
 
 // Keep the admitted origin expansion within the authored collection limits.
 export const originLimits = { origins: 16, arguments: 16, choices: 8, outputs: 128 } as const;
@@ -36,7 +36,7 @@ export function checkInputValue<R>(input: Input<R>, key: string, context: 'contr
 export function prepareOrigins(
 	approved: readonly ApprovedOrigin[] | undefined,
 	graph: ReadonlyMap<LogicalKey, Member>,
-	snapshot: Snapshot | undefined,
+	snapshot: CompositionSnapshot | undefined,
 	budget: Budget
 ): readonly PreparedOrigin[] {
 	if (!approved?.length) return [];
@@ -89,8 +89,11 @@ export function prepareOrigins(
 			checkInputValue(input, key, 'argument');
 			if (input.kind === 'enum' && input.choices.length > originLimits.choices)
 				throw Error('Too many recipe argument choices ' + key);
-			if (input.kind === 'reference' && !existing.has(input.value))
-				throw Error('Unapproved recipe argument reference ' + input.value);
+			if (input.kind === 'reference' && !existing.has(input.value)) {
+				const target = graph.get(input.value);
+				if (target?.kind !== 'entity' || target.invocation === id)
+					throw Error('Unapproved recipe argument reference ' + input.value);
+			}
 			return { key, input };
 		});
 		const members = outputs.get(id) ?? [];

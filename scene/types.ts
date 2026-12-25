@@ -352,3 +352,19 @@ export interface AuthoredScene extends Scene<NodeUuid> {
 export interface Snapshot extends Scene<Handle> {
 	readonly rows: readonly CapturedRow[];
 }
+
+// Review needs existing identities, local entity poses and occupied track
+// intervals. The remaining fields on the captured rows stay with the host.
+export type CapturedMember = Pick<CapturedRow, 'key' | 'handle' | 'label' | 'enabled'> & (
+	| Entity<Handle>
+	| (Pick<Track<Handle>, 'kind' | 'property' | 'interval' | 'blend'> & {
+		readonly target: Target<Handle> | { readonly role: 'camera'; readonly camera?: Handle };
+	})
+	| (Frame & { readonly kind: 'socket' | 'joint' })
+	| { readonly kind: Exclude<CapturedRow['kind'], 'entity' | 'track' | 'socket' | 'joint'> }
+);
+
+export interface CompositionSnapshot extends Pick<Snapshot, 'seed' | 'durationS' | 'fps'> {
+	readonly rows: readonly CapturedMember[];
+	readonly origins: readonly Pick<Origin<Handle>, 'invocation'>[];
+}

@@ -20,3 +20,5 @@ node <golden-cli.mjs> pack ./my-provider --host <host-sdk/sdk.json> --dependency
 - **`studio.previs.check@1`** returns advisory diagnostics from the supplied camera and bound samples. Report a stable code, severity, concise message, approved targets and any measured metrics. A diagnostic can also identify the interval and a suggested adjustment. The camera lens uses vertical FOV in degrees. Positions and bounds use scene units. Use `metersPerUnit` for physical measurements.
 
 Treat descriptor text as display data. Limit outputs to the approved scope and charge the actual expansion against `remaining`. Golden enforces the declared wire and byte limits. The caller validates local links, track conflicts, bounds and project changes before a review is applied.
+
+On a desktop host that exposes media source 2 minor 19, open **Scene tools → Compose with providers**. Choose recipe, motion, and check providers and review their proposed edits. Checks inspect the staged scene and appear as advisory findings. If a selected provider changes or is disabled during review, start a new review before applying the draft.
