@@ -6,6 +6,7 @@ import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/install
 import { compile } from '../scene/compile.ts';
 import { readOrigins } from '../scene/stage/read-origins.ts';
 import { readScene } from '../scene/stage/read-scene.ts';
+import { world } from './fixtures/scene/assemblies.ts';
 import { limits } from './fixtures/scene/capture.ts';
 
 assert(process.argv[3], 'Supply the packed Previs Scene archive');
@@ -133,12 +134,35 @@ try {
 
 	stage = 'world only color';
 	await preview(color, token, ([r, g, b]) => b > g && g > r && r > 20);
+	stage = 'edit the world background through typed parameters';
+	const background = child(child(settings(), 'world'), 'background');
+	const backgroundColor = [0.5, 0.0625, 0.25, 1];
+	for (const endpoint of ['top', 'bottom']) {
+		await set(child(background, endpoint), { Color: backgroundColor });
+	}
+	await preview(color, token, ([r, g, b]) => r > b && b > g && b > 20);
 	stage = 'review the installed hinge tool';
 	await open('Open Scene tools');
 	await page
 		.frameLocator('iframe[title="Scene tools"]')
 		.getByText(/Add a transform/)
 		.waitFor();
+	for (const [label, drawable] of [
+		['Add transform', false],
+		['Add box', true]
+	]) {
+		stage = label + ' through the installed Scene Tools';
+		const draft = page.getByRole('dialog', { name: label });
+		await page.getByRole('button', { name: label, exact: true }).click();
+		await draft.getByRole('button', { name: 'Apply changes' }).click();
+		await until(() => rows('entities').length === 1);
+		await draft.waitFor({ state: 'hidden' });
+		assert.equal(value(child(rows('entities')[0], 'draw'), 'enabled').Bool, drawable);
+		await intent({ kind: 'undo' });
+		await until(() => rows('entities').length === 0);
+		proof.cases.push(stage);
+	}
+	stage = 'review the installed hinge tool';
 	const tool = page.getByRole('button', { name: 'Add linked hinge', exact: true });
 	const review = page.getByRole('dialog', { name: 'Add linked hinge' });
 	await tool.click();
@@ -282,8 +306,19 @@ try {
 	const copyKey = keys(copyTrack).find((key) => value(key, 'position').Float === 0.5);
 	assert(copyKey);
 	assert.notEqual(copyKey.uuid, authoredKey.uuid);
+	const copyNamespace = value(copyRoot, 'key').Str.split('/')[0];
+	assert.match(copyNamespace, /^copy_[a-f0-9]{32}$/);
 	const verifyCopy = () => {
 		verifyLinks();
+		for (const [member, suffix] of [
+			[copyRoot, 'root'],
+			[copyPanel, 'panel'],
+			[copyJoint, 'hinge'],
+			[copySocket, 'tip'],
+			[copyControl, 'scale']
+		]) {
+			assert.equal(value(node(member.uuid), 'key').Str, copyNamespace + '/' + suffix);
+		}
 		assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
 		assert.equal(referenceTo(node(copyJoint.uuid), 'owner'), copyRoot.uuid);
 		assert.equal(referenceTo(node(copyJoint.uuid), 'child'), copyPanel.uuid);
@@ -344,16 +379,17 @@ try {
 		const { reader, records, occupied, invocations, basis } = readScene(capture.snapshot);
 		assert.equal(occupied.length, new Set(occupied).size);
 		assert(invocations.has('manual1'));
+		assert(invocations.has(copyNamespace));
 		assert.equal(basis.fps, capture.snapshot.timeline.fps);
 		assert.equal(reader.value(reader.settings, 'enum', 'world', 'background', 'kind'), 'gradient');
+		assert.deepEqual(
+			reader.value(reader.settings, 'color', 'world', 'background', 'bottom'),
+			backgroundColor
+		);
 		assert.deepEqual(reader.value(reader.settings, 'vec3', 'camera', 'eye'), [1, 0, -5]);
 		const entities = records.get('entity');
 		assert.equal(entities.length, 4);
-		const originalRoot = entities.find(
-			(row) =>
-				reader.value(row, 'str', 'key') === 'manual1/root' &&
-				reader.value(row, 'float', 'scale') === 0.75
-		);
+		const originalRoot = entities.find((row) => reader.value(row, 'str', 'key') === 'manual1/root');
 		const [originalPanel] = entities.filter(
 			(row) => reader.reference(row, 'parent') === originalRoot
 		);
@@ -402,8 +438,30 @@ try {
 	});
 	const recipeMedia = compiled.reference.media;
 	const recipeProposal = (request) => propose(recipeMedia, request);
+	await refresh();
+	const recipeRoot = () => node(recipeMedia);
+	const recipeSettings = () => child(child(recipeRoot(), 'parameters'), 'extension_settings');
+	const recipeRows = (collection) => children(child(recipeSettings(), collection));
+	const recipeLayer = await add(
+		child(recipeRoot(), 'timeline'),
+		'golden.timeline.clips',
+		'Part motion'
+	);
+	const segments = [];
+	for (const [index, label] of ['Raise hinge', 'Lower hinge'].entries()) {
+		const slot = await add(node(recipeLayer.uuid), 'golden.timeline.clip', label);
+		const timing = child(slot, 'timing');
+		await set(child(timing, 'length_ms'), { Float: 1000 });
+		await set(child(timing, 'start_ms'), { Float: 1000 * index });
+		segments.push(slot);
+	}
 	const { snapshot, session: proposal } = await recipeProposal({ kind: 'begin' });
 	const { reader, basis, occupied } = readScene(snapshot);
+	const clipSlots = segments.map((segment) => {
+		const slot = reader.roots.find(({ ownerLabel }) => ownerLabel === name(segment));
+		assert(slot && slot.root === 'clip');
+		return slot.handle;
+	});
 	const originBasis = {
 		seed: 4294967295,
 		buildRevision: 1,
@@ -425,8 +483,9 @@ try {
 	];
 	const result = compile(
 		{
-			scope: 'add',
+			scope: 'create',
 			...basis,
+			world,
 			placements: [
 				{
 					invocation: 'part',
@@ -444,6 +503,17 @@ try {
 								scale: 1
 							},
 							{
+								id: 'leaf',
+								label: 'Fixture leaf',
+								enabled: true,
+								kind: 'entity',
+								parent: 'center',
+								position: [2, 0, 0],
+								rotation: [0, 0, 0],
+								pivot: [0, 0, 0],
+								scale: 1
+							},
+							{
 								id: 'mount',
 								label: 'Mount',
 								enabled: true,
@@ -451,6 +521,26 @@ try {
 								owner: 'center',
 								position: [1, 0, 0],
 								rotation: [0, 0, 0]
+							},
+							{
+								id: 'turn',
+								label: 'Fold',
+								enabled: true,
+								kind: 'track',
+								target: { role: 'row', entity: 'leaf' },
+								property: 'rotation',
+								space: 'local',
+								channel: 'rotation',
+								unit: 'deg',
+								interpolation: 'angular',
+								blend: 'override',
+								loop: false,
+								interval: { startS: 0, endS: 2 },
+								keys: [
+									{ timeS: 0, value: [0, 0, 0] },
+									{ timeS: 1, value: [0, 30, 0] },
+									{ timeS: 2, value: [0, 0, 0] }
+								]
 							}
 						]
 					}
@@ -460,10 +550,9 @@ try {
 		{
 			settings: reader.settings,
 			occupied,
-			staticInsertion: { ...basis, invocations: new Set() },
 			approvedOrigins,
 			cues: new Map(),
-			clips: new Map()
+			clips: new Map([['part/turn', clipSlots]])
 		},
 		limits
 	);
@@ -474,27 +563,62 @@ try {
 	});
 	assert((await recipeProposal({ kind: 'inspect', review: provenanceReview })).canApply);
 	assert((await recipeProposal({ kind: 'apply', review: provenanceReview })).applied);
-	const verifyReceipt = async () => {
+	const readRecipe = async (check) => {
 		const capture = await recipeProposal({ kind: 'begin' });
-		const { reader: authored, records } = readScene(capture.snapshot);
-		const origins = readOrigins(authored);
-		assert.deepEqual(
-			records.get('origin'),
-			origins.map(({ handle }) => handle)
-		);
-		const recipe = origins.find(({ invocation }) => invocation === 'part');
-		assert.equal(origins.length, 2);
-		assert.equal(recipe.parent, 'kit');
+		try {
+			const { reader: authored, records } = readScene(capture.snapshot);
+			const origins = readOrigins(authored);
+			assert.deepEqual(
+				records.get('origin'),
+				origins.map(({ handle }) => handle)
+			);
+			check(authored, origins);
+		} finally {
+			await recipeProposal({ kind: 'discard', session: capture.session });
+		}
+	};
+	const verifyOrigin = (recipe) => {
 		assert.deepEqual(recipe.provider, originBasis.provider);
 		assert.equal(recipe.seed, originBasis.seed);
+		assert.equal(recipe.buildRevision, originBasis.buildRevision);
 		assert.deepEqual(recipe.arguments, args);
-		assert.deepEqual(recipe.outputs, ['part/center', 'part/mount']);
-		const [center] = recipe.members.get('part/center');
-		const [mount] = recipe.members.get('part/mount');
-		assert.equal(authored.reference(center, 'origin'), recipe.handle);
-		assert.equal(authored.reference(mount, 'owner'), center);
-		await recipeProposal({ kind: 'discard', session: capture.session });
 	};
+	const verifySegments = (authored, recipe, leaf) => {
+		const tracks = recipe.members.get(recipe.invocation + '/turn');
+		assert.equal(tracks.length, 2);
+		assert.deepEqual(
+			tracks.map((row) => {
+				assert.equal(authored.reference(row, 'target'), leaf);
+				const clip = authored.item(authored.item(row).parent.handle);
+				return [
+					authored.value(row, 'int', 'segment'),
+					clip.startNs,
+					clip.lengthNs,
+					authored.value(row, 'vec3', 'from_vector'),
+					authored.value(row, 'vec3', 'to_vector')
+				];
+			}),
+			[
+				[0, '0', '1000000000', [0, 0, 0], [0, 30, 0]],
+				[1, '1000000000', '1000000000', [0, 30, 0], [0, 0, 0]]
+			]
+		);
+	};
+	const verifyReceipt = () =>
+		readRecipe((authored, origins) => {
+			const recipe = origins.find(({ invocation }) => invocation === 'part');
+			assert.equal(origins.length, 2);
+			assert.equal(recipe.parent, 'kit');
+			verifyOrigin(recipe);
+			assert.deepEqual(recipe.outputs, ['part/center', 'part/leaf', 'part/mount', 'part/turn']);
+			const [center] = recipe.members.get('part/center');
+			const [leaf] = recipe.members.get('part/leaf');
+			const [mount] = recipe.members.get('part/mount');
+			assert.equal(authored.reference(center, 'origin'), recipe.handle);
+			assert.equal(authored.reference(leaf, 'parent'), center);
+			assert.equal(authored.reference(mount, 'owner'), center);
+			verifySegments(authored, recipe, leaf);
+		});
 	await verifyReceipt();
 	proof.cases.push(stage);
 
@@ -548,6 +672,108 @@ try {
 	await intent({ kind: 'undo' });
 	await until(() => node(copyScale.uuid).data.param.value.Float === 1);
 	verifyCopy();
+	proof.cases.push(stage);
+
+	stage = 'copy a complete recipe and a partial recipe with new origins';
+	const recipeMember = (section, key) =>
+		recipeRows(section).find((row) => value(row, 'key').Str === key);
+	const originalCenter = recipeMember('entities', 'part/center');
+	const originalLeaf = recipeMember('entities', 'part/leaf');
+	const originalOrigin = recipeMember('origins', 'part');
+	const earlier = await add(
+		child(originalOrigin, 'removed'),
+		'golden.extension.row',
+		'Earlier removal'
+	);
+	await set(child(earlier, 'key'), { Str: 'part/earlier' });
+	const duplicateRecipe = async (row) => {
+		const current = await edit('spatialScene', { media: recipeRoot().node_id });
+		const copy = await edit('editSpatialStructure', {
+			media: recipeMedia,
+			at: current.at,
+			guard: current.guard,
+			row: row.uuid,
+			mode: 'duplicate'
+		});
+		await until(() => node(copy.row));
+		return node(copy.row);
+	};
+	const full = await duplicateRecipe(originalCenter);
+	const partial = await duplicateRecipe(originalLeaf);
+	const fullOrigin = node(referenceTo(full, 'origin'));
+	const partialOrigin = node(referenceTo(partial, 'origin'));
+	const parentCopies = [fullOrigin, partialOrigin].map((row) => referenceTo(row, 'parent'));
+	const segmentIds = (group) =>
+		segments.map((segment) => {
+			const trackRows = child(child(node(segment.uuid), 'extension_settings'), 'tracks');
+			return children(trackRows).find((row) => value(row, 'key').Str === group + '/turn')?.uuid;
+		});
+	const [fullGroup, partialGroup] = [fullOrigin, partialOrigin].map((row) => value(row, 'key').Str);
+	const fullSegments = segmentIds(fullGroup);
+	const partialSegments = segmentIds(partialGroup);
+	assert.equal(new Set([...fullSegments, ...partialSegments]).size, 4);
+	assert([...fullSegments, ...partialSegments].every(Boolean));
+	assert.notEqual(fullGroup, partialGroup);
+	assert.notEqual(parentCopies[0], parentCopies[1]);
+	assert(parentCopies.every((uuid) => uuid !== referenceTo(originalOrigin, 'parent')));
+	const verifyRecipeCopies = () =>
+		readRecipe((authored, origins) => {
+			assert.equal(origins.length, 6);
+			for (const [index, root, origin] of [
+				[0, full, fullOrigin],
+				[1, partial, partialOrigin]
+			]) {
+				assert.equal(referenceTo(node(root.uuid), 'origin'), origin.uuid);
+				assert.equal(referenceTo(node(origin.uuid), 'parent'), parentCopies[index]);
+			}
+			assert.equal(referenceTo(node(partial.uuid), 'parent'), originalCenter.uuid);
+			assert.equal(referenceTo(node(originalLeaf.uuid), 'origin'), originalOrigin.uuid);
+			assert.deepEqual(segmentIds(fullGroup), fullSegments);
+			assert.deepEqual(segmentIds(partialGroup), partialSegments);
+			const fullRecipe = origins.find(({ invocation }) => invocation === fullGroup);
+			const partialRecipe = origins.find(({ invocation }) => invocation === partialGroup);
+			verifyOrigin(fullRecipe);
+			verifyOrigin(partialRecipe);
+			assert.deepEqual(
+				fullRecipe.outputs,
+				['center', 'leaf', 'mount', 'turn'].map((key) => fullGroup + '/' + key)
+			);
+			assert.deepEqual(partialRecipe.outputs, [partialGroup + '/leaf', partialGroup + '/turn']);
+			assert.deepEqual(fullRecipe.removed, [fullGroup + '/earlier']);
+			assert.deepEqual(
+				[...partialRecipe.removed].sort(),
+				['center', 'earlier', 'mount'].map((key) => partialGroup + '/' + key)
+			);
+			const [center] = fullRecipe.members.get(fullGroup + '/center');
+			const [leaf] = fullRecipe.members.get(fullGroup + '/leaf');
+			const [mount] = fullRecipe.members.get(fullGroup + '/mount');
+			assert.equal(authored.reference(leaf, 'parent'), center);
+			assert.equal(authored.reference(mount, 'owner'), center);
+			assert.equal(authored.reference(leaf, 'origin'), fullRecipe.handle);
+			verifySegments(authored, fullRecipe, leaf);
+			verifySegments(authored, partialRecipe, partialRecipe.members.get(partialGroup + '/leaf')[0]);
+		});
+	await verifyRecipeCopies();
+	await intent({ kind: 'undo' });
+	await until(
+		() => !node(partial.uuid) && !node(partialOrigin.uuid) && recipeRows('origins').length === 4
+	);
+	assert(node(full.uuid) && node(fullOrigin.uuid));
+	await intent({ kind: 'redo' });
+	await until(() => node(partial.uuid) && node(partialOrigin.uuid));
+	await verifyRecipeCopies();
+	const copiedProject = join(root, 'Recipe copies.mapgyver');
+	assert((await post('project-save', { path: copiedProject })).ok);
+	await post('project-new', {});
+	await until(() => !recipeRoot());
+	assert.equal((await post('project-load', { path: copiedProject })).path, copiedProject);
+	await until(() => node(partial.uuid) && node(fullOrigin.uuid));
+	await verifyRecipeCopies();
+	await set(child(node(partial.uuid), 'position'), { Vec3: [4, 0, 0] });
+	await until(() => value(node(partial.uuid), 'position').Vec3[0] === 4);
+	assert.deepEqual(value(node(originalLeaf.uuid), 'position').Vec3, [2, 0, 0]);
+	await intent({ kind: 'undo' });
+	await until(() => value(node(partial.uuid), 'position').Vec3[0] === 2);
 	proof.cases.push(stage);
 
 	for (const saved of process.argv.slice(4)) {

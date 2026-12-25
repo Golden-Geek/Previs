@@ -61,7 +61,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.4',
+	version: '0.30.0-alpha.5',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -72,7 +72,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 8 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 10 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
 	],
 	permissions: [
@@ -125,14 +125,25 @@ export const definition = {
 					],
 					reviewView: 'color',
 					collection: ['entities'],
+					duplicateKeys: { row: ['key'], track: ['key'] },
 					duplicateRows: [
-						{ collection: ['surfaces'], owner: ['entity'] },
-						{ collection: ['lights'], owner: ['entity'] },
-						{ collection: ['sockets'], owner: ['owner'] },
-						{ collection: ['joints'], owner: ['owner'] },
-						{ collection: ['controls'], owner: ['target'] },
-						{ collection: ['cameras'], owner: ['rig'] }
+						{ collection: ['surfaces'], owner: ['entity'], key: ['key'] },
+						{ collection: ['lights'], owner: ['entity'], key: ['key'] },
+						{ collection: ['sockets'], owner: ['owner'], key: ['key'] },
+						{ collection: ['joints'], owner: ['owner'], key: ['key'] },
+						{ collection: ['controls'], owner: ['target'], key: ['key'] },
+						{ collection: ['cameras'], owner: ['rig'], key: ['key'] }
 					],
+					duplicateIndex: {
+						collection: ['origins'],
+						key: ['key'],
+						parent: ['parent'],
+						rowLink: ['origin'],
+						entries: ['outputs'],
+						entryTarget: ['member'],
+						entryKey: ['key'],
+						exclusions: { collection: ['removed'], key: ['key'] }
+					},
 					spatial: {
 						parent: ['parent'],
 						position: ['position'],
