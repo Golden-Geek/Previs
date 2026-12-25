@@ -36,6 +36,7 @@ type Field = {
 export interface SceneCapture {
 	readonly items: readonly Item[];
 	readonly fields: readonly Field[];
+	readonly selected?: readonly Handle[];
 	readonly timeline?: { readonly durationNs: string; readonly fps: number };
 }
 

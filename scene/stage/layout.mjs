@@ -1,4 +1,5 @@
 import { capacity, namespace, settingsType, types } from './authored.mjs';
+import { arrangementTools } from './arrange.ts';
 
 const uniforms = [
 	['eye', ['camera', 'eye']],
@@ -56,12 +57,13 @@ const tool = 'scene-tools';
 const tools = [
 	{ id: 'add-transform', label: 'Add transform' },
 	{ id: 'add-box', label: 'Add box' },
-	{ id: 'add-hinge', label: 'Add linked hinge' }
+	{ id: 'add-hinge', label: 'Add linked hinge' },
+	...arrangementTools.map(({ id, label }) => ({ id, label }))
 ];
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.5',
+	version: '0.30.0-alpha.6',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {

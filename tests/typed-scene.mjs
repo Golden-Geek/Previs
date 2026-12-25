@@ -145,7 +145,7 @@ try {
 	await open('Open Scene tools');
 	await page
 		.frameLocator('iframe[title="Scene tools"]')
-		.getByText(/Add a transform/)
+		.getByText(/Select siblings/)
 		.waitFor();
 	for (const [label, drawable] of [
 		['Add transform', false],

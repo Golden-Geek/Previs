@@ -3,6 +3,7 @@ import { compile } from '../compile.ts';
 import type { Cost } from '../cost.ts';
 import { invocation, localId, logicalKey } from '../identity.ts';
 import type { LocalRow, Plan, Vec3 } from '../types.ts';
+import { arrange, arrangementTools } from './arrange.ts';
 import type { SceneCapture } from './capture.ts';
 import { readScene } from './read-scene.ts';
 
@@ -26,7 +27,7 @@ const limits: Cost = {
 const zero: Vec3 = [0, 0, 0];
 
 export default function render() {
-	return 'Add a transform, a solid box or a linked hinge to this scene.';
+	return 'Select siblings in the 3D Editor to arrange their pivots in the parent’s local axes. Align and mirror use the first selected pivot.';
 }
 
 const entity = (id: string, label: string, parent?: string, pivot = zero): LocalRow => ({
@@ -48,7 +49,10 @@ export function action({
 	readonly id: string;
 	readonly input: SceneCapture;
 }): Proposal {
-	const { reader, basis, invocations, occupied } = readScene(input);
+	const scene = readScene(input);
+	const arrangement = arrangementTools.find((tool) => tool.id === id);
+	if (arrangement) return arrange(arrangement, scene, input.selected ?? []);
+	const { reader, basis, invocations, occupied } = scene;
 	let sequence = 1;
 	while (invocations.has('manual' + sequence)) sequence++;
 	const placement = invocation('manual' + sequence);
