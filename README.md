@@ -36,6 +36,8 @@ For **Follow path**, select the moving transform first, then one to eight guide 
 
 Open **World** to review and apply **Clear environment**, **Studio environment** or **Exterior environment**. The resulting settings live under **Media Parameters → World**. Ground, grid and horizon have separate switches. Use **Ground** to set the plane height and color, **Grid** to set the spacing in scene metres, and **Fog** to set the distance density and tint. **Use lighting** switches between the world light and the surface's unlit color. Enable **Cast shadows** to project shadows onto the ground from visible surfaces with **Casts shadow** enabled. These controls can render an environment before any objects have been added.
 
+Under **Background**, choose **Texture** and point **Background image** at a Picture or another media output. The image fills the camera frame with a centered crop at its original proportions. Transparent pixels show the gradient colors. **Show background** and **Show horizon** work independently. Freeze Frame uses the same image and framing as the Color output.
+
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 
 ## Try a shot

@@ -15,6 +15,7 @@ struct Part {
 @group(0) @binding(1) var<storage, read_write> pool: array<Part>;
 @group(0) @binding(2) var<storage, read> geometry: array<Part>;
 @group(0) @binding(3) var entities: texture_2d<f32>;
+@group(0) @binding(20) var backgroundImage: texture_2d<f32>;
 
 const groupSize = {{instancesPerRow}}u;
 const radialSegments = {{radialSegments}}u;
@@ -32,6 +33,11 @@ const groundRole = 2u;
 const shadowRole = 3u;
 const quad = array<vec2u, 6>(vec2u(0, 0), vec2u(1, 0), vec2u(1, 1),
                             vec2u(0, 0), vec2u(1, 1), vec2u(0, 1));
+
+fn backgroundVisible() -> bool {
+    return frame[{{uniform_backgroundEnabled}}].x > 0.5
+        && frame[{{uniform_backgroundKind}}].x != {{background_clear}}.0;
+}
 
 @compute @workgroup_size(64)
 fn advance(@builtin(global_invocation_id) id: vec3u) {
@@ -214,7 +220,7 @@ fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u3
     let gridEnabled = frame[{{uniform_gridEnabled}}].x > 0.5;
     if slot == 0u {
         if index != 0u { return emptyVertex(); }
-        if corner < 3u && (frame[{{uniform_backgroundEnabled}}].x > 0.5 || frame[{{uniform_horizonEnabled}}].x > 0.5) {
+        if corner < 3u && (backgroundVisible() || frame[{{uniform_horizonEnabled}}].x > 0.5) {
             let background = array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
             let p = background[corner];
             return Vertex(vec4f(p, 0.999999, 1), vec4f(0), vec3f(0), backgroundRole);
@@ -303,6 +309,24 @@ fn premultiplied(color: vec4f) -> vec4f {
     return vec4f(color.rgb * color.a, color.a);
 }
 
+fn backdrop(pixel: vec2f) -> vec4f {
+    let size = vec2f(textureDimensions(backgroundImage));
+    let outputSize = frame[0].xy;
+    let ratios = outputSize / size;
+    let scale = max(ratios.x, ratios.y);
+    let point = (pixel - outputSize * 0.5) / scale + size * 0.5 - 0.5;
+    let low = vec2i(floor(point));
+    let last = vec2i(size) - 1;
+    let a = clamp(low, vec2i(0), last);
+    let b = clamp(low + 1, vec2i(0), last);
+    let blend = fract(point);
+    let top = mix(textureLoad(backgroundImage, a, 0),
+        textureLoad(backgroundImage, vec2i(b.x, a.y), 0), blend.x);
+    let bottom = mix(textureLoad(backgroundImage, vec2i(a.x, b.y), 0),
+        textureLoad(backgroundImage, b, 0), blend.x);
+    return mix(top, bottom, blend.y);
+}
+
 @fragment
 fn pixel(vertex: Vertex) -> @location(0) vec4f {
     let view = camera();
@@ -317,8 +341,12 @@ fn pixel(vertex: Vertex) -> @location(0) vec4f {
     let gridCoverage = max(axisCoverage.x, axisCoverage.y) * (1.0 - smoothstep(0.2, 0.5, max(width.x, width.y)));
     if vertex.role == backgroundRole {
         var sky = vec4f(0);
-        if frame[{{uniform_backgroundEnabled}}].x > 0.5 {
+        if backgroundVisible() {
             sky = premultiplied(mix(frame[{{uniform_backgroundBottom}}], frame[{{uniform_sky}}], ndc.y * 0.5 + 0.5));
+            if frame[{{uniform_backgroundKind}}].x == {{background_texture}}.0 {
+                let picture = backdrop(vertex.clip.xy);
+                sky = picture + sky * (1.0 - picture.a);
+            }
         }
         if frame[{{uniform_horizonEnabled}}].x > 0.5 && view.slope > epsilon {
             let line = 0.72 * (1.0 - smoothstep(0.0, horizonWidth, abs(rayY)));

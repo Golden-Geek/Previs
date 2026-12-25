@@ -1,4 +1,11 @@
-import { capacity, geometryShapes, namespace, settingsType, types } from './authored.mjs';
+import {
+	backgroundKinds,
+	capacity,
+	geometryShapes,
+	namespace,
+	settingsType,
+	types
+} from './authored.mjs';
 import { arrangementTools } from './arrange.ts';
 import { motionTools } from './animate.ts';
 import { constructionTools } from './construction.ts';
@@ -30,6 +37,10 @@ const geometryField = (field) => ({
 	path: [field],
 	through: { collection: ['geometries'], link: ['geometry'] }
 });
+const uniformChoices = [
+	['backgroundKind', { path: ['world', 'background', 'kind'], keys: backgroundKinds }]
+];
+const rasterInputs = [['world', 'background', 'image']];
 const columns = [
 	['origin', { kind: 'world-position' }],
 	['orientation', { kind: 'world-rotation' }],
@@ -50,7 +61,7 @@ const columns = [
 	['castsShadow', { kind: 'surface-field', field: { path: ['casts_shadow'] } }]
 ];
 const instancesPerRow = 3;
-const parameters = 5 + uniforms.length;
+const parameters = 5 + uniforms.length + uniformChoices.length;
 const radialSegments = 16;
 const hemisphereSteps = 4;
 const roundFaceSteps = 4;
@@ -63,7 +74,8 @@ export const triangleProgram = {
 	vertices:
 		Math.max(radialSegments * (2 * hemisphereSteps + 1), 6 * roundFaceSteps ** 2) * quadVertices,
 	parameters,
-	inputs: 1
+	inputs: 1,
+	rasterInputs: rasterInputs.length
 };
 
 export function shaderLayout(source) {
@@ -74,7 +86,9 @@ export function shaderLayout(source) {
 		['hemisphereSteps', hemisphereSteps],
 		['roundFaceSteps', roundFaceSteps],
 		...geometryShapes.map((name, index) => ['shape_' + name, index + 1]),
+		...backgroundKinds.map((name, index) => ['background_' + name, index + 1]),
 		...uniforms.map(([name], index) => ['uniform_' + name, 7 + index]),
+		...uniformChoices.map(([name], index) => ['uniform_' + name, 7 + uniforms.length + index]),
 		...columns.map(([name], index) => ['column_' + name, index])
 	]);
 	return source.replace(/\{\{(\w+)\}\}/g, (_, name) => {
@@ -108,7 +122,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.13',
+	version: '0.30.0-alpha.14',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -119,8 +133,8 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 12 },
-		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 14 },
+		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
 		{ ...gpu, required: true },
@@ -239,6 +253,8 @@ export const definition = {
 						]
 					},
 					uniforms: uniforms.map(([, path]) => path),
+					uniformChoices: uniformChoices.map(([, binding]) => binding),
+					rasterInputs,
 					columns: columns.map(([, spec]) => spec),
 					instancesPerRow,
 					drawEmpty: true

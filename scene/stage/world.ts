@@ -9,7 +9,7 @@ export const worldTools = [
 ] as const;
 
 export default function render() {
-	return 'Choose an environment, then edit its individual settings under Media Parameters → World.';
+	return 'Choose an environment or edit Media Parameters → World. For a textured background, set Background type to Texture and choose a Background image.';
 }
 
 export function action({

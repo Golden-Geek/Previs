@@ -5,6 +5,7 @@ const zero = [0, 0, 0];
 export const capacity = 128;
 export const namespace = 'studio.previs';
 export const settingsType = namespace + ':scene-settings';
+export const backgroundKinds = ['clear', 'gradient', 'texture'];
 export const geometryShapes = [
 	'box',
 	'sphere',
@@ -106,10 +107,26 @@ function world() {
 		folder('grid', 'Grid', [flag('enabled', 'Show grid'), number('spacing', 'Spacing', 1)]),
 		folder('background', 'Background', [
 			flag('enabled', 'Show background', true),
-			choice('kind', 'Background type', 'gradient', ['clear', 'gradient', 'texture']),
+			choice('kind', 'Background type', 'gradient', backgroundKinds),
 			paint('top', 'Top color', [0.16, 0.23, 0.33, 1]),
 			paint('bottom', 'Bottom color', [0.04, 0.06, 0.09, 1]),
-			text('resource', 'Texture handle')
+			text('resource', 'Recipe texture handle'),
+			{
+				...parameter('image', 'Background image', emptyReference, {
+					policy: 'Reject',
+					reference: {
+						root: 'EngineRoot',
+						target_kind: 'AnyNode',
+						allowed_node_types: [
+							'mapgyver.media',
+							'mapgyver.media.reference',
+							'mapgyver.media.channel'
+						]
+					}
+				}),
+				required: false,
+				compatibleAddition: true
+			}
 		]),
 		folder('fog', 'Fog', [
 			flag('enabled', 'Show fog'),
