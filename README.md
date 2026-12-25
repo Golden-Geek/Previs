@@ -30,6 +30,8 @@ To repeat a surface, select its transform first and then two to eight sibling pi
 
 Open **Animate** from the media row, select one transform in the **3D Editor** and pause on the starting frame. **Hold local pose** keys position, rotation, pivot and uniform scale. **Translate X**, **Y** or **Z** moves one metre along that axis in the parent frame. **Rotate** adds 45° to the selected local rotation component and **Spin** adds 360°. The clip lasts one second or fits the remaining frames if the timeline ends sooner. Each property starts at its authored value or the preceding track endpoint. The tool reports overlaps on the same transform property during review. After applying, change the clip timing in the **Sequence Editor** and edit its endpoints and progress curve in the Inspector.
 
+**Animate scale** increases uniform scale by 25%. **Oscillate** creates an eased cycle that turns 45° in each direction and returns to its starting orientation. For **Repeat rotation** or **Repeat scale**, select two to four independent transforms in order. Each gets two cycles on its own layer with evenly spaced phase offsets. Repeat scale cycles between 75% and 125% of the starting scale. Turns and phase offsets round to the nearest frame. The period is one second with a minimum of four frames. The sequence end trims any unfinished cycle.
+
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 
 ## Try a shot

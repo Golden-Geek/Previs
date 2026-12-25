@@ -80,9 +80,12 @@ try {
 			.click();
 	};
 	const review = async (label) => {
-		await page.getByRole('button', { name: label, exact: true }).click();
+		const tool = page.getByRole('button', { name: label, exact: true });
+		await tool.click();
 		const dialog = page.getByRole('dialog', { name: label, exact: true });
-		await dialog.waitFor();
+		const alert = page.locator('[aria-label="Proposal tools"]').getByRole('alert');
+		await dialog.or(alert).first().waitFor({ timeout: 45000 });
+		if (await alert.isVisible()) assert.fail(await alert.innerText());
 		return dialog;
 	};
 	const apply = async (dialog) => {
@@ -105,10 +108,13 @@ try {
 	const sample = () => edit('spatialScene', { media: media().node_id });
 	const fps = 24;
 	const at = async (number) => {
+		const matches = (pose) => Math.abs(Number(pose.at) - (number * 1e9) / fps) <= 1;
+		const current = await sample();
+		if (matches(current)) return current;
 		await frame.fill(String(number));
 		return until(async () => {
 			const pose = await sample();
-			return Math.abs(Number(pose.at) - (number * 1e9) / fps) <= 1 ? pose : undefined;
+			return matches(pose) ? pose : undefined;
 		});
 	};
 	const poseOf = (pose, row) => pose.graph.find(({ id }) => id === row.uuid);
@@ -254,6 +260,166 @@ try {
 	const authoredTracks = clips().flatMap(tracks);
 	assert.equal(authoredTracks.length, 8);
 	assert(authoredTracks.every((track) => value(track, 'target').Reference.uuid === hinge.uuid));
+	proof.cases.push(stage);
+
+	stage = 'animate a scalar and sample the scale inherited by the panel';
+	for (const clip of clips()) await set(child(clip, 'follow_cues'), { Bool: false });
+	await set(child(timeline(), 'duration_ms'), { Float: 6750 });
+	await refresh();
+	assert.deepEqual(timing(spin), [2000, 1000]);
+	await open('3D Editor');
+	await open('Animate');
+	await select(hinge);
+	const startScale = await at(96);
+	await apply(await review('Animate scale'));
+	const scale = await until(() => find('Animate scale'));
+	const [scaleTrack] = tracks(scale);
+	assert.deepEqual(timing(scale), [4000, 1000]);
+	assert.equal(value(scaleTrack, 'from_number').Float, 1);
+	assert.equal(value(scaleTrack, 'to_number').Float, 1.25);
+	const scaled = await at(108);
+	assert(poseOf(scaled, hinge).scale > 1 && poseOf(scaled, hinge).scale < 1.25);
+	assert.equal(
+		poseOf(scaled, panel).scale / poseOf(startScale, panel).scale,
+		poseOf(scaled, hinge).scale / poseOf(startScale, hinge).scale
+	);
+	proof.cases.push(stage);
+
+	stage = 'bake one oscillation through both extrema and back to the held endpoint';
+	await at(96);
+	await apply(await review('Oscillate Y'));
+	await until(() => find('Oscillate Y 4'));
+	const cycle = clips().filter(({ meta }) => meta.label.startsWith('Oscillate Y '));
+	assert.deepEqual(cycle.map(timing), [
+		[4000, 250],
+		[4250, 250],
+		[4500, 250],
+		[4750, 250]
+	]);
+	const cycleTracks = cycle.map((clip) => tracks(clip)[0]);
+	assert.deepEqual(
+		cycleTracks.map((track) => value(track, 'to_vector').Vec3[1]),
+		[450, 405, 360, 405]
+	);
+	assert.deepEqual(
+		cycleTracks.map((track) => value(track, 'segment').Int),
+		[0, 1, 2, 3]
+	);
+	assert.equal(new Set(cycleTracks.map((track) => value(track, 'key').Str)).size, 1);
+	const rest = await at(96);
+	const crest = await at(102);
+	const trough = await at(114);
+	const returned = await at(120);
+	assert(orientation(poseOf(rest, hinge).rotation, poseOf(crest, hinge).rotation) < 0.95);
+	assert(orientation(poseOf(crest, hinge).rotation, poseOf(trough, hinge).rotation) < 0.8);
+	assert(orientation(poseOf(rest, hinge).rotation, poseOf(returned, hinge).rotation) > 0.999);
+	proof.cases.push(stage);
+
+	stage = 'reject phasing a parent and its attached child together';
+	await select(hinge);
+	await select(panel, true);
+	await page.getByRole('button', { name: 'Repeat rotation Y', exact: true }).click();
+	await actionError.waitFor();
+	assert.equal(clips().length, 10);
+	proof.cases.push(stage);
+
+	stage = 'repeat phased rotation on three selected transforms through a trimmed second cycle';
+	await open('Scene tools');
+	const addTransform = async () => {
+		const existing = new Set(entities().map(({ uuid }) => uuid));
+		await apply(await review('Add transform'));
+		return until(() => entities().find(({ uuid }) => !existing.has(uuid)));
+	};
+	const first = await addTransform();
+	const third = await addTransform();
+	await open('Animate');
+	await select(first);
+	await select(hinge, true);
+	await select(third, true);
+	await at(120);
+	const oldLayers = new Set(layers().map(({ uuid }) => uuid));
+	dialog = await review('Repeat rotation Y');
+	await refresh();
+	assert.deepEqual(new Set(layers().map(({ uuid }) => uuid)), oldLayers);
+	await apply(dialog);
+	const phaseLayers = await until(() => {
+		const results = layers().filter(({ uuid }) => !oldLayers.has(uuid));
+		return results.length === 3 && results;
+	});
+	const clipNodes = (layer) =>
+		children(node(layer.uuid)).filter(({ node_type }) => node_type === 'golden.timeline.clip');
+	const phaseClips = phaseLayers.flatMap(clipNodes);
+	for (const [index, target] of [first, hinge, third].entries()) {
+		const lane = clipNodes(phaseLayers[index]);
+		let next = 5000;
+		for (const clip of lane) {
+			const [start, length] = timing(clip);
+			assert(Math.abs(start - next) < 1e-6);
+			assert(length > 0);
+			next = start + length;
+			const [track] = tracks(clip);
+			assert.equal(value(track, 'target').Reference.uuid, target.uuid);
+			assert.equal(value(track, 'property').Str, 'rotation');
+		}
+		assert(Math.abs(next - 6750) < 1e-6);
+	}
+	const relativeY = (pose, target, rest = 0) => {
+		const [, y, , w] = poseOf(pose, target).rotation;
+		return (((2 * Math.atan2(y, w) * 180) / Math.PI - rest + 900) % 360) - 180;
+	};
+	const shifted = await at(127);
+	const shiftedEight = await at(135);
+	const shiftedSixteen = await at(143);
+	close(
+		[relativeY(shifted, hinge, 45), relativeY(shifted, third)],
+		[relativeY(shiftedEight, first), relativeY(shiftedSixteen, first)]
+	);
+	const repeated = await at(151);
+	close([relativeY(shifted, first)], [relativeY(repeated, first)]);
+	assert(
+		phaseClips.every((clip) =>
+			tracks(clip).every((track) => value(track, 'target').Reference.uuid !== panel.uuid)
+		)
+	);
+	proof.cases.push(stage);
+
+	stage = 'undo and restore the whole phased result, including segment and curve identities';
+	const phaseTrack = tracks(phaseClips[0])[0];
+	const phaseKeys = () =>
+		children(child(node(phaseTrack.uuid), 'progress'))
+			.filter(({ node_type }) => node_type === 'animation_curve_key')
+			.map(({ uuid }) => uuid);
+	const beforeUndo = phaseKeys();
+	assert.equal(beforeUndo.length, 2);
+	await intent({ kind: 'undo' });
+	await until(() => phaseClips.every((clip) => !node(clip.uuid)));
+	assert.deepEqual(new Set(layers().map(({ uuid }) => uuid)), oldLayers);
+	await intent({ kind: 'redo' });
+	await until(() => phaseClips.every((clip) => node(clip.uuid)));
+	assert.deepEqual(phaseKeys(), beforeUndo);
+	proof.cases.push(stage);
+
+	stage = 'repeat scalar motion in phase while rotation stays active';
+	await select(first);
+	await select(hinge, true);
+	await at(120);
+	await apply(await review('Repeat scale'));
+	const scalar = await until(
+		() => clips().some(({ meta }) => meta.label.startsWith('Repeat scale ')) && sample()
+	);
+	assert.equal(poseOf(scalar, first).scale, 1);
+	assert.equal(poseOf(scalar, hinge).scale, 1.25);
+	const both = await at(126);
+	close([poseOf(both, first).scale, poseOf(both, hinge).scale], [1.25, 0.9375]);
+	assert.deepEqual(phaseKeys(), beforeUndo);
+	const phasedProject = join(root, 'Phased motion.mapgyver');
+	assert((await post('project-save', { path: phasedProject })).ok);
+	await post('project-new', {});
+	await until(() => !media());
+	assert.equal((await post('project-load', { path: phasedProject })).path, phasedProject);
+	await until(() => phaseClips.every((clip) => node(clip.uuid)));
+	assert.deepEqual(phaseKeys(), beforeUndo);
+	assert.equal(value(panel, 'parent').Reference.uuid, hinge.uuid);
 	proof.cases.push(stage);
 
 	await verifyHost();

@@ -177,10 +177,10 @@ function control(out: Fields, { input, binding }: Control<LogicalKey>) {
 	} else out.text('argument', binding.argument);
 }
 
-function segment<R>(out: Fields<R>, row: Track<R>, index: number) {
+function segment<R>(out: Fields<R>, row: Track<R>, index: number, segmentIndex = index) {
 	const a = row.keys[index]!,
 		b = row.keys[index + 1];
-	out.int('segment', index);
+	out.int('segment', segmentIndex);
 	out.interval({ startS: a.timeS, endS: b?.timeS ?? row.interval.endS });
 	out.choice('role', row.target.role);
 	if (row.target.role === 'row') out.link('target', row.target.entity);
@@ -203,10 +203,21 @@ function segment<R>(out: Fields<R>, row: Track<R>, index: number) {
 	}
 }
 
-export function appendMotionClip(
-	label: string,
-	timing: { readonly startFrame: number; readonly endFrame: number },
-	tracks: readonly (Track<Handle> & { readonly key: LogicalKey; readonly label: string })[],
+export type MotionTrack = Track<Handle> & {
+	readonly key: LogicalKey;
+	readonly label: string;
+	readonly segmentIndex?: number;
+};
+
+export interface MotionClip {
+	readonly label: string;
+	readonly startFrame: number;
+	readonly endFrame: number;
+	readonly tracks: readonly MotionTrack[];
+}
+
+export function appendMotionLayers(
+	layers: readonly { readonly label: string; readonly clips: readonly MotionClip[] }[],
 	occupied: readonly Handle[]
 ): Proposal {
 	const changes: Change[] = [];
@@ -219,8 +230,6 @@ export function appendMotionClip(
 		used.add(id);
 		return id;
 	}
-	const layer = allocate();
-	const clip = allocate();
 	const emit = (change: Change) => changes.push(change);
 	const resolve = (handle: Handle): Address => ({ handle, fields: [] });
 	function create(parent: Address, label: string): Fields<Handle> {
@@ -228,18 +237,21 @@ export function appendMotionClip(
 		emit({ kind: 'create', handle: id, parent, branch: 'row', label });
 		return new Fields(id, emit, create, resolve);
 	}
-	const payload = new Fields(clip, emit, create, resolve);
-	for (const track of tracks) {
-		const row = payload.row('tracks', track.label);
-		row.text('key', track.key);
-		segment(row, track, 0);
-	}
-	return {
-		timelineAppend: [
-			{ handle: layer, label: 'Local motion', clips: [{ handle: clip, label, ...timing }] }
-		],
-		changes
-	};
+	const timelineAppend = layers.map(({ label, clips }) => ({
+		handle: allocate(),
+		label,
+		clips: clips.map(({ tracks, ...timing }) => {
+			const handle = allocate();
+			const payload = new Fields(handle, emit, create, resolve);
+			for (const track of tracks) {
+				const row = payload.row('tracks', track.label);
+				row.text('key', track.key);
+				segment(row, track, 0, track.segmentIndex);
+			}
+			return { handle, ...timing };
+		})
+	}));
+	return { timelineAppend, changes };
 }
 
 function write(out: Fields, row: Member, index: number) {
