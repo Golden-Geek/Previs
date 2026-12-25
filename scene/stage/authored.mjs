@@ -6,6 +6,7 @@ export const capacity = 128;
 export const namespace = 'studio.previs';
 export const settingsType = namespace + ':scene-settings';
 export const backgroundKinds = ['clear', 'gradient', 'texture'];
+export const metersPerUnitDefault = 1;
 export const geometryShapes = [
 	'box',
 	'sphere',
@@ -25,6 +26,12 @@ const parameter = (id, label, value, constraints = { policy: 'ClampAdapt' }) =>
 const text = (id, label, value = '') => parameter(id, label, { Str: value });
 const flag = (id, label, value = false) => parameter(id, label, { Bool: value });
 const number = (id, label, value = 0) => parameter(id, label, { Float: value });
+const compatible = (entry, help = entry.help) => ({
+	...entry,
+	help,
+	required: false,
+	compatibleAddition: true
+});
 const integer = (id, label, value = 0) => parameter(id, label, { Int: value });
 const point = (id, label, value = zero) => parameter(id, label, { Vec3: value });
 const paint = (id, label, value) => parameter(id, label, { Color: value });
@@ -111,8 +118,8 @@ function world() {
 			paint('top', 'Top color', [0.16, 0.23, 0.33, 1]),
 			paint('bottom', 'Bottom color', [0.04, 0.06, 0.09, 1]),
 			text('resource', 'Recipe texture handle'),
-			{
-				...parameter('image', 'Background image', emptyReference, {
+			compatible(
+				parameter('image', 'Background image', emptyReference, {
 					policy: 'Reject',
 					reference: {
 						root: 'EngineRoot',
@@ -123,10 +130,8 @@ function world() {
 							'mapgyver.media.channel'
 						]
 					}
-				}),
-				required: false,
-				compatibleAddition: true
-			}
+				})
+			)
 		]),
 		folder('fog', 'Fog', [
 			flag('enabled', 'Show fog'),
@@ -140,7 +145,16 @@ function world() {
 		]),
 		flag('horizon', 'Show horizon'),
 		flag('shadows', 'Cast shadows'),
-		point('gravity_direction', 'Layout gravity', [0, -1, 0])
+		point('gravity_direction', 'Layout gravity', [0, -1, 0]),
+		compatible(
+			parameter(
+				'meters_per_unit',
+				'Metres per scene unit',
+				{ Float: metersPerUnitDefault },
+				{ policy: 'Reject', range: { kind: 'uniform', min: 0.001, max: 1000 } }
+			),
+			'Converts scene distances to metres for camera clipping, Depth and fog.'
+		)
 	]);
 }
 

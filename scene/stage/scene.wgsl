@@ -24,8 +24,8 @@ const roundFaceSteps = {{roundFaceSteps}}u;
 const tau = 6.28318530718;
 const pi = 3.14159265359;
 const epsilon = 0.000001;
-const near = 0.01;
-const far = 1000.0;
+const nearMeters = 0.01;
+const farMeters = 1000.0;
 const keyLight = vec3f(-0.4, 0.8, -0.4);
 const partRole = 0u;
 const backgroundRole = 1u;
@@ -71,6 +71,9 @@ struct Camera {
     aspect: f32,
     slope: f32,
     offset: f32,
+    metersPerUnit: f32,
+    near: f32,
+    far: f32,
 }
 
 fn camera() -> Camera {
@@ -91,14 +94,16 @@ fn camera() -> Camera {
         offset = -frame[3].w;
         aspect = -frame[4].w / frame[5].w;
     }
-    return Camera(eye, right, up, forward, aspect, slope, offset);
+    let metersPerUnit = frame[{{uniform_metersPerUnit}}].x;
+    return Camera(eye, right, up, forward, aspect, slope, offset,
+        metersPerUnit, nearMeters / metersPerUnit, farMeters / metersPerUnit);
 }
 
 fn project(view: Camera, point: vec3f) -> vec4f {
     let relative = point - view.eye;
     let depth = dot(relative, view.forward);
     let halfHeight = view.slope * depth + view.offset;
-    let clipZ = (depth - near) * (view.slope * far + view.offset) / (far - near);
+    let clipZ = (depth - view.near) * (view.slope * view.far + view.offset) / (view.far - view.near);
     return vec4f(dot(relative, view.right) / view.aspect, dot(relative, view.up), clipZ, halfHeight);
 }
 
@@ -227,7 +232,7 @@ fn vertex(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u3
         }
         if corner < 3u || corner >= 9u || (!groundEnabled && !gridEnabled) { return emptyVertex(); }
         // Cover the camera frustum out to its far plane, including wide views.
-        let halfSpan = far + (1.0 + abs(view.aspect)) * (abs(view.slope) * far + abs(view.offset));
+        let halfSpan = view.far + (1.0 + abs(view.aspect)) * (abs(view.slope) * view.far + abs(view.offset));
         let p = view.eye.xz + halfSpan * (2.0 * vec2f(quad[corner - 3u]) - vec2f(1));
         let point = vec3f(p.x, groundHeight, p.y);
         return Vertex(project(view, point), vec4f(0), point, groundRole);
@@ -372,5 +377,6 @@ fn pixel(vertex: Vertex) -> @location(0) vec4f {
     if frame[6].x == 0.0 {
         return premultiplied(vec4f(vec3f(vertex.clip.z), color.a));
     }
-    return premultiplied(vec4f(withFog(color.rgb, distance(view.eye, vertex.world)), color.a));
+    let distanceMeters = distance(view.eye, vertex.world) * view.metersPerUnit;
+    return premultiplied(vec4f(withFog(color.rgb, distanceMeters), color.a));
 }

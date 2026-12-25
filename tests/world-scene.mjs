@@ -303,6 +303,71 @@ try {
 			Math.abs(width / height - 257 / 163) < 0.01 && center[2] > center[0] + 55
 	);
 
+	stage = 'calibrate fog with the scene units';
+	const units = control('meters_per_unit');
+	const position = child(node(box.uuid), 'position');
+	assert.equal(units.data.param.value.Float, 1);
+	await scalar(['meters_per_unit'], 0.1);
+	const thinFog = await image(
+		({ center }) => center[0] > fog.center[0] + 80 && center[2] < fog.center[2]
+	);
+	assert.equal(control('meters_per_unit').uuid, units.uuid);
+	assert.deepEqual(child(node(box.uuid), 'position').data.param.value, position.data.param.value);
+
+	stage = 'capture the same calibrated fog in Freeze Frame';
+	const spatial = await edit('spatialScene', { media: media().node_id });
+	const frozen = await page.evaluate(
+		(request) =>
+			window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|freeze_frame', { request }),
+		{ id: crypto.randomUUID(), media: reference.media, guard: spatial.guard }
+	);
+	const frozenMetrics = await page.evaluate(readPixels, frozen.image);
+	assert.deepEqual([frozenMetrics.width, frozenMetrics.height], [257, 163]);
+	assert(frozenMetrics.center.every((n, i) => Math.abs(n - thinFog.center[i]) < 8));
+	proof.cases.push({ stage, metrics: frozenMetrics });
+
+	stage = 'reopen a scene with its calibrated scale';
+	const scaled = join(root, 'Calibrated scene.mapgyver');
+	assert((await post('project-save', { path: scaled })).ok);
+	await post('project-new', {});
+	await until(() => !media());
+	assert.equal((await post('project-load', { path: scaled })).path, scaled);
+	await until(() => control('meters_per_unit')?.uuid === units.uuid);
+	assert.equal(value(world(), 'meters_per_unit').Float, 0.1);
+	await image(({ center }) => center.every((n, i) => Math.abs(n - thinFog.center[i]) < 8));
+
+	stage = 'enforce the authored range for metres per unit';
+	for (const [number, expected] of [
+		[0.001, 0.001],
+		[1000, 1000],
+		[0.0009, 0.001],
+		[1001, 1000]
+	]) {
+		await scalar(['meters_per_unit'], number);
+		assert.equal((await until(() => value(world(), 'meters_per_unit'))).Float, expected);
+	}
+	proof.cases.push(stage);
+
+	stage = 'scale the physical depth of the near surface';
+	await flag(['ground', 'enabled'], false);
+	await flag(['fog', 'enabled'], false);
+	await look([0, 1.3, -0.165], [0, 1.3, 0.4]);
+	await scalar(['meters_per_unit'], 8);
+	await image(
+		({ center }) =>
+			Math.max(...center) - Math.min(...center) < 4 && center[0] > depthWithFog.center[0] + 7,
+		depth
+	);
+
+	stage = 'clip the assembly beyond the physical far plane';
+	await paint(['background', 'top'], [0.02, 0.04, 0.6]);
+	await paint(['background', 'bottom'], [0.02, 0.04, 0.6]);
+	await look([0, 4, -8], [0, 1.3, 0.4]);
+	await scalar(['meters_per_unit'], 200);
+	await image(({ center }) => center[2] > center[0] + 120);
+	assert.equal(child(node(box.uuid), 'position').uuid, position.uuid);
+	assert.deepEqual(value(node(box.uuid), 'position'), position.data.param.value);
+
 	await verifyHost();
 	assert.deepEqual(errors, []);
 	await writeFile(join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');

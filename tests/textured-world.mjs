@@ -25,8 +25,8 @@ const add = async (host, label) =>
 	).reference;
 const settings = (host, media) =>
 	host.child(host.child(host.node(media), 'parameters'), 'extension_settings');
-const background = (host, media) =>
-	host.child(host.child(settings(host, media), 'world'), 'background');
+const world = (host, media) => host.child(settings(host, media), 'world');
+const background = (host, media) => host.child(world(host, media), 'background');
 const control = (host, media, id) => host.child(background(host, media), id);
 const get = (host, media, id) => control(host, media, id).data.param.value;
 const set = (host, media, id, value) => host.set(control(host, media, id), value);
@@ -51,7 +51,7 @@ if (baseline) {
 		await set(old, gradient, 'top', { Color: gradientPaint });
 		await set(old, gradient, 'bottom', { Color: gradientPaint });
 		await old.refresh();
-		assert.equal(control(old, gradient, 'image'), undefined);
+		assert.equal(old.child(world(old, gradient), 'meters_per_unit'), undefined);
 		assert((await old.post('project-save', { path: project })).ok);
 		prior = {
 			host: old.proof.host,
@@ -59,7 +59,9 @@ if (baseline) {
 			clear,
 			gradient,
 			clearFields: identity(old, clear),
-			gradientFields: identity(old, gradient)
+			gradientFields: identity(old, gradient),
+			clearImage: control(old, clear, 'image')?.uuid,
+			gradientImage: control(old, gradient, 'image')?.uuid
 		};
 	} finally {
 		await old.native.close();
@@ -145,6 +147,13 @@ try {
 		assert.deepEqual(identity(current, prior.clear), prior.clearFields);
 		assert.equal(get(current, media, 'image').Reference.uuid, zero);
 		assert.equal(get(current, prior.clear, 'image').Reference.uuid, zero);
+		for (const [scene, savedImage] of [
+			[media, prior.gradientImage],
+			[prior.clear, prior.clearImage]
+		]) {
+			if (savedImage) assert.equal(control(current, scene, 'image').uuid, savedImage);
+			assert.equal(child(world(current, scene), 'meters_per_unit').data.param.value.Float, 1);
+		}
 		assert.deepEqual(get(current, media, 'top').Color, gradientPaint);
 		await sample(
 			'saved clear scene opens after the upgrade',

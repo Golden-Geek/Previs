@@ -2,6 +2,7 @@ import {
 	backgroundKinds,
 	capacity,
 	geometryShapes,
+	metersPerUnitDefault,
 	namespace,
 	settingsType,
 	types
@@ -40,6 +41,13 @@ const geometryField = (field) => ({
 const uniformChoices = [
 	['backgroundKind', { path: ['world', 'background', 'kind'], keys: backgroundKinds }]
 ];
+const optionalUniforms = [
+	[
+		'metersPerUnit',
+		{ path: ['world', 'meters_per_unit'], fallback: [metersPerUnitDefault, 0, 0, 0] }
+	]
+];
+const uniformNames = [...uniforms, ...uniformChoices, ...optionalUniforms].map(([name]) => name);
 const rasterInputs = [['world', 'background', 'image']];
 const columns = [
 	['origin', { kind: 'world-position' }],
@@ -61,7 +69,7 @@ const columns = [
 	['castsShadow', { kind: 'surface-field', field: { path: ['casts_shadow'] } }]
 ];
 const instancesPerRow = 3;
-const parameters = 5 + uniforms.length + uniformChoices.length;
+const parameters = 5 + uniformNames.length;
 const radialSegments = 16;
 const hemisphereSteps = 4;
 const roundFaceSteps = 4;
@@ -87,8 +95,7 @@ export function shaderLayout(source) {
 		['roundFaceSteps', roundFaceSteps],
 		...geometryShapes.map((name, index) => ['shape_' + name, index + 1]),
 		...backgroundKinds.map((name, index) => ['background_' + name, index + 1]),
-		...uniforms.map(([name], index) => ['uniform_' + name, 7 + index]),
-		...uniformChoices.map(([name], index) => ['uniform_' + name, 7 + uniforms.length + index]),
+		...uniformNames.map((name, index) => ['uniform_' + name, 7 + index]),
 		...columns.map(([name], index) => ['column_' + name, index])
 	]);
 	return source.replace(/\{\{(\w+)\}\}/g, (_, name) => {
@@ -122,7 +129,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.14',
+	version: '0.30.0-alpha.15',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -133,7 +140,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 14 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 15 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
@@ -254,6 +261,7 @@ export const definition = {
 					},
 					uniforms: uniforms.map(([, path]) => path),
 					uniformChoices: uniformChoices.map(([, binding]) => binding),
+					optionalUniforms: optionalUniforms.map(([, binding]) => binding),
 					rasterInputs,
 					columns: columns.map(([, spec]) => spec),
 					instancesPerRow,
