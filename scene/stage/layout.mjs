@@ -9,7 +9,9 @@ import {
 } from './authored.mjs';
 import { arrangementTools } from './arrange.ts';
 import { motionTools } from './animate.ts';
+import { cameraTools } from './camera.ts';
 import { constructionTools } from './construction.ts';
+import { clipMeters } from './framing.ts';
 import { socketTools } from './sockets.ts';
 import { worldTools } from './world.ts';
 
@@ -93,6 +95,8 @@ export function shaderLayout(source) {
 		['radialSegments', radialSegments],
 		['hemisphereSteps', hemisphereSteps],
 		['roundFaceSteps', roundFaceSteps],
+		['nearMeters', clipMeters.near],
+		['farMeters', clipMeters.far],
 		...geometryShapes.map((name, index) => ['shape_' + name, index + 1]),
 		...backgroundKinds.map((name, index) => ['background_' + name, index + 1]),
 		...uniformNames.map((name, index) => ['uniform_' + name, 7 + index]),
@@ -118,6 +122,7 @@ const gpu = { kind: 'gpu', scope: 'triangles' };
 const tool = 'scene-tools';
 const animationView = 'animate';
 const worldView = 'world';
+const cameraView = 'frame';
 const tools = [
 	{ id: 'add-transform', label: 'Add transform' },
 	{ id: 'add-box', label: 'Add box' },
@@ -129,7 +134,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.15',
+	version: '0.30.0-alpha.16',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -140,12 +145,12 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 15 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 16 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
 		{ ...gpu, required: true },
-		...[tool, animationView, worldView].flatMap((scope) =>
+		...[tool, animationView, worldView, cameraView].flatMap((scope) =>
 			['projectRead', 'command', 'projectWrite'].map((kind) => ({
 				kind,
 				scope,
@@ -164,13 +169,15 @@ export const definition = {
 		},
 		{ id: tool, label: 'Scene tools', target: settingsType, module: 'ui/tools.js' },
 		{ id: animationView, label: 'Animate', target: settingsType, module: 'ui/animate.js' },
-		{ id: worldView, label: 'World', target: settingsType, module: 'ui/world.js' }
+		{ id: worldView, label: 'World', target: settingsType, module: 'ui/world.js' },
+		{ id: cameraView, label: 'Frame', target: settingsType, module: 'ui/camera.js' }
 	],
 	ui: [
 		{ entry: 'stage/guide.ts', path: 'ui/guide.js' },
 		{ entry: 'stage/actions.ts', path: 'ui/tools.js' },
 		{ entry: 'stage/animate.ts', path: 'ui/animate.js' },
-		{ entry: 'stage/world.ts', path: 'ui/world.js' }
+		{ entry: 'stage/world.ts', path: 'ui/world.js' },
+		{ entry: 'stage/camera.ts', path: 'ui/camera.js' }
 	],
 	contributes: [
 		{
@@ -275,7 +282,8 @@ export const definition = {
 					tools: [
 						...tools.map((entry) => ({ ...entry, view: tool })),
 						...motionTools.map(({ id, label }) => ({ id, label, view: animationView })),
-						...worldTools.map((entry) => ({ ...entry, view: worldView }))
+						...worldTools.map((entry) => ({ ...entry, view: worldView })),
+						...cameraTools.map((entry) => ({ ...entry, view: cameraView }))
 					]
 				}
 			}

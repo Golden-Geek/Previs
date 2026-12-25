@@ -14,7 +14,7 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ## Previs Scene candidate
 
-The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 12.
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 16.
 
 ```sh
 node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
@@ -37,6 +37,8 @@ For **Follow path**, select the moving transform first, then one to eight guide 
 Open **World** to review and apply **Clear environment**, **Studio environment** or **Exterior environment**. The resulting settings live under **Media Parameters → World**. Ground, grid and horizon have separate switches. Use **Ground** to set the plane height and color, **Grid** to set spacing in scene units, and **Fog** to set the distance density and tint. **Metres per scene unit** converts distances for camera clipping, Depth and fog. It defaults to 1 and accepts values from 0.001 to 1000. Coordinates, attachments and existing keys stay in scene units. **Use lighting** switches between the world light and the surface's unlit color. Enable **Cast shadows** to project shadows onto the ground from visible surfaces with **Casts shadow** enabled. These controls can render an environment before any objects have been added.
 
 Under **Background**, choose **Texture** and point **Background image** at a Picture or another media output. The image fills the camera frame with a centered crop at its original proportions. Transparent pixels show the gradient colors. **Show background** and **Show horizon** work independently. Freeze Frame uses the same image and framing as the Color output.
+
+Open **Frame** and choose **Focus on selection** to fit the visible bounds of the selected parts or assemblies at the paused playhead. It uses the output's aspect ratio and the camera's current direction and vertical field of view. **Safe margin** reserves space at the edges. **Screen offset** places the subject centre in the frame. Use **Keep fixed composition** to save the sampled Eye, Aim and physical focus distance in the output camera. Review the shot before applying. If the requested bounds cannot fit, the review reports a correction for the lens, world scale or selection.
 
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 

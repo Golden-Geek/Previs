@@ -1,4 +1,5 @@
 import { originLimits } from '../origins.ts';
+import { clipMeters, framingDefaults } from './framing.ts';
 
 const emptyReference = { Reference: { uuid: '00000000-0000-0000-0000-000000000000' } };
 const zero = [0, 0, 0];
@@ -387,7 +388,37 @@ export const types = [
 			number('fov', 'Vertical field of view', 42),
 			reference('eye_parent', 'Eye attachment'),
 			reference('target_parent', 'Aim attachment'),
-			flag('target_bounds', 'Aim at assembly bounds')
+			flag('target_bounds', 'Aim at assembly bounds'),
+			compatible(
+				parameter(
+					'safe_margin',
+					'Safe margin',
+					{ Float: framingDefaults.margin },
+					{ policy: 'Reject', range: { kind: 'uniform', min: 0, max: 0.45 } }
+				),
+				'Fraction of the image to reserve at each edge when framing.'
+			),
+			compatible(
+				parameter(
+					'screen_offset',
+					'Screen offset',
+					{ Vec2: framingDefaults.offset },
+					{ policy: 'Reject', range: { kind: 'uniform', min: -0.5, max: 0.5 } }
+				),
+				'Placement in normalized screen coordinates. Positive X is right and positive Y is up.'
+			),
+			compatible(
+				parameter(
+					'focus_m',
+					'Focus distance',
+					{ Float: framingDefaults.focus },
+					{
+						policy: 'Reject',
+						range: { kind: 'uniform', min: clipMeters.near, max: clipMeters.far }
+					}
+				),
+				'Distance in metres along the view axis to the subject plane.'
+			)
 		]),
 		entities(),
 		origins(),

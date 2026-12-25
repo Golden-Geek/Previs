@@ -1,5 +1,6 @@
 import type { Address, Literal } from '../changes.ts';
 import { handle, type Handle } from '../identity.ts';
+import type { Bounds, FrameCamera } from './framing.ts';
 
 export type CaptureValue =
 	| Literal
@@ -37,6 +38,13 @@ export interface SceneCapture {
 	readonly items: readonly Item[];
 	readonly fields: readonly Field[];
 	readonly selected?: readonly Handle[];
+	readonly extent?: { readonly width: number; readonly height: number };
+	readonly poseSamples?: readonly {
+		readonly frame: number | null;
+		readonly atNs: string;
+		readonly selection: readonly { readonly handle: Handle; readonly bounds: Bounds | null }[];
+		readonly camera?: FrameCamera;
+	}[];
 	readonly timeline?: {
 		readonly durationNs: string;
 		readonly fps: number;
