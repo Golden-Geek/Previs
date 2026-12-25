@@ -356,7 +356,7 @@ export function diff(
 	const captured = new Map(capture.snapshot?.rows.map((row) => [row.key, row.handle]));
 	function resolve(key: LogicalKey): Address {
 		const output = outputs.get(key);
-		const existing = captured.get(key);
+		const existing = captured.get(key) ?? capture.staticInsertion?.links?.get(key)?.handle;
 		if (!output && existing) return { handle: existing, fields: [] };
 		if (!output || output.length !== 1) throw new Error('Ambiguous reference to ' + key);
 		return output[0]!.address();

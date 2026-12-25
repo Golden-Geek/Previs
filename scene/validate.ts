@@ -1,5 +1,5 @@
 import type { Budget } from './cost.ts';
-import { indexPlan, indexSnapshot, type Member } from './index.ts';
+import { indexPlan, indexSnapshot, type CapturedLink, type Member } from './index.ts';
 import type { Handle, LogicalKey, ResourceHandle } from './identity.ts';
 import { checkInputValue } from './origins.ts';
 import type { ApprovedOrigin, Control, Interval, Plan, Snapshot, Track, Vec3 } from './types.ts';
@@ -9,10 +9,11 @@ export interface Capture {
 	readonly occupied?: readonly Handle[];
 	readonly snapshot?: Snapshot;
 	readonly approvedOrigins?: readonly ApprovedOrigin[];
-	// A tool adding only self-contained static records needs the timing and
-	// occupied invocations. Operations involving a shared channel need its snapshot.
+	// Static tools supply timing and occupied invocations. They may also
+	// approve captured parents, prototype transforms and surface resources.
 	readonly staticInsertion?: Pick<Snapshot, 'seed' | 'durationS' | 'fps'> & {
 		readonly invocations: ReadonlySet<string>;
+		readonly links?: ReadonlyMap<LogicalKey, CapturedLink>;
 	};
 	readonly resources?: ReadonlyMap<ResourceHandle, { kind: 'geometry' | 'texture'; bytes: number }>;
 	// Approved timeline slots in this media. Each segment uses its own clip.
@@ -204,7 +205,17 @@ function estimate(plan: Plan, capture: Capture, budget: Budget) {
 
 export function validate(plan: Plan, capture: Capture, budget: Budget): Graph {
 	estimate(plan, capture, budget);
-	const graph = indexPlan(plan);
+	const links = capture.staticInsertion?.links;
+	if (links?.size) {
+		const occupied = new Set(capture.occupied);
+		requireValid(
+			plan.scope === 'add' &&
+				!capture.snapshot &&
+				[...links.values()].every(({ handle }) => occupied.has(handle)),
+			'Captured links require an approved static insertion'
+		);
+	}
+	const graph = indexPlan(plan, links);
 	const previous = capture.snapshot ? indexSnapshot(capture.snapshot) : undefined;
 	hierarchy(graph, budget);
 	const draw = new Set<LogicalKey>(),

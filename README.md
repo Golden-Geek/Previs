@@ -24,6 +24,10 @@ Install the archive in a test profile and create **Previs Scene**. From the medi
 
 After adding a box, use **Geometry → Shape** to choose a box, sphere, cylinder, cone, capsule, plane, rounded body or ring. Set the full dimensions in metres under **Surfaces**. Cylinders, cones and capsules use local Y as their axis. Planes and rings lie in local XZ. A plane with zero Y dimension is flat. Set **Corner radius** for rounded bodies and **Wall thickness** for rings under **Geometry**. A zero value selects a size-based default. Edit **Materials → Color** for paint. Copies can share the geometry and material while keeping their own dimensions and visibility.
 
+Select two sibling pivots in the **3D Editor** and use **Sweep through pivots** to create a beam. Select up to nine pivots in order to build a sweep with a rectangular profile and rounded elbows. Each span starts at 0.18 m wide and thick in its parent's units. Edit the resulting parts and their surface dimensions individually, or move the new assembly root to carry them together.
+
+To repeat a surface, select its transform first and then two to eight sibling pivots. **Repeat surface at pivots** places copies at those pivots, retaining the prototype's local rotation, scale and pivot. The instance group records the path and ordered members. Edit the copies' transforms and sizes directly, and edit their shared geometry or paint on the referenced records. **Add socket** accepts an owner transform or an existing socket record.
+
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 
 ## Try a shot

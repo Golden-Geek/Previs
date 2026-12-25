@@ -53,7 +53,7 @@ async function add(parent, nodeType, label) {
 }
 
 try {
-	await session();
+	const token = await session();
 	const { reference } = await edit('edit', {
 		kind: 'CreateMediaByType',
 		media_type: 'blueprint::extensions::studio.previs:source',
@@ -334,7 +334,7 @@ try {
 	await set(child(record, 'position'), { Vec3: [1, 2, 3] });
 	await set(child(record, 'rotation'), { Vec3: [0, 35, 0] });
 	const capture = await scope({ kind: 'begin' }, [record.uuid]);
-	const proposal = action({ id: 'socket-from-record', input: capture.snapshot });
+	const proposal = action({ id: 'add-socket', input: capture.snapshot });
 	const { review: receipt } = await scope({
 		kind: 'preview',
 		session: capture.session,
@@ -395,6 +395,224 @@ try {
 	await intent({ kind: 'undo' });
 	await until(() => referenceTo(copyPart, 'parent') === copy.uuid);
 	await coincide(copy, copyPart);
+	proof.cases.push(stage);
+
+	const sceneRows = (id) => children(child(node(settings.uuid), id));
+	const byName = (id, label) => sceneRows(id).find((row) => row.meta.label === label);
+	const descendants = (parent) =>
+		sceneRows('entities').filter((row) => referenceTo(row, 'parent') === parent.uuid);
+	const ownedSurface = (owner) =>
+		sceneRows('surfaces').find((row) => referenceTo(row, 'entity') === owner.uuid);
+	const close = (point, expected) => {
+		assert(
+			Math.hypot(...point.map((v, axis) => v - expected[axis])) < 1e-8,
+			JSON.stringify({ point, expected })
+		);
+	};
+	const checkSegment = (scene, segment, a, b) => {
+		const pose = scene.graph.find(({ id }) => id === segment.uuid);
+		const guide = scene.guides.items.find(({ id }) => id === segment.uuid);
+		const [x, y, z, w] = pose.rotation;
+		const forward = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)];
+		const ends = [-1, 1].map((sign) =>
+			guide.center.map((v, axis) => v + sign * forward[axis] * guide.size[2] * 0.5)
+		);
+		close(ends[0], scene.graph.find(({ id }) => id === a.uuid).pin);
+		close(ends[1], scene.graph.find(({ id }) => id === b.uuid).pin);
+	};
+
+	stage = 'review an exact beam between two pivots under a scaled parent';
+	const a = await make('Path A', [0, 0, 0], carrier);
+	const b = await make('Path B', [0, 3, 0], carrier);
+	const c = await make('Path C', [1, 4, -2], carrier);
+	await open('Open Scene tools');
+	await select(a, b);
+	const beamReview = await review('Sweep through pivots');
+	await refresh();
+	assert.equal(byName('entities', 'Beam'), undefined);
+	await apply(beamReview);
+	await until(() => byName('entities', 'Beam'));
+	const beam = byName('entities', 'Beam');
+	const [span] = descendants(beam);
+	assert.equal(referenceTo(beam, 'parent'), carrier.uuid);
+	assert.deepEqual(value(ownedSurface(span), 'dimensions').Vec3, [0.18, 0.18, 3]);
+	checkSegment(await sample(), span, a, b);
+	proof.cases.push(stage);
+
+	stage = 'reject coincident pivots without creating an assembly';
+	const colocated = await make('Coincident', [0, 0, 0], carrier);
+	const beforeInvalid = sceneRows('entities').length;
+	await select(a, colocated);
+	await tool('Sweep through pivots').click();
+	await page
+		.getByText('The extension action did not return a valid result.', { exact: false })
+		.waitFor();
+	await refresh();
+	assert.equal(sceneRows('entities').length, beforeInvalid);
+	proof.cases.push(stage);
+
+	stage = 'sweep a bent path in selection order with editable spans and an elbow';
+	await select(c, a, b);
+	await apply(await review('Sweep through pivots'));
+	await until(() => byName('entities', 'Sweep assembly'));
+	const sweep = byName('entities', 'Sweep assembly');
+	const segments = descendants(sweep);
+	const segmentA = segments.find((row) => value(row, 'key').Str.endsWith('/span-1'));
+	const segmentB = segments.find((row) => value(row, 'key').Str.endsWith('/span-2'));
+	const elbow = segments.find((row) => value(row, 'key').Str.endsWith('/elbow-1'));
+	assert.equal(segments.length, 3);
+	checkSegment(await sample(), segmentA, c, a);
+	checkSegment(await sample(), segmentB, a, b);
+	await coincide(elbow, a);
+	const [surfaceA, surfaceB, elbowSurface] = [segmentA, segmentB, elbow].map(ownedSurface);
+	assert.equal(referenceTo(surfaceA, 'geometry'), referenceTo(surfaceB, 'geometry'));
+	assert.equal(referenceTo(surfaceA, 'material'), referenceTo(elbowSurface, 'material'));
+	assert.equal(value(node(referenceTo(elbowSurface, 'geometry')), 'shape').Enum, 'sphere');
+	proof.cases.push(stage);
+
+	stage = 'repeat a typed surface at ordered pivots using shared geometry and paint';
+	await apply(await review('Add box'));
+	await until(() => byName('entities', 'Box'));
+	const prototype = byName('entities', 'Box');
+	const originalSurface = ownedSurface(prototype);
+	const profile = referenceTo(originalSurface, 'geometry');
+	const paint = referenceTo(originalSurface, 'material');
+	await set(child(prototype, 'parent'), { Reference: { uuid: carrier.uuid } });
+	await set(child(prototype, 'scale'), { Float: 1.3 });
+	await set(child(prototype, 'pivot'), { Vec3: [0.25, 0, 0] });
+	await set(child(prototype, 'rotation'), { Vec3: [15, 20, 30] });
+	await set(child(node(profile), 'shape'), { Enum: 'capsule' });
+	await set(child(originalSurface, 'dimensions'), { Vec3: [1, 3, 1] });
+	await select(prototype, b, c, a);
+	await apply(await review('Repeat surface at pivots'));
+	await until(() => byName('entities', 'Repeat assembly'));
+	const repetition = byName('entities', 'Repeat assembly');
+	const group = byName('groups', 'Repeated surfaces');
+	const repeats = descendants(repetition).sort((a, b) => a.meta.label.localeCompare(b.meta.label));
+	const verifyRepeats = async () => {
+		assert.equal(referenceTo(repetition, 'parent'), carrier.uuid);
+		assert.equal(referenceTo(group, 'prototype'), prototype.uuid);
+		assert.deepEqual(
+			children(child(node(group.uuid), 'members')).map((row) => referenceTo(row, 'entity')),
+			repeats.map(({ uuid }) => uuid)
+		);
+		assert.deepEqual(
+			children(child(node(group.uuid), 'points')).map((row) => position(row)),
+			[
+				[0, 0, 0],
+				[1, 1, -2],
+				[0, -3, 0]
+			]
+		);
+		for (const [i, marker] of [b, c, a].entries()) {
+			const part = repeats[i];
+			const surface = ownedSurface(part);
+			assert.equal(referenceTo(surface, 'geometry'), profile);
+			assert.equal(referenceTo(surface, 'material'), paint);
+			assert.equal(value(part, 'scale').Float, 1.3);
+			assert.deepEqual(value(part, 'rotation').Vec3, [15, 20, 30]);
+			assert.deepEqual(value(part, 'pivot').Vec3, [0.25, 0, 0]);
+			await coincide(part, marker);
+		}
+	};
+	await verifyRepeats();
+	proof.cases.push(stage);
+
+	stage = 'undo and redo the repeat atomically, then size a copy independently';
+	await intent({ kind: 'undo' });
+	await until(() => !node(repetition.uuid) && !node(group.uuid));
+	assert(repeats.every((row) => !node(row.uuid)));
+	assert(node(prototype.uuid) && node(profile) && node(paint));
+	await intent({ kind: 'redo' });
+	await until(() => repeats.every((row) => node(row.uuid)));
+	await verifyRepeats();
+	const resized = ownedSurface(repeats[0]);
+	await set(child(resized, 'dimensions'), { Vec3: [1, 2, 1] });
+	await refresh();
+	assert.deepEqual(value(resized, 'dimensions').Vec3, [1, 2, 1]);
+	assert.deepEqual(value(originalSurface, 'dimensions').Vec3, [1, 3, 1]);
+	assert.deepEqual(value(ownedSurface(repeats[1]), 'dimensions').Vec3, [1, 3, 1]);
+	proof.cases.push(stage);
+
+	stage = 'render a sweep span from the active package';
+	const sweepCenter = (await sample()).guides.items.find(({ id }) => id === segmentA.uuid).center;
+	const camera = child(node(settings.uuid), 'camera');
+	await set(child(camera, 'eye'), {
+		Vec3: [sweepCenter[0], sweepCenter[1] + 2, sweepCenter[2] - 4]
+	});
+	await set(child(camera, 'target'), { Vec3: sweepCenter });
+	await set(child(node(referenceTo(surfaceA, 'material')), 'color'), {
+		Color: [0.02, 0.95, 0.03, 1]
+	});
+	const colors = children(child(media(), 'channels'));
+	const color = {
+		media: media().uuid,
+		channel: colors.find(({ decl_id }) => decl_id === 'view/color').uuid
+	};
+	let pixel;
+	await until(async () => {
+		const response = await fetch(native.base + '/api/ui/browser-preview', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+			body: JSON.stringify({
+				source: JSON.stringify({ kind: 'Channel', reference: color }),
+				quality: 'low',
+				refresh: true
+			}),
+			signal: AbortSignal.timeout(6000)
+		});
+		assert(response.ok, 'Preview request failed ' + response.status);
+		if (response.status !== 200) return false;
+		const jpeg = Buffer.from(await response.arrayBuffer());
+		pixel = await page.evaluate(async (data) => {
+			const image = await createImageBitmap(
+				new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })
+			);
+			const context = document.createElement('canvas').getContext('2d');
+			context.drawImage(image, -Math.floor(image.width / 2), -Math.floor(image.height / 2));
+			image.close();
+			return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+		}, jpeg.toString('base64'));
+		if (pixel[1] <= Math.max(pixel[0], pixel[2]) + 35) return false;
+		await writeFile(join(root, 'sweep.jpg'), jpeg);
+		return true;
+	});
+	proof.cases.push({ stage, pixel });
+
+	stage = 'inherit root motion and reopen the construction with its original keys';
+	await frame.press('Home');
+	let rest;
+	await until(async () => {
+		rest = await sample();
+		return Number(rest.at) === 0;
+	});
+	await frame.press('PageUp');
+	let drawn;
+	let motion;
+	await until(async () => {
+		drawn = await sample();
+		motion = origin(drawn, carrier).map((value, i) => value - origin(rest, carrier)[i]);
+		return Number(drawn.at) > 0 && Math.hypot(...motion) > 0.01;
+	});
+	for (const row of [beam, span, sweep, ...segments, repetition, ...repeats]) {
+		close(
+			origin(drawn, row).map((value, i) => value - origin(rest, row)[i]),
+			motion
+		);
+	}
+	verifyMotion();
+	const constructionProject = join(root, 'Construction.mapgyver');
+	assert((await post('project-save', { path: constructionProject })).ok);
+	await post('project-new', {});
+	await until(() => !media());
+	assert.equal(
+		(await post('project-load', { path: constructionProject })).path,
+		constructionProject
+	);
+	await until(() => node(span.uuid) && node(group.uuid));
+	await verifyRepeats();
+	verifyMotion();
+	checkSegment(await sample(), span, a, b);
 	proof.cases.push(stage);
 
 	await verifyHost();

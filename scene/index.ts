@@ -11,6 +11,10 @@ import type { CapturedRow, LocalRow, Origin, Plan, RecordData, Snapshot } from '
 
 type Kind = LocalRow['kind'];
 type Resolve = (id: LocalId, field: string, expected?: Kind) => LogicalKey;
+export interface CapturedLink {
+	readonly handle: Handle;
+	readonly kind: 'entity' | 'geometry' | 'material';
+}
 
 // Keep remapping exhaustive. A new component containing a link must decide
 // which kind of local record it can address before the compiler can use it.
@@ -106,7 +110,10 @@ export type Member = RecordData<LogicalKey> & {
 
 // Rebuild from typed fragments on each compilation. No lookup structure,
 // qualified copy or derived random state is part of the authored project.
-export function indexPlan(plan: Plan): ReadonlyMap<LogicalKey, Member> {
+export function indexPlan(
+	plan: Plan,
+	capturedLinks?: ReadonlyMap<LogicalKey, CapturedLink>
+): ReadonlyMap<LogicalKey, Member> {
 	const result = new Map<LogicalKey, Member>();
 	const seen = new Set<Invocation>();
 	for (const { invocation: owner, fragment } of plan.placements) {
@@ -116,19 +123,24 @@ export function indexPlan(plan: Plan): ReadonlyMap<LogicalKey, Member> {
 		const locals = new Map<LocalId, { key: LogicalKey; kind: Kind }>();
 		for (const { id, kind } of fragment.rows) {
 			const key = logicalKey(owner, id);
-			if (locals.has(id)) throw new Error('Duplicate member ' + key);
+			if (locals.has(id) || capturedLinks?.has(key)) throw new Error('Duplicate member ' + key);
 			locals.set(id, { key, kind });
 		}
 		for (const { id, label, enabled, ...data } of fragment.rows) {
 			const key = locals.get(id)!.key;
 			const record = qualify(data, (target, field, expected) => {
 				const match = locals.get(target);
-				if (!match || (expected && match.kind !== expected)) {
-					throw new Error(
-						key + '.' + field + ' expected local ' + (expected ?? 'member') + ', got ' + target
-					);
-				}
-				return match.key;
+				if (match && (!expected || match.kind === expected)) return match.key;
+				const capturedKey = logicalKey(owner, target);
+				const link = capturedLinks?.get(capturedKey);
+				const readsExisting =
+					(data.kind === 'entity' && field === 'parent') ||
+					(data.kind === 'surface' && (field === 'geometry' || field === 'material')) ||
+					(data.kind === 'group' && field === 'prototype');
+				if (readsExisting && link && link.kind === expected) return capturedKey;
+				throw new Error(
+					key + '.' + field + ' expected local ' + (expected ?? 'member') + ', got ' + target
+				);
 			});
 			result.set(key, {
 				...record,

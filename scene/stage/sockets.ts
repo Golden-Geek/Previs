@@ -5,11 +5,10 @@ import type { readScene } from './read-scene.ts';
 
 export const socketTools = [
 	{ id: 'add-socket', label: 'Add socket' },
-	{ id: 'socket-from-record', label: 'Make frame from socket' },
 	{ id: 'attach-to-socket', label: 'Attach to socket' }
 ] as const;
 
-type Tool = (typeof socketTools)[number];
+type Tool = (typeof socketTools)[number]['id'] | 'socket-from-record';
 const zero: Vec3 = [0, 0, 0];
 const at = (handle: Handle, ...fields: string[]): Address => ({
 	handle,
@@ -34,7 +33,7 @@ export function socketAction(
 ): Proposal {
 	const selected = [...new Set(selection)];
 	const entities = new Set(records.get('entity'));
-	if (tool.id === 'attach-to-socket') {
+	if (tool === 'attach-to-socket') {
 		const [socket, part] = selected;
 		if (selected.length !== 2 || !socket || !part || !entities.has(socket) || !entities.has(part))
 			throw Error('Select a socket frame first, then the part to attach.');
@@ -63,7 +62,7 @@ export function socketAction(
 	let position: Vec3;
 	let rotation = zero;
 	let label = 'Socket';
-	if (tool.id === 'socket-from-record') {
+	if (tool === 'socket-from-record' || records.get('socket')?.includes(source)) {
 		if (!records.get('socket')?.includes(source)) throw Error('Select one socket record.');
 		const linked = reader.reference(source, 'owner');
 		if (!linked || !entities.has(linked)) throw Error('The socket needs an owner in this scene.');

@@ -5,109 +5,56 @@ import { invocation, localId } from '../identity.ts';
 import type { LocalRow, Plan, Vec3 } from '../types.ts';
 import { arrange, arrangementTools } from './arrange.ts';
 import type { SceneCapture } from './capture.ts';
+import { construction, constructionTools, maxSpans } from './construction.ts';
+import { geometry, material, surface, transform, zero } from './parts.ts';
 import { readScene } from './read-scene.ts';
 import { socketAction, socketTools } from './sockets.ts';
 
 const limits: Cost = {
-	inputBytes: 16384,
-	outputBytes: 16384,
-	transforms: 3,
-	drawables: 2,
-	components: 6,
+	inputBytes: 32768,
+	outputBytes: 65536,
+	transforms: 2 * maxSpans,
+	drawables: 2 * maxSpans - 1,
+	components: 2 * maxSpans + 2,
 	depth: 4,
-	instances: 2,
+	instances: maxSpans,
 	geometryBytes: 0,
 	lights: 0,
 	tracks: 0,
 	keys: 0,
-	samples: 0,
-	nodes: 32,
-	links: 32,
-	changes: 256
+	samples: maxSpans,
+	nodes: 64,
+	links: 80,
+	changes: 512
 };
-const zero: Vec3 = [0, 0, 0];
 
 export default function render() {
-	return 'Add a box, then edit its Shape under Geometry, Dimensions under Surfaces, and Color under Materials. Select siblings in the 3D Editor to arrange their pivots in the parent’s local axes. Align and mirror use the first selected pivot. To attach a part, select a socket frame first, then the part.';
+	return 'Add a box, then edit its Shape under Geometry, Dimensions under Surfaces, and Color under Materials. Select siblings in the 3D Editor for arrangement and construction. Sweep uses the selected pivots in order. To repeat a surface, select the prototype first, then two or more placement pivots. To attach a part, select a socket frame first, then the part.';
 }
 
-const entity = (id: string, label: string, parent?: string, pivot = zero): LocalRow => ({
-	id: localId(id),
-	kind: 'entity',
-	label,
-	enabled: true,
-	position: zero,
-	rotation: zero,
-	pivot,
-	scale: 1,
-	...(parent ? { parent: localId(parent) } : {})
-});
-
 function box(entity: string, label: string, dimensions: Vec3): LocalRow[] {
-	const geometry = localId('geometry');
-	const material = localId('material');
 	return [
-		{
-			id: geometry,
-			kind: 'geometry',
-			label: label + ' geometry',
-			enabled: true,
-			shape: { kind: 'box' },
-			bounds: { center: zero, size: dimensions }
-		},
-		{
-			id: material,
-			kind: 'material',
-			label: label + ' material',
-			enabled: true,
-			color: [0.75, 0.53, 0.27, 1],
-			roughness: 0.5,
-			emission: 0
-		},
-		{
-			id: localId('surface'),
-			kind: 'surface',
-			label: label + ' surface',
-			enabled: true,
+		geometry('geometry', label + ' geometry', { kind: 'box' }, dimensions),
+		material('material', label + ' material'),
+		surface('surface', label + ' surface', {
 			entity: localId(entity),
-			geometry,
-			material,
-			dimensions,
-			visible: true,
-			castsShadow: true,
-			receivesShadow: true
-		}
+			geometry: localId('geometry'),
+			material: localId('material'),
+			dimensions
+		})
 	];
 }
 
-export function action({
-	id,
-	input
-}: {
-	readonly id: string;
-	readonly input: SceneCapture;
-}): Proposal {
-	const scene = readScene(input);
-	const arrangement = arrangementTools.find((tool) => tool.id === id);
-	if (arrangement) return arrange(arrangement, scene, input.selected ?? []);
-	const { reader, basis, invocations, occupied } = scene;
-	let sequence = 1;
-	while (invocations.has('manual' + sequence)) sequence++;
-	const placement = invocation('manual' + sequence);
-	const socket = socketTools.find((tool) => tool.id === id);
-	if (socket) return socketAction(socket, scene, input.selected ?? [], placement);
-	let rows: LocalRow[];
+function authorRows(id: string): LocalRow[] {
 	switch (id) {
 		case 'add-transform':
-			rows = [entity('root', 'Transform')];
-			break;
+			return [transform('root', 'Transform')];
 		case 'add-box':
-			rows = [entity('root', 'Box'), ...box('root', 'Box', [1, 1, 1])];
-			break;
+			return [transform('root', 'Box'), ...box('root', 'Box', [1, 1, 1])];
 		case 'add-hinge':
-			rows = [
-				entity('root', 'Hinge'),
-				entity('panel', 'Panel', 'root', [-1, 0, 0]),
+			return [
+				transform('root', 'Hinge'),
+				transform('panel', 'Panel', { parent: localId('root'), pivot: [-1, 0, 0] }),
 				...box('panel', 'Panel', [2, 1.2, 0.12]),
 				{
 					id: localId('hinge'),
@@ -140,10 +87,32 @@ export function action({
 					binding: { mode: 'live', target: localId('root'), property: localId('scale') }
 				}
 			];
-			break;
 		default:
 			throw Error('Unknown scene tool.');
 	}
+}
+
+export function action({
+	id,
+	input
+}: {
+	readonly id: string;
+	readonly input: SceneCapture;
+}): Proposal {
+	const scene = readScene(input);
+	const arrangement = arrangementTools.find((tool) => tool.id === id);
+	if (arrangement) return arrange(arrangement, scene, input.selected ?? []);
+	const { reader, basis, invocations, occupied } = scene;
+	let sequence = 1;
+	while (invocations.has('manual' + sequence)) sequence++;
+	const placement = invocation('manual' + sequence);
+	const socket = socketTools.find((tool) => tool.id === id);
+	if (socket || id === 'socket-from-record')
+		return socketAction(socket?.id ?? 'socket-from-record', scene, input.selected ?? [], placement);
+	const tool = constructionTools.find((entry) => entry.id === id);
+	const { rows, links } = tool
+		? construction(tool, scene, input.selected ?? [], placement)
+		: { rows: authorRows(id), links: undefined };
 	const plan: Plan = {
 		scope: 'add',
 		...basis,
@@ -153,7 +122,7 @@ export function action({
 		plan,
 		{
 			settings: reader.settings,
-			staticInsertion: { ...basis, invocations },
+			staticInsertion: { ...basis, invocations, ...(links?.size ? { links } : {}) },
 			cues: new Map(),
 			clips: new Map(),
 			occupied
