@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 import { compile } from '../scene/compile.ts';
-import { CaptureReader } from '../scene/stage/capture.ts';
 import { readOrigins } from '../scene/stage/read-origins.ts';
+import { readScene } from '../scene/stage/read-scene.ts';
 import { limits } from './fixtures/scene/capture.ts';
 
 assert(process.argv[3], 'Supply the packed Previs Scene archive');
@@ -44,6 +44,12 @@ const referenceTo = (owner, key) => value(owner, key).Reference.uuid;
 const name = (row) => row.meta.label;
 const edit = (operation, payload) =>
 	intent({ kind: 'invokeAppOperation', namespace: 'mapgyver.media', operation, payload });
+const propose = (media, request) =>
+	page.evaluate(
+		(payload) =>
+			window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|media_proposal', payload),
+		{ media, request, selected: [] }
+	);
 
 async function add(parent, nodeType, label) {
 	await intent({
@@ -193,6 +199,8 @@ try {
 
 	stage = 'scrub an inherited local rotation';
 	const timeline = child(media(), 'timeline');
+	const cue = await add(child(timeline, 'cues'), 'golden.timeline.cue', 'Inspection');
+	await set(child(child(cue, 'extension_settings'), 'title'), { Str: 'Check the hinge' });
 	const layer = await add(timeline, 'golden.timeline.clips', 'Assembly motion');
 	const clip = await add(layer, 'golden.timeline.clip', 'Turn');
 	const tracksFolder = () => child(child(node(clip.uuid), 'extension_settings'), 'tracks');
@@ -250,6 +258,58 @@ try {
 	assert.equal(value(node(copyRoot.uuid), 'scale').Float, 1);
 	proof.cases.push(stage);
 
+	const verifyCapture = async () => {
+		const capture = await propose(reference.media, { kind: 'begin' });
+		const { reader, records, occupied, invocations, basis } = readScene(capture.snapshot);
+		assert.equal(occupied.length, new Set(occupied).size);
+		assert(invocations.has('manual1'));
+		assert.equal(basis.fps, capture.snapshot.timeline.fps);
+		assert.equal(reader.value(reader.settings, 'enum', 'world', 'background', 'kind'), 'gradient');
+		assert.deepEqual(reader.value(reader.settings, 'vec3', 'camera', 'eye'), [1, 0, -5]);
+		const entities = records.get('entity');
+		assert.equal(entities.length, 4);
+		const [originalRoot] = entities.filter(
+			(row) => reader.value(row, 'str', 'key') === 'manual1/root'
+		);
+		const [originalPanel] = entities.filter(
+			(row) => reader.reference(row, 'parent') === originalRoot
+		);
+		assert.deepEqual(reader.value(originalPanel, 'vec3', 'pivot'), [-1, 0, 0]);
+		const [exposed] = records.get('control');
+		assert.equal(reader.reference(exposed, 'target'), originalRoot);
+		assert.equal(reader.value(exposed, 'float', 'number_value'), 0.75);
+		const [joint] = records.get('joint');
+		assert.equal(reader.reference(joint, 'owner'), originalRoot);
+		assert.equal(reader.reference(joint, 'child'), originalPanel);
+		const [socket] = records.get('socket');
+		assert.equal(reader.reference(socket, 'owner'), originalPanel);
+		const [cue] = records.get('cue');
+		const cueRoot = reader.item(cue);
+		assert.equal(cueRoot.ownerLabel, 'Inspection');
+		assert.match(cueRoot.timeNs, /^\d+$/);
+		assert.equal(reader.value(cue, 'str', 'title'), 'Check the hinge');
+		const trackRows = records.get('track');
+		assert.equal(trackRows.length, 2);
+		assert.equal(new Set(trackRows).size, 2);
+		assert.deepEqual(
+			trackRows.map((row) => reader.value(row, 'str', 'key')),
+			['', '']
+		);
+		assert.equal(new Set(trackRows.map((row) => reader.reference(row, 'target'))).size, 2);
+		for (const row of trackRows) {
+			const clip = reader.item(reader.item(row).parent.handle);
+			assert.equal(clip.root, 'clip');
+			assert.equal(clip.ownerLabel, 'Turn');
+			assert.match(clip.startNs, /^\d+$/);
+			assert(BigInt(clip.lengthNs) > 0n);
+			assert.deepEqual(reader.value(row, 'vec3', 'to_vector'), [0, 180, 0]);
+		}
+		await propose(reference.media, { kind: 'discard', session: capture.session });
+	};
+	stage = 'capture authored fields and physical track rows';
+	await verifyCapture();
+	proof.cases.push(stage);
+
 	stage = 'apply compiler provenance from an approved recipe receipt';
 	const compiled = await edit('edit', {
 		kind: 'CreateMediaByType',
@@ -257,19 +317,9 @@ try {
 		label: 'Recipe output'
 	});
 	const recipeMedia = compiled.reference.media;
-	const propose = (request) =>
-		page.evaluate(
-			(payload) =>
-				window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|media_proposal', payload),
-			{ media: recipeMedia, request, selected: [] }
-		);
-	const { snapshot, session: proposal } = await propose({ kind: 'begin' });
-	const reader = new CaptureReader(snapshot);
-	const basis = {
-		seed: reader.value(reader.settings, 'int', 'seed') >>> 0,
-		fps: snapshot.timeline.fps,
-		durationS: Number(snapshot.timeline.durationNs) / 1e9
-	};
+	const recipeProposal = (request) => propose(recipeMedia, request);
+	const { snapshot, session: proposal } = await recipeProposal({ kind: 'begin' });
+	const { reader, basis, occupied } = readScene(snapshot);
 	const originBasis = {
 		seed: 4294967295,
 		buildRevision: 1,
@@ -325,7 +375,7 @@ try {
 		},
 		{
 			settings: reader.settings,
-			occupied: snapshot.items.map(({ handle }) => handle),
+			occupied,
 			staticInsertion: { ...basis, invocations: new Set() },
 			approvedOrigins,
 			cues: new Map(),
@@ -333,17 +383,21 @@ try {
 		},
 		limits
 	);
-	const { review: provenanceReview } = await propose({
+	const { review: provenanceReview } = await recipeProposal({
 		kind: 'preview',
 		session: proposal,
 		changes: result.proposal.changes
 	});
-	assert((await propose({ kind: 'inspect', review: provenanceReview })).canApply);
-	assert((await propose({ kind: 'apply', review: provenanceReview })).applied);
+	assert((await recipeProposal({ kind: 'inspect', review: provenanceReview })).canApply);
+	assert((await recipeProposal({ kind: 'apply', review: provenanceReview })).applied);
 	const verifyReceipt = async () => {
-		const capture = await propose({ kind: 'begin' });
-		const authored = new CaptureReader(capture.snapshot);
+		const capture = await recipeProposal({ kind: 'begin' });
+		const { reader: authored, records } = readScene(capture.snapshot);
 		const origins = readOrigins(authored);
+		assert.deepEqual(
+			records.get('origin'),
+			origins.map(({ handle }) => handle)
+		);
 		const recipe = origins.find(({ invocation }) => invocation === 'part');
 		assert.equal(origins.length, 2);
 		assert.equal(recipe.parent, 'kit');
@@ -355,7 +409,7 @@ try {
 		const [mount] = recipe.members.get('part/mount');
 		assert.equal(authored.reference(center, 'origin'), recipe.handle);
 		assert.equal(authored.reference(mount, 'owner'), center);
-		await propose({ kind: 'discard', session: capture.session });
+		await recipeProposal({ kind: 'discard', session: capture.session });
 	};
 	await verifyReceipt();
 	proof.cases.push(stage);
@@ -369,6 +423,7 @@ try {
 	await until(() => node(copyPanel.uuid) && node(copyTrack.uuid) && node(socket.uuid));
 	verifyLinks();
 	verifyBinding(0.75);
+	await verifyCapture();
 	await verifyReceipt();
 	assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
 	assert.equal(referenceTo(node(copyTrack.uuid), 'target'), copyRoot.uuid);

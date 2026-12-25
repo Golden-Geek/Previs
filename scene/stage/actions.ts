@@ -1,9 +1,10 @@
 import type { Change, Literal, Proposal } from '../changes.ts';
 import { compile } from '../compile.ts';
 import type { Cost } from '../cost.ts';
-import { handle, invocation, localId, logicalKey } from '../identity.ts';
+import { invocation, localId, logicalKey } from '../identity.ts';
 import type { LocalRow, Plan, Vec3 } from '../types.ts';
-import { CaptureReader, type SceneCapture } from './capture.ts';
+import type { SceneCapture } from './capture.ts';
+import { readScene } from './read-scene.ts';
 
 const limits: Cost = {
 	inputBytes: 16384,
@@ -47,14 +48,7 @@ export function action({
 	readonly id: string;
 	readonly input: SceneCapture;
 }): Proposal {
-	const reader = new CaptureReader(input);
-	const invocations = new Set(
-		input.fields.flatMap(({ at, value }) =>
-			at.fields.length === 1 && at.fields[0] === 'key' && value.kind === 'str'
-				? [value.value.split('/')[0]!]
-				: []
-		)
-	);
+	const { reader, basis, invocations, occupied } = readScene(input);
 	let sequence = 1;
 	while (invocations.has('manual' + sequence)) sequence++;
 	const placement = invocation('manual' + sequence);
@@ -108,11 +102,6 @@ export function action({
 		default:
 			throw Error('Unknown scene tool.');
 	}
-	const basis = {
-		seed: reader.value(reader.settings, 'int', 'seed') >>> 0,
-		durationS: Number(input.timeline?.durationNs ?? '1000000000') / 1e9,
-		fps: input.timeline?.fps ?? 30
-	};
 	const plan: Plan = {
 		scope: 'add',
 		...basis,
@@ -125,7 +114,7 @@ export function action({
 			staticInsertion: { ...basis, invocations },
 			cues: new Map(),
 			clips: new Map(),
-			occupied: input.items.map(({ handle: id }) => handle(id))
+			occupied
 		},
 		limits
 	);
