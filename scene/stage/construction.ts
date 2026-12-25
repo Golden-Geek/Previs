@@ -8,6 +8,7 @@ import {
 } from '../identity.ts';
 import type { CapturedLink } from '../index.ts';
 import type { LocalRow, Vec3 } from '../types.ts';
+import { forwardAngles } from './frames.ts';
 import { geometry, material, surface, transform } from './parts.ts';
 import type { readScene } from './read-scene.ts';
 
@@ -21,7 +22,6 @@ type Scene = ReturnType<typeof readScene>;
 export const maxSpans = 8;
 const thickness = 0.18;
 const crossSection: Vec3 = [thickness, thickness, thickness];
-const degrees = 180 / Math.PI;
 const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 function sweep(points: readonly Vec3[]): LocalRow[] {
@@ -47,7 +47,7 @@ function sweep(points: readonly Vec3[]): LocalRow[] {
 			transform(id, label, {
 				parent: localId('root'),
 				position: [start[0] + x * 0.5, start[1] + y * 0.5, start[2] + z * 0.5],
-				rotation: [-Math.atan2(y, Math.hypot(x, z)) * degrees, Math.atan2(x, z) * degrees, 0]
+				rotation: forwardAngles([x, y, z])
 			}),
 			surface('span-surface-' + i, label + ' surface', {
 				entity: id,

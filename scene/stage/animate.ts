@@ -3,8 +3,17 @@ import { appendMotionLayers, type MotionClip, type MotionTrack } from '../diff.t
 import { invocation, localId, logicalKey, type Handle, type Invocation } from '../identity.ts';
 import type { Interval, Vec3 } from '../types.ts';
 import type { CaptureReader, SceneCapture } from './capture.ts';
+import { forwardAngles, subtract, waypoints } from './frames.ts';
 import { oscillations } from './oscillation.ts';
 import { readScene } from './read-scene.ts';
+import {
+	orbitPoints,
+	orbitSpans,
+	pathPoints,
+	timeSpans,
+	trajectoryTools,
+	type TrajectoryTool
+} from './trajectory.ts';
 
 const axes = [
 	['X', 0],
@@ -18,7 +27,7 @@ const movements = [
 	{ id: 'oscillate', label: 'Oscillate', property: 'rotation', amount: 45, pattern: 'cycle' },
 	{ id: 'repeat', label: 'Repeat rotation', property: 'rotation', amount: 45, pattern: 'repeat' }
 ] as const;
-export const motionTools = [
+const localTools = [
 	{ id: 'hold', label: 'Hold local pose', pattern: 'ramp' },
 	{ id: 'scale', label: 'Animate scale', property: 'scale', amount: 0.25, pattern: 'ramp' },
 	{ id: 'repeat-scale', label: 'Repeat scale', property: 'scale', amount: 0.25, pattern: 'repeat' },
@@ -31,14 +40,16 @@ export const motionTools = [
 		}))
 	)
 ] as const;
+export const motionTools = [...localTools, ...trajectoryTools];
 
 const nanosPerSecond = 1e9;
 const poseProperties = ['position', 'rotation', 'pivot', 'scale'] as const;
 type Property = (typeof poseProperties)[number];
-type Tool = (typeof motionTools)[number];
+type Tool = (typeof localTools)[number];
+type FrameRange = NonNullable<ReturnType<typeof frameRange>>;
 
 export default function render() {
-	return 'Pause at the start frame and select a transform. For Repeat, select two to four independent transforms in order. Review the motion, then edit its clips in the Sequence Editor.';
+	return 'Pause at the start frame. For Follow or Orbit, select the moving transform first, then the guide pivots in order. For Repeat, select independent transforms. Review the motion before applying.';
 }
 
 function frameRange(timeline: SceneCapture['timeline']) {
@@ -114,17 +125,8 @@ function offset(value: Vec3, axis: (typeof axes)[number][1], amount: number): Ve
 	return result;
 }
 
-function lane(
-	reader: CaptureReader,
-	target: Handle,
-	property: Property,
-	prior: Handle | undefined,
-	tool: Tool,
-	placement: Invocation,
-	index: number
-): (interval: Interval, from: number, to: number, segmentIndex: number) => MotionTrack {
-	const additive = prior && reader.value(prior, 'enum', 'blend') === 'add';
-	const common = {
+function header(target: Handle, property: Property, placement: Invocation, index = 0) {
+	return {
 		kind: 'track',
 		key: logicalKey(placement, localId(index === 0 ? property : property + '-' + index)),
 		label: property[0]!.toUpperCase() + property.slice(1),
@@ -134,8 +136,35 @@ function lane(
 		blend: 'override',
 		loop: false
 	} as const;
+}
+
+function startingVector(
+	reader: CaptureReader,
+	target: Handle,
+	property: Property,
+	prior?: Handle
+): Vec3 {
+	const base = reader.value(target, 'vec3', property);
+	if (!prior) return base;
+	const last = reader.value(prior, 'vec3', 'to_vector');
+	return reader.value(prior, 'enum', 'blend') === 'add'
+		? [base[0] + last[0], base[1] + last[1], base[2] + last[2]]
+		: last;
+}
+
+function lane(
+	reader: CaptureReader,
+	target: Handle,
+	property: Property,
+	prior: Handle | undefined,
+	tool: Tool,
+	placement: Invocation,
+	index: number
+): (interval: Interval, from: number, to: number, segmentIndex: number) => MotionTrack {
+	const common = header(target, property, placement, index);
 	if (property === 'scale') {
 		const base = reader.value(target, 'float', property);
+		const additive = prior && reader.value(prior, 'enum', 'blend') === 'add';
 		const value = prior ? reader.value(prior, 'float', 'to_number') + (additive ? base : 0) : base;
 		const amount = 'amount' in tool ? tool.amount : 0;
 		const scale = (factor: number) => value * (1 + amount * factor);
@@ -152,9 +181,7 @@ function lane(
 			]
 		});
 	}
-	const base = reader.value(target, 'vec3', property);
-	let value = prior ? reader.value(prior, 'vec3', 'to_vector') : base;
-	if (additive) value = [base[0] + value[0], base[1] + value[1], base[2] + value[2]];
+	const value = startingVector(reader, target, property, prior);
 	const endpoint = (factor: number) => {
 		const result = 'axis' in tool ? offset(value, tool.axis, tool.amount * factor) : value;
 		if (!result.every(Number.isFinite)) throw Error('The local endpoints are out of range.');
@@ -203,6 +230,102 @@ function independent(reader: CaptureReader, selection: readonly Handle[]) {
 	});
 }
 
+function reviewMotion(
+	layers: Parameters<typeof appendMotionLayers>[0],
+	tracks: ReturnType<typeof previousTracks>,
+	occupied: readonly Handle[]
+): Proposal {
+	const proposal = appendMotionLayers(layers, occupied);
+	const diagnostics = [...tracks]
+		.filter(([, motion]) => motion.overlap)
+		.map(([target, { overlap }]) => ({
+			code: localId('motion-overlap'),
+			severity: 'error' as const,
+			subjects: [target],
+			expected: 'A free interval for the selected property',
+			actual: `The selected ${overlap} already has motion in this interval.`,
+			remedy: 'Move the playhead or retime the existing clip.'
+		}));
+	return diagnostics.length ? { ...proposal, review: { diagnostics } } : proposal;
+}
+
+function trajectoryMotion(
+	tool: TrajectoryTool,
+	reader: CaptureReader,
+	selected: readonly Handle[],
+	{ startFrame, lastFrame, fps }: FrameRange,
+	placement: Invocation,
+	occupied: readonly Handle[]
+): Proposal {
+	const orbit = tool.trajectory === 'orbit';
+	const [mover, ...guides] = selected;
+	if (!mover || guides.length < 1 || guides.length > (orbit ? 1 : 8))
+		throw Error(
+			orbit
+				? 'Select the mover and the orbit center.'
+				: 'Select the mover and up to eight guide pivots in order.'
+		);
+	const orient = !orbit && tool.orient;
+	const properties: readonly Property[] = orient ? ['position', 'rotation'] : ['position'];
+	const endFrame = Math.min(
+		lastFrame,
+		startFrame + Math.max(fps * 2, orbit ? orbitSpans : guides.length)
+	);
+	const tracks = previousTracks(
+		reader,
+		[mover],
+		properties,
+		Math.round((startFrame * nanosPerSecond) / fps),
+		Math.round((endFrame * nanosPerSecond) / fps)
+	);
+	const start = startingVector(
+		reader,
+		mover,
+		'position',
+		tracks.get(mover)?.previous.get('position')?.row
+	);
+	const points = waypoints(reader, mover, guides);
+	const route = orbit ? orbitPoints(start, points[0]!, tool.axis) : pathPoints(start, points);
+	const position = header(mover, 'position', placement);
+	const rotation = header(mover, 'rotation', placement);
+	const clips = timeSpans(route, startFrame, endFrame).map((span, segmentIndex): MotionClip => {
+		const interval = { startS: span.startFrame / fps, endS: span.endFrame / fps };
+		const rows: MotionTrack[] = [
+			{
+				...position,
+				interval,
+				segmentIndex,
+				channel: 'vector',
+				unit: 'm',
+				interpolation: 'linear',
+				keys: [
+					{ timeS: interval.startS, value: span.from },
+					{ timeS: interval.endS, value: span.to }
+				]
+			}
+		];
+		if (orient) {
+			const angles = forwardAngles(subtract(span.to, span.from));
+			rows.push({
+				...rotation,
+				interval,
+				segmentIndex,
+				channel: 'rotation',
+				unit: 'deg',
+				interpolation: 'angular',
+				keys: [{ timeS: interval.startS, value: angles }]
+			});
+		}
+		return {
+			label: tool.label + ' ' + (segmentIndex + 1),
+			startFrame: span.startFrame,
+			endFrame: span.endFrame,
+			tracks: rows
+		};
+	});
+	return reviewMotion([{ label: tool.label, clips }], tracks, occupied);
+}
+
 export function action({
 	id,
 	input
@@ -214,19 +337,23 @@ export function action({
 	if (!tool) throw Error('Unknown motion tool.');
 	const { reader, records, occupied, invocations } = readScene(input);
 	const selected = [...new Set(input.selected)];
-	const repeating = tool.pattern === 'repeat';
 	const entities = new Set(records.get('entity'));
-	if (
-		selected.some((target) => !entities.has(target)) ||
-		(repeating ? selected.length < 2 || selected.length > 4 : selected.length !== 1)
-	)
+	if (selected.some((target) => !entities.has(target)))
+		throw Error('Select transforms in the 3D Editor.');
+	const range = frameRange(input.timeline);
+	if (!range) throw Error('Move the playhead before the end of the timeline.');
+	let next = 1;
+	while (invocations.has('manual' + next)) next++;
+	const placement = invocation('manual' + next);
+	if ('trajectory' in tool)
+		return trajectoryMotion(tool, reader, selected, range, placement, occupied);
+	const repeating = tool.pattern === 'repeat';
+	if (repeating ? selected.length < 2 || selected.length > 4 : selected.length !== 1)
 		throw Error(
 			repeating ? 'Select two to four transforms.' : 'Select one transform in the 3D Editor.'
 		);
 	if (repeating && !independent(reader, selected))
 		throw Error('Select independent transforms from the assembly.');
-	const range = frameRange(input.timeline);
-	if (!range) throw Error('Move the playhead before the end of the timeline.');
 	const { startFrame, lastFrame, fps } = range;
 	const cycling = tool.pattern !== 'ramp';
 	const period = cycling ? Math.max(fps, 4) : fps;
@@ -239,9 +366,6 @@ export function action({
 		Math.round((startFrame / fps) * nanosPerSecond),
 		Math.round((endFrame / fps) * nanosPerSecond)
 	);
-	let next = 1;
-	while (invocations.has('manual' + next)) next++;
-	const placement = invocation('manual' + next);
 	const length = endFrame - startFrame;
 	const phases = selected.map((_, index) => Math.round((index * period) / selected.length));
 	const samples = cycling
@@ -272,16 +396,5 @@ export function action({
 		});
 		return { label: repeating ? 'Phase ' + (index + 1) : 'Local motion', clips };
 	});
-	const proposal = appendMotionLayers(layers, occupied);
-	const diagnostics = [...tracks]
-		.filter(([, motion]) => motion.overlap)
-		.map(([target, { overlap }]) => ({
-			code: localId('motion-overlap'),
-			severity: 'error' as const,
-			subjects: [target],
-			expected: 'A free interval for the selected property',
-			actual: `The selected ${overlap} already has motion in this interval.`,
-			remedy: 'Move the playhead or retime the existing clip.'
-		}));
-	return diagnostics.length ? { ...proposal, review: { diagnostics } } : proposal;
+	return reviewMotion(layers, tracks, occupied);
 }
