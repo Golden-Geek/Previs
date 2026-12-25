@@ -13,7 +13,7 @@ const cases = [ship, creature, house, unnamed].map(({ plan }) => {
 	return {
 		policy: {
 			roots: ['settings', 'cue', 'clip'],
-			operations: ['create', 'set', 'enable', 'reference']
+			operations: ['create', 'set', 'enable', 'reference', 'bind']
 		},
 		handles,
 		proposal

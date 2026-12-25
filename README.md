@@ -14,13 +14,13 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ## Previs Scene candidate
 
-The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes `mapgyver.media.source@2.6`.
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 7.
 
 ```sh
 node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
 ```
 
-Install the archive in a test profile and create **Previs Scene**. From the media row, open **Scene tools** to review and apply a transform, box or linked hinge. Use the **3D Editor** for attachments and the **Sequence Editor** for local motion. The renderer uses the media resolution and exposes Depth and Color channels.
+Install the archive in a test profile and create **Previs Scene**. From the media row, open **Scene tools** to review and apply a transform, box or linked hinge. The hinge review includes a binding from **Hinge scale** under **Exposed controls** to the hinge's uniform scale. Either value can be edited. Use the **3D Editor** for attachments and the **Sequence Editor** for local motion. The renderer uses the media resolution and exposes Depth and Color channels.
 
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 

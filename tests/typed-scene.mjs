@@ -136,8 +136,13 @@ try {
 	const review = page.getByRole('dialog', { name: 'Add linked hinge' });
 	await tool.click();
 	await review.getByRole('button', { name: 'Apply changes' }).waitFor();
+	await review
+		.getByRole('list', { name: 'Parameter bindings' })
+		.getByText(/Hinge \/ Uniform scale ↔ .*Hinge scale \/ Number value/)
+		.waitFor();
 	await refresh();
 	assert.equal(rows('entities').length, 0);
+	assert.equal(rows('controls').length, 0);
 	await review.screenshot({ path: join(root, 'hinge-review.png') });
 	await review.getByRole('button', { name: 'Discard' }).click();
 	await review.waitFor({ state: 'hidden' });
@@ -148,6 +153,17 @@ try {
 	const panel = byName('entities', 'Panel');
 	const joint = byName('joints', 'Panel hinge');
 	const socket = byName('sockets', 'Panel tip');
+	const control = byName('controls', 'Hinge scale');
+	const controlValue = child(control, 'number_value');
+	const scale = () => child(node(hinge.uuid), 'scale');
+	const binding = child(controlValue, 'reference');
+	const verifyBinding = (expected) => {
+		assert.equal(referenceTo(node(control.uuid), 'target'), hinge.uuid);
+		assert.equal(referenceTo(node(controlValue.uuid), 'reference'), scale().uuid);
+		assert.equal(child(node(controlValue.uuid), 'reference').uuid, binding.uuid);
+		assert.equal(value(node(control.uuid), 'number_value').Float, expected);
+		assert.equal(scale().data.param.value.Float, expected);
+	};
 	const verifyLinks = () => {
 		assert.equal(referenceTo(node(panel.uuid), 'parent'), hinge.uuid);
 		assert.equal(referenceTo(node(joint.uuid), 'owner'), hinge.uuid);
@@ -156,13 +172,17 @@ try {
 		assert.deepEqual(value(node(panel.uuid), 'pivot').Vec3, [-1, 0, 0]);
 	};
 	verifyLinks();
+	verifyBinding(1);
 	assert.equal(value(child(hinge, 'draw'), 'enabled').Bool, false);
 	assert.equal(value(child(panel, 'draw'), 'enabled').Bool, true);
 	await intent({ kind: 'undo' });
-	await until(() => ['entities', 'joints', 'sockets'].every((id) => rows(id).length === 0));
+	await until(() =>
+		['entities', 'joints', 'sockets', 'controls'].every((id) => rows(id).length === 0)
+	);
 	await intent({ kind: 'redo' });
 	await until(() => node(hinge.uuid) && node(socket.uuid));
 	verifyLinks();
+	verifyBinding(1);
 	proof.cases.push(stage);
 
 	stage = 'draw the typed panel';
@@ -221,28 +241,13 @@ try {
 	verifyLinks();
 	proof.cases.push(stage);
 
-	stage = 'author a live control with a Golden parameter binding';
-	const control = await add(child(settings(), 'controls'), 'golden.extension.row', 'Hinge scale');
-	await set(child(control, 'target'), { Reference: { uuid: hinge.uuid } });
-	await set(child(control, 'property'), { Str: 'scale' });
-	const controlValue = child(control, 'number_value');
-	const scale = () => child(node(hinge.uuid), 'scale');
-	await intent({
-		kind: 'setParamControlState',
-		node: controlValue.node_id,
-		state: { mode: 'binding', spec: { mode: 'binding' } }
-	});
-	await until(() => child(node(controlValue.uuid), 'reference'));
-	await set(child(node(controlValue.uuid), 'reference'), { Reference: { uuid: scale().uuid } });
+	stage = 'edit the hinge scale from either end of the reviewed binding';
+	await set(scale(), { Float: 1.5 });
+	await until(() => value(node(control.uuid), 'number_value').Float === 1.5);
 	await set(node(controlValue.uuid), { Float: 0.75 });
 	await until(() => scale().data.param.value.Float === 0.75);
-	const verifyMetadata = () => {
-		assert.equal(referenceTo(node(control.uuid), 'target'), hinge.uuid);
-		assert.equal(referenceTo(node(controlValue.uuid), 'reference'), scale().uuid);
-		assert.equal(value(node(control.uuid), 'number_value').Float, 0.75);
-	};
-	await refresh();
-	verifyMetadata();
+	verifyBinding(0.75);
+	assert.equal(value(node(copyRoot.uuid), 'scale').Float, 1);
 	proof.cases.push(stage);
 
 	stage = 'apply compiler provenance from an approved recipe receipt';
@@ -363,7 +368,7 @@ try {
 	assert.equal((await post('project-load', { path: project })).path, project);
 	await until(() => node(copyPanel.uuid) && node(copyTrack.uuid) && node(socket.uuid));
 	verifyLinks();
-	verifyMetadata();
+	verifyBinding(0.75);
 	await verifyReceipt();
 	assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
 	assert.equal(referenceTo(node(copyTrack.uuid), 'target'), copyRoot.uuid);
@@ -392,8 +397,35 @@ try {
 	assert.equal(value(node(copyRoot.uuid), 'scale').Float, 1);
 	await intent({ kind: 'undo' });
 	await until(() => scale().data.param.value.Float === 0.75);
-	verifyMetadata();
+	verifyBinding(0.75);
 	proof.cases.push(stage);
+
+	if (process.argv[4]) {
+		stage = 'reopen a scene saved by the previous candidate';
+		const previous = resolve(process.argv[4]);
+		assert.equal((await post('project-load', { path: previous })).path, previous);
+		const graph = (await post('snapshot', { scope: 'wholeGraph' })).nodes;
+		const previousMedia = graph.find((row) => row.meta.label === 'Scene Test');
+		assert(previousMedia);
+		await refresh();
+		const previousSettings = child(
+			child(node(previousMedia.uuid), 'parameters'),
+			'extension_settings'
+		);
+		const previousControls = children(child(previousSettings, 'controls'));
+		const previousControl = previousControls.find((row) => name(row) === 'Hinge scale');
+		assert(previousControl);
+		const previousValue = child(previousControl, 'number_value');
+		const previousHinge = node(referenceTo(previousControl, 'target'));
+		const previousScale = child(previousHinge, 'scale');
+		assert.equal(referenceTo(previousValue, 'reference'), previousScale.uuid);
+		await set(previousScale, { Float: 1.2 });
+		await until(() => node(previousValue.uuid).data.param.value.Float === 1.2);
+		await intent({ kind: 'undo' });
+		await until(() => node(previousValue.uuid).data.param.value.Float === 0.75);
+		proof.cases.push(stage);
+	}
+
 	await verifyHost();
 	assert.deepEqual(errors, []);
 	await writeFile(join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');

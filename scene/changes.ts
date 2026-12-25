@@ -26,6 +26,7 @@ export type Change =
 	  }
 	| { readonly kind: 'set'; readonly at: Address; readonly value: Literal }
 	| { readonly kind: 'reference'; readonly at: Address; readonly target?: Address }
+	| { readonly kind: 'bind'; readonly anchor: Address; readonly member: Address }
 	| {
 			readonly kind: 'move';
 			readonly handle: Handle;

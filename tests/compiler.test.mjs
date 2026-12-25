@@ -33,7 +33,7 @@ test('repeated builds and row permutations yield byte-identical proposals withou
 	for (const [fixture, count, links, depth] of [
 		[ship, 155, 21, 2],
 		[creature, 326, 49, 3],
-		[house, 167, 25, 2],
+		[house, 168, 26, 2],
 		[unnamed, 135, 16, 3]
 	]) {
 		const plan = freeze(structuredClone(fixture.plan));
@@ -60,7 +60,10 @@ test('repeated builds and row permutations yield byte-identical proposals withou
 						[...capture(plan).cues.values()].includes(change.target.handle)
 				);
 		}
-		assert.equal(created.size, result.cost.nodes);
+		assert.equal(
+			created.size + result.proposal.changes.filter((change) => change.kind === 'bind').length,
+			result.cost.nodes
+		);
 	}
 });
 
@@ -194,6 +197,55 @@ test('all seven control types use distinct typed fields and references', () => {
 			assert.deepEqual(link(changes, id, name), address(owner(changes, 'primary/paint')));
 		else assert.deepEqual(assignments(changes, id)[name], { kind, value: input.value });
 	}
+	const bindings = changes.filter((change) => change.kind === 'bind');
+	assert.deepEqual(bindings, [
+		{
+			kind: 'bind',
+			anchor: address(owner(changes, 'primary/first_skin'), 'material'),
+			member: address(owner(changes, 'primary/control_reference'), 'reference_value')
+		}
+	]);
+	assert.deepEqual(
+		link(changes, bindings[0].anchor.handle, 'material'),
+		address(owner(changes, 'primary/paint'))
+	);
+});
+
+test('live control defaults initialize one authored target field and retain its local binding', () => {
+	const plan = structuredClone(house.plan);
+	find(plan, 'angle').input.value = [0, -30, 0];
+	const changes = edits(plan);
+	const door = owner(changes, 'primary/door');
+	assert.deepEqual(
+		changes.filter((change) => change.kind === 'bind'),
+		[
+			{
+				kind: 'bind',
+				anchor: address(door, 'rotation'),
+				member: address(owner(changes, 'primary/angle'), 'vector_value')
+			}
+		]
+	);
+	const rotation = changes.filter(({ at }) => at?.handle === door && at.fields[0] === 'rotation');
+	assert.deepEqual(rotation, [
+		{
+			kind: 'set',
+			at: address(door, 'rotation'),
+			value: { kind: 'vec3', value: [0, -30, 0] }
+		}
+	]);
+
+	find(plan, 'angle').enabled = false;
+	const disabled = edits(plan);
+	assert(!disabled.some((change) => change.kind === 'bind'));
+	assert.deepEqual(
+		assignments(disabled, owner(disabled, 'primary/door')).rotation.value,
+		[0, 0, 0]
+	);
+	assert.deepEqual(
+		assignments(disabled, owner(disabled, 'primary/angle')).vector_value.value,
+		[0, -30, 0]
+	);
 });
 
 test('insertion respects captured identities, avoids handle collisions and emits no global writes', () => {

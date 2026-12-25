@@ -95,8 +95,8 @@ export class Budget {
 	}
 	edit(change: Change) {
 		this.charge('changes');
-		if (change.kind === 'create') this.charge('nodes');
-		if (change.kind === 'reference') this.charge('links');
+		if (change.kind === 'create' || change.kind === 'bind') this.charge('nodes');
+		if (change.kind === 'reference' || change.kind === 'bind') this.charge('links');
 		this.charge('outputBytes', bytes(JSON.stringify(change)) + (this.cost.changes > 1 ? 1 : 0));
 	}
 }

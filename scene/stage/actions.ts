@@ -93,6 +93,14 @@ export function action({
 					owner: localId('panel'),
 					position: [1, 0, 0],
 					rotation: zero
+				},
+				{
+					id: localId('scale'),
+					kind: 'control',
+					label: 'Hinge scale',
+					enabled: true,
+					input: { kind: 'number', unit: 'scalar', min: 0.01, max: 100, value: 1 },
+					binding: { mode: 'live', target: localId('root'), property: localId('scale') }
 				}
 			];
 			drawable = { id: 'panel', size: [2, 1.2, 0.12] };

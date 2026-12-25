@@ -61,7 +61,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.1',
+	version: '0.30.0-alpha.2',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -72,7 +72,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 6 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 7 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
 	],
 	permissions: [
@@ -166,7 +166,7 @@ export const definition = {
 				},
 				proposals: {
 					roots: ['settings', 'cue', 'clip'],
-					operations: ['create', 'set', 'reference', 'move', 'enable', 'delete', 'rename'],
+					operations: ['create', 'set', 'reference', 'move', 'enable', 'delete', 'rename', 'bind'],
 					reviewMetadata: true,
 					tools: tools.map((entry) => ({ ...entry, view: tool }))
 				}

@@ -9,9 +9,10 @@ import type { Capture } from './validate.ts';
 type Emit = (change: Change) => void;
 type Create = (parent: Address, label: string) => Fields;
 type Resolve = (key: LogicalKey) => Address;
+type Assignment = Extract<Change, { kind: 'set' | 'reference' }>;
 
 // Every declaration path is selected here by the package. User strings,
-// property IDs, override names and enum choices appear only as values.
+// override names and enum choices appear only as values.
 class Fields {
 	readonly root: Handle;
 	private readonly emit: Emit;
@@ -71,6 +72,9 @@ class Fields {
 	reference(name: string, target: Address) {
 		this.emit({ kind: 'reference', at: this.address(name), target });
 	}
+	input(input: Input<LogicalKey>) {
+		this.emit(inputAssignment(this.address(valueFields[input.kind]), input, this.resolve));
+	}
 	frame(value: Frame) {
 		this.vec('position', value.position);
 		this.vec('rotation', value.rotation);
@@ -79,6 +83,39 @@ class Fields {
 		this.float('start_s', value.startS);
 		this.float('end_s', value.endS);
 	}
+}
+
+const valueFields = {
+	number: 'number_value',
+	integer: 'integer_value',
+	bool: 'bool_value',
+	enum: 'selected',
+	color: 'color_value',
+	vector: 'vector_value',
+	reference: 'reference_value'
+} as const;
+
+function inputAssignment(at: Address, input: Input<LogicalKey>, resolve: Resolve): Assignment {
+	switch (input.kind) {
+		case 'number':
+			return { kind: 'set', at, value: { kind: 'float', value: input.value } };
+		case 'integer':
+			return { kind: 'set', at, value: { kind: 'int', value: input.value } };
+		case 'bool':
+			return { kind: 'set', at, value: { kind: 'bool', value: input.value } };
+		case 'enum':
+			return { kind: 'set', at, value: { kind: 'str', value: input.value } };
+		case 'color':
+			return { kind: 'set', at, value: { kind: 'color', value: input.value } };
+		case 'vector':
+			return { kind: 'set', at, value: { kind: 'vec3', value: input.value } };
+		case 'reference':
+			return { kind: 'reference', at, target: resolve(input.value) };
+	}
+}
+
+function addressKey(at: Address) {
+	return [at.handle, ...at.fields].join('/');
 }
 
 function world(out: Fields, w: World) {
@@ -115,32 +152,20 @@ function inputValue(out: Fields, input: Input<LogicalKey>) {
 		case 'number':
 			out.float('minimum', input.min);
 			out.float('maximum', input.max);
-			out.float('number_value', input.value);
 			break;
 		case 'integer':
 			out.int('minimum_int', input.min);
 			out.int('maximum_int', input.max);
-			out.int('integer_value', input.value);
-			break;
-		case 'bool':
-			out.bool('bool_value', input.value);
 			break;
 		case 'enum':
 			for (const option of input.choices) out.row('choices', option).text('key', option);
-			out.text('selected', input.value);
-			break;
-		case 'color':
-			out.color('color_value', input.value);
 			break;
 		case 'vector':
 			out.vec('minimum_vector', input.min);
 			out.vec('maximum_vector', input.max);
-			out.vec('vector_value', input.value);
-			break;
-		case 'reference':
-			out.link('reference_value', input.value);
 			break;
 	}
+	out.input(input);
 }
 
 function control(out: Fields, { input, binding }: Control<LogicalKey>) {
@@ -306,9 +331,16 @@ export function diff(
 	origins: readonly PreparedOrigin[]
 ): Proposal {
 	const changes: Change[] = [];
+	const initial = new Map<string, Assignment>();
 	const emit: Emit = (change) => {
-		budget.edit(change);
-		changes.push(change);
+		let edit = change;
+		if (change.kind === 'set' || change.kind === 'reference') {
+			const key = addressKey(change.at);
+			edit = initial.get(key) ?? change;
+			initial.delete(key);
+		}
+		budget.edit(edit);
+		changes.push(edit);
 	};
 	const occupied = new Set<Handle>();
 	const reserve = (id: Handle) => {
@@ -367,6 +399,17 @@ export function diff(
 			);
 		} else outputs.set(key, [settings.row(collections[row.kind], row.label)]);
 	}
+	const bindings: Change[] = [];
+	for (const [key, items] of outputs) {
+		const row = graph.get(key)!;
+		if (row.kind !== 'control' || row.binding.mode !== 'live' || !row.enabled) continue;
+		// The validator admits only fixed property paths. Initialize the
+		// target from the exposed value and keep the binding on the control.
+		const anchor = { ...resolve(row.binding.target), fields: [row.binding.property] };
+		const member = items[0]!.address(valueFields[row.input.kind]);
+		initial.set(addressKey(anchor), inputAssignment(anchor, row.input, resolve));
+		bindings.push({ kind: 'bind', anchor, member });
+	}
 	for (const [key, items] of outputs) {
 		const row = graph.get(key)!;
 		items.forEach((out, i) => {
@@ -401,5 +444,7 @@ export function diff(
 			}
 		}
 	}
+	if (initial.size) throw Error('A live control targets an unwritten property');
+	for (const binding of bindings) emit(binding);
 	return { changes };
 }
