@@ -111,6 +111,7 @@ try {
 	const settings = () => child(child(media(), 'parameters'), 'extension_settings');
 	const rows = (id) => children(child(settings(), id));
 	const byName = (id, label) => rows(id).find((row) => name(row) === label);
+	const addRow = (id, label) => add(child(settings(), id), 'golden.extension.row', label);
 	const scene = () => edit('spatialScene', { media: media().node_id });
 	const open = async (label) => {
 		await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
@@ -198,6 +199,17 @@ try {
 	await preview(color, token, ([r, g, b]) => r > 60 && r > g + 15 && g > b + 12);
 
 	stage = 'scrub an inherited local rotation';
+	const geometry = await addRow('geometries', 'Panel geometry');
+	const material = await addRow('materials', 'Panel finish');
+	const surface = await addRow('surfaces', 'Panel surface');
+	await set(child(surface, 'entity'), { Reference: { uuid: panel.uuid } });
+	await set(child(surface, 'geometry'), { Reference: { uuid: geometry.uuid } });
+	await set(child(surface, 'material'), { Reference: { uuid: material.uuid } });
+	const light = await addRow('lights', 'Panel light');
+	await set(child(light, 'entity'), { Reference: { uuid: panel.uuid } });
+	await intent({ kind: 'patchMeta', node: light.node_id, patch: { enabled: false } });
+	const rig = await addRow('cameras', 'Hinge camera');
+	await set(child(rig, 'rig'), { Reference: { uuid: hinge.uuid } });
 	const timeline = child(media(), 'timeline');
 	const cue = await add(child(timeline, 'cues'), 'golden.timeline.cue', 'Inspection');
 	await set(child(child(cue, 'extension_settings'), 'title'), { Str: 'Check the hinge' });
@@ -207,6 +219,16 @@ try {
 	const track = await add(tracksFolder(), 'golden.extension.row', 'Hinge turn');
 	await set(child(track, 'target'), { Reference: { uuid: hinge.uuid } });
 	await set(child(track, 'to_vector'), { Vec3: [0, 180, 0] });
+	const progress = (track) => child(node(track.uuid), 'progress');
+	const keys = (track) =>
+		children(progress(track)).filter(({ node_type }) => node_type === 'animation_curve_key');
+	const authoredKey = await add(progress(track), 'animation_curve_key', 'Hinge ease');
+	await set(child(authoredKey, 'position'), { Float: 0.5 });
+	await set(child(authoredKey, 'value'), { Float: 0.375 });
+	const keyValues = (key) => [value(key, 'position').Float, value(key, 'value').Float];
+	await refresh();
+	const originalCurve = keys(track).map(keyValues);
+	assert(originalCurve.some(([x, y]) => x === 0.5 && y === 0.375));
 	await open('Open 3D Editor');
 	const editor = page.locator('[data-panel-id="scene-editor"]');
 	const canvas = editor.getByRole('application', { name: 'Scene 3D viewport' });
@@ -231,7 +253,7 @@ try {
 	await until(async () => (await guide.getAttribute('d')) === initial);
 	proof.cases.push(stage);
 
-	stage = 'duplicate the subtree and its local track';
+	stage = 'duplicate the subtree with its owned rows and authored curve';
 	await select(node(hinge.uuid));
 	await editor.getByRole('button', { name: 'Duplicate subtree', exact: true }).click();
 	await until(() => rows('entities').length === 4 && children(tracksFolder()).length === 2);
@@ -245,8 +267,67 @@ try {
 		(n) => referenceTo(n, 'target') === copyRoot.uuid
 	);
 	assert(copyTrack);
-	assert.equal(referenceTo(node(track.uuid), 'target'), hinge.uuid);
-	verifyLinks();
+	const owned = (id, field, target) =>
+		rows(id).find((row) => referenceTo(row, field) === target.uuid);
+	const copyJoint = owned('joints', 'owner', copyRoot);
+	const copySocket = owned('sockets', 'owner', copyPanel);
+	const copyControl = owned('controls', 'target', copyRoot);
+	const copySurface = owned('surfaces', 'entity', copyPanel);
+	const copyLight = owned('lights', 'entity', copyPanel);
+	const copyRig = owned('cameras', 'rig', copyRoot);
+	assert(copyJoint && copySocket && copyControl && copySurface && copyLight && copyRig);
+	const copyValue = child(copyControl, 'number_value');
+	const copyScale = child(copyRoot, 'scale');
+	const copyBinding = child(copyValue, 'reference');
+	const copyKey = keys(copyTrack).find((key) => value(key, 'position').Float === 0.5);
+	assert(copyKey);
+	assert.notEqual(copyKey.uuid, authoredKey.uuid);
+	const verifyCopy = () => {
+		verifyLinks();
+		assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
+		assert.equal(referenceTo(node(copyJoint.uuid), 'owner'), copyRoot.uuid);
+		assert.equal(referenceTo(node(copyJoint.uuid), 'child'), copyPanel.uuid);
+		assert.equal(referenceTo(node(copySocket.uuid), 'owner'), copyPanel.uuid);
+		assert.equal(referenceTo(node(copyControl.uuid), 'target'), copyRoot.uuid);
+		assert.equal(referenceTo(node(copyValue.uuid), 'reference'), copyScale.uuid);
+		assert.equal(child(node(copyValue.uuid), 'reference').uuid, copyBinding.uuid);
+		assert.equal(
+			value(node(copyControl.uuid), 'number_value').Float,
+			value(node(copyRoot.uuid), 'scale').Float
+		);
+		assert.equal(referenceTo(node(copySurface.uuid), 'entity'), copyPanel.uuid);
+		assert.equal(referenceTo(node(copySurface.uuid), 'geometry'), geometry.uuid);
+		assert.equal(referenceTo(node(copySurface.uuid), 'material'), material.uuid);
+		assert.equal(rows('geometries').length, 1);
+		assert.equal(rows('materials').length, 1);
+		assert.equal(referenceTo(node(copyLight.uuid), 'entity'), copyPanel.uuid);
+		assert.equal(node(copyLight.uuid).meta.enabled, false);
+		assert.equal(referenceTo(node(copyRig.uuid), 'rig'), copyRoot.uuid);
+		assert.equal(referenceTo(node(copyTrack.uuid), 'target'), copyRoot.uuid);
+		assert.equal(referenceTo(node(track.uuid), 'target'), hinge.uuid);
+		assert.deepEqual(keys(copyTrack).map(keyValues), originalCurve);
+		assert.deepEqual(keys(track).map(keyValues), originalCurve);
+		assert.deepEqual(keyValues(node(copyKey.uuid)), [0.5, 0.375]);
+	};
+	verifyCopy();
+	const copiedRows = [
+		copyRoot,
+		copyPanel,
+		copyJoint,
+		copySocket,
+		copyControl,
+		copySurface,
+		copyLight,
+		copyRig,
+		copyTrack,
+		copyKey
+	];
+	await intent({ kind: 'undo' });
+	await until(() => copiedRows.every(({ uuid }) => !node(uuid)));
+	assert(node(track.uuid) && node(authoredKey.uuid));
+	await intent({ kind: 'redo' });
+	await until(() => copiedRows.every(({ uuid }) => node(uuid)));
+	verifyCopy();
 	proof.cases.push(stage);
 
 	stage = 'edit the hinge scale from either end of the reviewed binding';
@@ -268,21 +349,24 @@ try {
 		assert.deepEqual(reader.value(reader.settings, 'vec3', 'camera', 'eye'), [1, 0, -5]);
 		const entities = records.get('entity');
 		assert.equal(entities.length, 4);
-		const [originalRoot] = entities.filter(
-			(row) => reader.value(row, 'str', 'key') === 'manual1/root'
+		const originalRoot = entities.find(
+			(row) =>
+				reader.value(row, 'str', 'key') === 'manual1/root' &&
+				reader.value(row, 'float', 'scale') === 0.75
 		);
 		const [originalPanel] = entities.filter(
 			(row) => reader.reference(row, 'parent') === originalRoot
 		);
 		assert.deepEqual(reader.value(originalPanel, 'vec3', 'pivot'), [-1, 0, 0]);
-		const [exposed] = records.get('control');
-		assert.equal(reader.reference(exposed, 'target'), originalRoot);
+		const exposed = records
+			.get('control')
+			.find((row) => reader.reference(row, 'target') === originalRoot);
 		assert.equal(reader.value(exposed, 'float', 'number_value'), 0.75);
-		const [joint] = records.get('joint');
-		assert.equal(reader.reference(joint, 'owner'), originalRoot);
+		const joint = records
+			.get('joint')
+			.find((row) => reader.reference(row, 'owner') === originalRoot);
 		assert.equal(reader.reference(joint, 'child'), originalPanel);
-		const [socket] = records.get('socket');
-		assert.equal(reader.reference(socket, 'owner'), originalPanel);
+		assert(records.get('socket').some((row) => reader.reference(row, 'owner') === originalPanel));
 		const [cue] = records.get('cue');
 		const cueRoot = reader.item(cue);
 		assert.equal(cueRoot.ownerLabel, 'Inspection');
@@ -420,14 +504,11 @@ try {
 	await post('project-new', {});
 	await until(() => !media());
 	assert.equal((await post('project-load', { path: project })).path, project);
-	await until(() => node(copyPanel.uuid) && node(copyTrack.uuid) && node(socket.uuid));
-	verifyLinks();
+	await until(() => copiedRows.every(({ uuid }) => node(uuid)));
+	verifyCopy();
 	verifyBinding(0.75);
 	await verifyCapture();
 	await verifyReceipt();
-	assert.equal(referenceTo(node(copyPanel.uuid), 'parent'), copyRoot.uuid);
-	assert.equal(referenceTo(node(copyTrack.uuid), 'target'), copyRoot.uuid);
-	assert.equal(referenceTo(node(track.uuid), 'target'), hinge.uuid);
 	const reopened = await scene();
 	assert.equal(reopened.graph.length, 4);
 	assert.equal(reopened.motion.links.length, 2);
@@ -455,9 +536,23 @@ try {
 	verifyBinding(0.75);
 	proof.cases.push(stage);
 
-	if (process.argv[4]) {
+	stage = 'edit the copied control and curve independently after reopening';
+	await set(node(copyValue.uuid), { Float: 1.5 });
+	await until(() => node(copyScale.uuid).data.param.value.Float === 1.5);
+	verifyBinding(0.75);
+	await set(child(node(copyKey.uuid), 'value'), { Float: 0.625 });
+	await until(() => value(node(copyKey.uuid), 'value').Float === 0.625);
+	assert.equal(value(node(authoredKey.uuid), 'value').Float, 0.375);
+	await intent({ kind: 'undo' });
+	await until(() => value(node(copyKey.uuid), 'value').Float === 0.375);
+	await intent({ kind: 'undo' });
+	await until(() => node(copyScale.uuid).data.param.value.Float === 1);
+	verifyCopy();
+	proof.cases.push(stage);
+
+	for (const saved of process.argv.slice(4)) {
 		stage = 'reopen a scene saved by the previous candidate';
-		const previous = resolve(process.argv[4]);
+		const previous = resolve(saved);
 		assert.equal((await post('project-load', { path: previous })).path, previous);
 		const graph = (await post('snapshot', { scope: 'wholeGraph' })).nodes;
 		const previousMedia = graph.find((row) => row.meta.label === 'Scene Test');
