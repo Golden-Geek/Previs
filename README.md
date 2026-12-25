@@ -14,13 +14,15 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ## Previs Scene candidate
 
-The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 7.
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 11.
 
 ```sh
 node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
 ```
 
 Install the archive in a test profile and create **Previs Scene**. From the media row, open **Scene tools** to review and apply a transform, box or linked hinge. The hinge review includes a binding from **Hinge scale** under **Exposed controls** to the hinge's uniform scale. Either value can be edited. Use the **3D Editor** for attachments and the **Sequence Editor** for local motion. The renderer uses the media resolution and exposes Depth and Color channels.
+
+After adding a box, use **Geometry → Shape** to choose a box, sphere, cylinder, cone, capsule, plane, rounded body or ring. Set the full dimensions in metres under **Surfaces**. Cylinders, cones and capsules use local Y as their axis. Planes and rings lie in local XZ. A plane with zero Y dimension is flat. Set **Corner radius** for rounded bodies and **Wall thickness** for rings under **Geometry**. A zero value selects a size-based default. Edit **Materials → Color** for paint. Copies can share the geometry and material while keeping their own dimensions and visibility.
 
 The candidate uses package ID `studio.previs`. Keep the released package active in profiles that open the example projects below.
 

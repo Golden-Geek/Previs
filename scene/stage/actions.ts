@@ -1,7 +1,7 @@
-import type { Change, Literal, Proposal } from '../changes.ts';
+import type { Proposal } from '../changes.ts';
 import { compile } from '../compile.ts';
 import type { Cost } from '../cost.ts';
-import { invocation, localId, logicalKey } from '../identity.ts';
+import { invocation, localId } from '../identity.ts';
 import type { LocalRow, Plan, Vec3 } from '../types.ts';
 import { arrange, arrangementTools } from './arrange.ts';
 import type { SceneCapture } from './capture.ts';
@@ -13,7 +13,7 @@ const limits: Cost = {
 	outputBytes: 16384,
 	transforms: 3,
 	drawables: 2,
-	components: 3,
+	components: 6,
 	depth: 4,
 	instances: 2,
 	geometryBytes: 0,
@@ -28,7 +28,7 @@ const limits: Cost = {
 const zero: Vec3 = [0, 0, 0];
 
 export default function render() {
-	return 'Select siblings in the 3D Editor to arrange their pivots in the parent’s local axes. Align and mirror use the first selected pivot. To attach a part, select a socket frame first, then the part.';
+	return 'Add a box, then edit its Shape under Geometry, Dimensions under Surfaces, and Color under Materials. Select siblings in the 3D Editor to arrange their pivots in the parent’s local axes. Align and mirror use the first selected pivot. To attach a part, select a socket frame first, then the part.';
 }
 
 const entity = (id: string, label: string, parent?: string, pivot = zero): LocalRow => ({
@@ -42,6 +42,43 @@ const entity = (id: string, label: string, parent?: string, pivot = zero): Local
 	scale: 1,
 	...(parent ? { parent: localId(parent) } : {})
 });
+
+function box(entity: string, label: string, dimensions: Vec3): LocalRow[] {
+	const geometry = localId('geometry');
+	const material = localId('material');
+	return [
+		{
+			id: geometry,
+			kind: 'geometry',
+			label: label + ' geometry',
+			enabled: true,
+			shape: { kind: 'box' },
+			bounds: { center: zero, size: dimensions }
+		},
+		{
+			id: material,
+			kind: 'material',
+			label: label + ' material',
+			enabled: true,
+			color: [0.75, 0.53, 0.27, 1],
+			roughness: 0.5,
+			emission: 0
+		},
+		{
+			id: localId('surface'),
+			kind: 'surface',
+			label: label + ' surface',
+			enabled: true,
+			entity: localId(entity),
+			geometry,
+			material,
+			dimensions,
+			visible: true,
+			castsShadow: true,
+			receivesShadow: true
+		}
+	];
+}
 
 export function action({
 	id,
@@ -60,19 +97,18 @@ export function action({
 	const socket = socketTools.find((tool) => tool.id === id);
 	if (socket) return socketAction(socket, scene, input.selected ?? [], placement);
 	let rows: LocalRow[];
-	let drawable: { id: string; size: Vec3 } | undefined;
 	switch (id) {
 		case 'add-transform':
 			rows = [entity('root', 'Transform')];
 			break;
 		case 'add-box':
-			rows = [entity('root', 'Box')];
-			drawable = { id: 'root', size: [1, 1, 1] };
+			rows = [entity('root', 'Box'), ...box('root', 'Box', [1, 1, 1])];
 			break;
 		case 'add-hinge':
 			rows = [
 				entity('root', 'Hinge'),
 				entity('panel', 'Panel', 'root', [-1, 0, 0]),
+				...box('panel', 'Panel', [2, 1.2, 0.12]),
 				{
 					id: localId('hinge'),
 					kind: 'joint',
@@ -104,7 +140,6 @@ export function action({
 					binding: { mode: 'live', target: localId('root'), property: localId('scale') }
 				}
 			];
-			drawable = { id: 'panel', size: [2, 1.2, 0.12] };
 			break;
 		default:
 			throw Error('Unknown scene tool.');
@@ -125,27 +160,5 @@ export function action({
 		},
 		limits
 	);
-	if (!drawable) return proposal;
-
-	const key = logicalKey(placement, localId(drawable.id));
-	const writes = proposal.changes.find(
-		(change) =>
-			change.kind === 'set' &&
-			change.at.fields[0] === 'key' &&
-			change.value.kind === 'str' &&
-			change.value.value === key
-	);
-	if (writes?.kind !== 'set') throw Error('The drawable has no compiled entity.');
-	const value = (field: string, literal: Literal): Change => ({
-		kind: 'set',
-		at: { handle: writes.at.handle, fields: [localId('draw'), localId(field)] },
-		value: literal
-	});
-	return {
-		changes: [
-			...proposal.changes,
-			value('enabled', { kind: 'bool', value: true }),
-			value('size', { kind: 'vec3', value: drawable.size })
-		]
-	};
+	return proposal;
 }

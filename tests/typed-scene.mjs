@@ -147,9 +147,9 @@ try {
 		.frameLocator('iframe[title="Scene tools"]')
 		.getByText(/Select siblings/)
 		.waitFor();
-	for (const [label, drawable] of [
-		['Add transform', false],
-		['Add box', true]
+	for (const [label, surfaceCount] of [
+		['Add transform', 0],
+		['Add box', 1]
 	]) {
 		stage = label + ' through the installed Scene Tools';
 		const draft = page.getByRole('dialog', { name: label });
@@ -157,7 +157,15 @@ try {
 		await draft.getByRole('button', { name: 'Apply changes' }).click();
 		await until(() => rows('entities').length === 1);
 		await draft.waitFor({ state: 'hidden' });
-		assert.equal(value(child(rows('entities')[0], 'draw'), 'enabled').Bool, drawable);
+		assert.equal(rows('surfaces').length, surfaceCount);
+		if (surfaceCount) {
+			const [surface] = rows('surfaces');
+			assert.equal(referenceTo(surface, 'entity'), rows('entities')[0].uuid);
+			assert.equal(referenceTo(surface, 'geometry'), rows('geometries')[0].uuid);
+			assert.equal(referenceTo(surface, 'material'), rows('materials')[0].uuid);
+			assert.equal(value(rows('geometries')[0], 'shape').Enum, 'box');
+			assert.deepEqual(value(surface, 'dimensions').Vec3, [1, 1, 1]);
+		}
 		await intent({ kind: 'undo' });
 		await until(() => rows('entities').length === 0);
 		proof.cases.push(stage);
@@ -204,11 +212,17 @@ try {
 	};
 	verifyLinks();
 	verifyBinding(1);
-	assert.equal(value(child(hinge, 'draw'), 'enabled').Bool, false);
-	assert.equal(value(child(panel, 'draw'), 'enabled').Bool, true);
+	const geometry = byName('geometries', 'Panel geometry');
+	const material = byName('materials', 'Panel material');
+	const surface = byName('surfaces', 'Panel surface');
+	assert.equal(rows('surfaces').length, 1);
+	assert.equal(referenceTo(surface, 'entity'), panel.uuid);
+	assert.deepEqual(value(surface, 'dimensions').Vec3, [2, 1.2, 0.12]);
 	await intent({ kind: 'undo' });
 	await until(() =>
-		['entities', 'joints', 'sockets', 'controls'].every((id) => rows(id).length === 0)
+		['entities', 'joints', 'sockets', 'controls', 'geometries', 'materials', 'surfaces'].every(
+			(id) => rows(id).length === 0
+		)
 	);
 	await intent({ kind: 'redo' });
 	await until(() => node(hinge.uuid) && node(socket.uuid));
@@ -223,12 +237,6 @@ try {
 	await preview(color, token, ([r, g, b]) => r > 60 && r > g + 15 && g > b + 12);
 
 	stage = 'scrub an inherited local rotation';
-	const geometry = await addRow('geometries', 'Panel geometry');
-	const material = await addRow('materials', 'Panel finish');
-	const surface = await addRow('surfaces', 'Panel surface');
-	await set(child(surface, 'entity'), { Reference: { uuid: panel.uuid } });
-	await set(child(surface, 'geometry'), { Reference: { uuid: geometry.uuid } });
-	await set(child(surface, 'material'), { Reference: { uuid: material.uuid } });
 	const light = await addRow('lights', 'Panel light');
 	await set(child(light, 'entity'), { Reference: { uuid: panel.uuid } });
 	await intent({ kind: 'patchMeta', node: light.node_id, patch: { enabled: false } });

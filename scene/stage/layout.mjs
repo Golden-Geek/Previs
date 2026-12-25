@@ -1,4 +1,4 @@
-import { capacity, namespace, settingsType, types } from './authored.mjs';
+import { capacity, geometryShapes, namespace, settingsType, types } from './authored.mjs';
 import { arrangementTools } from './arrange.ts';
 import { socketTools } from './sockets.ts';
 
@@ -10,22 +10,41 @@ const uniforms = [
 	['sky', ['world', 'background', 'top']],
 	['horizon', ['world', 'background', 'bottom']]
 ];
+const geometryField = (field) => ({
+	path: [field],
+	through: { collection: ['geometries'], link: ['geometry'] }
+});
 const columns = [
 	['origin', { kind: 'world-position' }],
 	['orientation', { kind: 'world-rotation' }],
 	['scale', { kind: 'world-scale' }],
-	['center', { kind: 'field', path: ['draw', 'center'] }],
-	['size', { kind: 'field', path: ['draw', 'size'] }],
-	['color', { kind: 'field', path: ['draw', 'color'] }]
+	['center', { kind: 'bounds-center' }],
+	['size', { kind: 'bounds-size' }],
+	[
+		'color',
+		{
+			kind: 'surface-field',
+			field: { path: ['color'], through: { collection: ['materials'], link: ['material'] } },
+			fallback: ['draw', 'color']
+		}
+	],
+	['shape', { kind: 'surface-choice', field: geometryField('shape'), keys: geometryShapes }],
+	['radius', { kind: 'surface-field', field: geometryField('radius') }],
+	['thickness', { kind: 'surface-field', field: geometryField('thickness') }]
 ];
 const instancesPerRow = 2;
 const parameters = 5 + uniforms.length;
+const radialSegments = 16;
+const hemisphereSteps = 4;
+const roundFaceSteps = 4;
+const quadVertices = 6;
 
 export const triangleProgram = {
 	shader: 'scene.wgsl',
 	capacity: capacity * instancesPerRow,
 	stride: columns.length * 16,
-	vertices: 36,
+	vertices:
+		Math.max(radialSegments * (2 * hemisphereSteps + 1), 6 * roundFaceSteps ** 2) * quadVertices,
 	parameters,
 	inputs: 1
 };
@@ -34,6 +53,10 @@ export function shaderLayout(source) {
 	const bindings = new Map([
 		['frameLanes', parameters + 2],
 		['instancesPerRow', instancesPerRow],
+		['radialSegments', radialSegments],
+		['hemisphereSteps', hemisphereSteps],
+		['roundFaceSteps', roundFaceSteps],
+		...geometryShapes.map((name, index) => ['shape_' + name, index + 1]),
 		...uniforms.map(([name], index) => ['uniform_' + name, 7 + index]),
 		...columns.map(([name], index) => ['column_' + name, index])
 	]);
@@ -65,7 +88,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.7',
+	version: '0.30.0-alpha.8',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -76,7 +99,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 10 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 11 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 1 }
 	],
 	permissions: [
@@ -157,6 +180,13 @@ export const definition = {
 						boundsCenter: ['draw', 'center'],
 						boundsSize: ['draw', 'size'],
 						drawable: ['draw', 'enabled']
+					},
+					surface: {
+						collection: ['surfaces'],
+						owner: ['entity'],
+						visible: ['visible'],
+						boundsCenter: geometryField('center'),
+						boundsSize: { path: ['dimensions'] }
 					},
 					camera: {
 						eye: ['camera', 'eye'],

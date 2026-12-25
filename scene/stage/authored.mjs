@@ -5,6 +5,18 @@ const zero = [0, 0, 0];
 export const capacity = 128;
 export const namespace = 'studio.previs';
 export const settingsType = namespace + ':scene-settings';
+export const geometryShapes = [
+	'box',
+	'sphere',
+	'cylinder',
+	'cone',
+	'capsule',
+	'plane',
+	'rounded',
+	'ring',
+	'beam',
+	'resource'
+];
 
 const field = (id, label, definition) => ({ id, label, help: '', required: true, definition });
 const parameter = (id, label, value, constraints = { policy: 'ClampAdapt' }) =>
@@ -125,7 +137,7 @@ function entities() {
 			...frame(),
 			point('pivot', 'Pivot'),
 			number('scale', 'Uniform scale', 1),
-			folder('draw', 'Surface', [
+			folder('draw', 'Inline surface', [
 				flag('enabled', 'Draw surface'),
 				point('center', 'Bounds center'),
 				point('size', 'Bounds size', [1, 1, 1]),
@@ -180,19 +192,8 @@ function sceneRecords() {
 			'Geometry',
 			[
 				point('center', 'Bounds center'),
-				point('size', 'Bounds size', [1, 1, 1]),
-				choice('shape', 'Shape', 'box', [
-					'box',
-					'sphere',
-					'cylinder',
-					'cone',
-					'capsule',
-					'plane',
-					'rounded',
-					'ring',
-					'beam',
-					'resource'
-				]),
+				point('size', 'Nominal dimensions', [1, 1, 1]),
+				choice('shape', 'Shape', 'box', geometryShapes),
 				number('radius', 'Corner radius'),
 				number('thickness', 'Wall thickness'),
 				point('start', 'Beam start'),
@@ -214,7 +215,7 @@ function sceneRecords() {
 		),
 		record(
 			'surfaces',
-			'Surface records',
+			'Surfaces',
 			[
 				reference('entity', 'Entity'),
 				reference('geometry', 'Geometry'),
