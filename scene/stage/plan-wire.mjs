@@ -1,14 +1,13 @@
-import { coreShapes } from '../planned-scene.ts';
+import { coreShapes, lengthUnits, operationsByScope } from '../planned-scene.ts';
 import {
 	countKinds,
 	maxRequestedCount,
 	planPermission,
-	planRecipePicker,
 	planScopes,
 	planService,
 	planningModes
 } from '../planning.ts';
-import { revisionFields, shotFramings } from '../revision.ts';
+import { modelFields, shotFramings } from '../revision.ts';
 
 export function generationService(
 	s,
@@ -21,7 +20,6 @@ export function generationService(
 		args,
 		proposal,
 		preflightResult,
-		menuResult,
 		staged,
 		reports
 	}
@@ -34,6 +32,10 @@ export function generationService(
 	const rotation = s.list(s.number(-360, 360), 3, 3);
 	const color = s.list(s.number(0, 1), 4, 4);
 	const size = s.list(s.number(0.001, 1e6), 3, 3);
+	const unit = s.enum(lengthUnits);
+	const distanceVector = record({ coordinates: s.list(s.number(-1e9, 1e9), 3, 3), unit });
+	const dimensions = record({ coordinates: s.list(s.number(0.001, 1e9), 3, 3), unit });
+	const thickness = record({ value: s.number(0.000001, 1e9), unit });
 	const count = s.integer(0, maxRequestedCount);
 	const requestedCount = s.integer(-1, maxRequestedCount);
 	const seconds = s.number(0, 3600);
@@ -43,12 +45,19 @@ export function generationService(
 		Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, s.list(value, 1)]));
 	const requiredRecord = (required, optional = {}) =>
 		record({ ...required, ...optionalLists(optional) });
-	const outlineShape = (shape) =>
+	const outlineShape = (shape, model = false) =>
 		shape({
 			summary: text,
 			items: s.list(
 				shape(
-					{ key: s.string(64), kind: s.string(64), label: s.string(128), description: text },
+					{
+						key: s.string(64),
+						kind: model
+							? s.enum([...new Set(Object.values(operationsByScope).flat())])
+							: s.string(64),
+						label: s.string(128),
+						description: text
+					},
 					{ option: s.string(64) }
 				),
 				32,
@@ -56,9 +65,41 @@ export function generationService(
 			)
 		});
 	const outline = outlineShape(record);
+	const outlineText = { label: s.string(128), description: text };
+	const outlineItem = { key: local, ...outlineText };
+	const outlineRoute = { ...outlineItem, option: local };
+	const modelOutline = record({
+		decision: variants('kind', [
+			[
+				'outline',
+				{
+					summary: s.string(4096),
+					items: s.list(
+						variants('action', [
+							['assembly', outlineItem],
+							['use-recipe', outlineRoute],
+							['background', outlineText],
+							['camera', outlineText],
+							['pose', outlineItem],
+							['revision', outlineItem],
+							['rebuild', outlineRoute]
+						]),
+						32,
+						1
+					)
+				}
+			],
+			['conflict', { reason: text }]
+		])
+	});
+	const finishedOutline = record(
+		{ interpretation: text, limitations: s.list(text, 8), operations: s.list(s.boolean(), 0) },
+		{ outline, blockingConflict: text }
+	);
 	const frame = { position, rotation };
 	const pose = s.enum(['position', 'rotation']);
 	const subject = s.string(96);
+	const cameraFollow = record({ source: s.enum(['alias', 'part']), target: subject });
 	const interval = { startS: seconds, endS: seconds };
 	const spatial = { subject, ...interval };
 	const checkKinds = [
@@ -94,98 +135,162 @@ export function generationService(
 		Object.assign({}, ...checkKinds.map(([, fields]) => fields))
 	);
 	const scale = s.number(0.001, 100);
-	const control = variants('property', [
-		['scale', { label, min: scale, max: scale }],
-		['position', { label, min: position, max: position }],
-		['pivot', { label, min: position, max: position }],
-		['rotation', { label, min: rotation, max: rotation }]
-	]);
-	const part = (shape) =>
+	const control = (model) =>
+		variants('property', [
+			['scale', { label, min: scale, max: scale, ...(model ? { initial: s.list(scale, 1) } : {}) }],
+			['position', { label, min: position, max: position }],
+			['pivot', { label, min: position, max: position }],
+			['rotation', { label, min: rotation, max: rotation }]
+		]);
+	const part = (shape, model) =>
 		shape(
-			{ id: local, label, ...frame, shape: s.enum(coreShapes), size, color },
+			{
+				id: local,
+				...(model ? { partLabel: label } : { label }),
+				position: model ? distanceVector : position,
+				rotation,
+				shape: s.enum(coreShapes),
+				size: model ? dimensions : size,
+				color
+			},
 			{
 				parent: local,
-				pivot: position,
-				scale,
-				controls: s.list(control, 4),
-				motion: record({
-					property: pose,
-					startS: seconds,
-					endS: seconds,
-					from: position,
-					to: position
-				})
+				pivot: model ? distanceVector : position,
+				...(model ? {} : { scale }),
+				wallThickness: model ? thickness : s.number(0.000001, 1e6),
+				controls: s.list(control(model), 4),
+				motion: model
+					? variants('channel', [
+							['position', { ...interval, from: distanceVector, to: distanceVector }],
+							['rotation', { ...interval, from: position, to: position }]
+						])
+					: record({ property: pose, ...interval, from: position, to: position })
 			}
 		);
 	const endpoint = [
 		['vector', { value: position }],
 		['number', { value: s.number(-1e6, 1e6) }]
 	];
+	const setValues = [
+		...endpoint,
+		['color', { value: color }],
+		['enabled', { value: s.boolean() }],
+		['framing', { value: s.enum(shotFramings) }]
+	];
+	const trackEndpoint = { end: s.enum(['from', 'to']), value: variants('type', endpoint) };
+	const otherEdits = [
+		['attach', { parent: local }],
+		['detach', {}],
+		['remove', {}],
+		['add-track', { label, property: pose, ...interval, from: position, to: position }]
+	];
+	const setEdits = setValues.map(([kind, { value }]) => [
+		`set-${kind}`,
+		{ field: s.enum(modelFields(kind, false)), value }
+	]);
 	const revision = (model) => ({
 		key: local,
 		target: local,
 		edit: variants('action', [
-			[
-				'set',
-				{
-					field: model ? s.enum(revisionFields) : local,
-					value: variants('type', [
-						...endpoint,
-						['color', { value: color }],
-						['enabled', { value: s.boolean() }],
-						['framing', { value: s.enum(shotFramings) }]
-					])
-				}
-			],
-			['attach', { parent: local }],
-			['detach', {}],
-			['remove', {}],
-			['track-endpoint', { end: s.enum(['from', 'to']), value: variants('type', endpoint) }],
-			['add-track', { label, property: pose, ...interval, from: position, to: position }]
+			...(model
+				? setEdits
+				: [
+						['set', { field: local, value: variants('type', setValues) }],
+						['track-endpoint', trackEndpoint]
+					]),
+			...otherEdits
 		])
 	});
 	const draftShape = (model) => {
 		const shape = model ? requiredRecord : record;
-		const lens = { eye: position, target: position, fov };
-		const cuts = { cuts: s.list(record({ atS: seconds, ...lens }), 8, 1) };
+		const counts = s.list(shape({ of: s.enum(countKinds), count }, { excerpt: s.string(256) }), 3);
+		const lens = model
+			? { eye: distanceVector, aim: distanceVector, fov }
+			: { eye: position, target: position, fov };
+		const cut = record({ atS: seconds, ...lens });
+		const gradient = { top: color, bottom: color };
 		const assembly = [
 			'assembly',
-			{ key: local, label, ...frame, parts: s.list(part(shape), 32, 1) },
-			{ repeat: record({ count: s.integer(1, 64), step: position }) }
+			{
+				key: local,
+				...(model ? { assemblyLabel: label } : { label }),
+				...(model
+					? {
+							assemblyPlacement: variants('frame', [
+								['world', {}],
+								['assembly-local', { position: distanceVector, rotation }],
+								['world-with-origin', { position: distanceVector, rotation }]
+							])
+						}
+					: frame),
+				parts: s.list(part(shape, model), 32, 1)
+			},
+			{
+				[model ? 'copies' : 'repeat']: record({
+					count: s.integer(1, 64),
+					step: model ? distanceVector : position
+				})
+			}
+		];
+		const operations = [
+			model ? ['assembly', { ...assembly[1], ...optionalLists(assembly[2]) }] : assembly,
+			['use-recipe', { key: local, alias: local, ...frame, args }],
+			['pose', { target: local, property: pose, value: position }],
+			...(model
+				? []
+				: [
+						['background', {}, gradient],
+						['camera', {}, { ...lens, cuts: s.list(cut, 8, 1), follow: cameraFollow }]
+					]),
+			['revision', revision(model)],
+			...(model ? [['track-endpoint', { key: local, target: local, ...trackEndpoint }]] : []),
+			['rebuild', { key: local, target: local }]
 		];
 		return shape(
 			{
 				interpretation: text,
 				limitations: s.list(text, 8),
-				operations: s.list(
-					variants('kind', [
-						model ? ['assembly', { ...assembly[1], ...optionalLists(assembly[2]) }] : assembly,
-						['use-recipe', { key: local, alias: local, ...frame, args }],
-						['pose', { target: local, property: pose, value: position }],
-						['background', { top: color, bottom: color }],
-						model ? ['camera', { ...lens, ...optionalLists(cuts) }] : ['camera', lens, cuts],
-						['revision', revision(model)],
-						['rebuild', { key: local, target: local }]
-					]),
-					32
-				)
+				...(model
+					? {
+							authoring: variants('kind', [
+								['scene', { operations: s.list(variants('action', operations), 32, 1) }],
+								['settings-only', {}]
+							]),
+							counts,
+							backgroundGradient: s.list(requiredRecord({}, gradient), 1),
+							cameraView: s.list(
+								requiredRecord({ timelineCuts: s.list(cut, 8) }, { ...lens, follow: cameraFollow }),
+								1
+							)
+						}
+					: { operations: s.list(variants('kind', operations), 32) })
 			},
 			{
-				...(model ? {} : { checks: s.list(capturedCheck, 24) }),
-				inferredCounts: s.list(record({ of: s.enum(countKinds), count }), 3),
-				outline: outlineShape(shape)
+				...(model ? {} : { checks: s.list(capturedCheck, 24), counts }),
+				outline: outlineShape(shape, model)
 			}
 		);
 	};
 	const draft = draftShape(false);
-	const modelDraft = s.record([...draftShape(true).fields, s.field('checks', s.list(checks, 24))]);
+	const finishedDraft = s.record([...draft.fields, s.field('blockingConflict', text, false)]);
+	const modelDraft = s.record([
+		...draftShape(true).fields,
+		s.field('blockingConflict', s.list(text, 1)),
+		s.field('reviewChecks', s.list(checks, 24))
+	]);
 	const repairKeys = ['interpretation', 'limitations', 'operations'];
-	const modelRepair = s.record(modelDraft.fields.filter(({ name }) => repairKeys.includes(name)));
+	const modelRepair = s.record(
+		modelDraft.fields.filter(({ name }) =>
+			['interpretation', 'limitations', 'authoring', 'backgroundGradient', 'cameraView'].includes(
+				name
+			)
+		)
+	);
 	const repairDraft = s.record(draft.fields.filter(({ name }) => name !== 'outline'));
 	const finishedRepair = s.record(draft.fields.filter(({ name }) => repairKeys.includes(name)));
 	const id = s.string(64);
 	const context = record({
-		checks: s.list(record({ check: capturedCheck, subjects: s.list(id, 64) }), 24),
+		checks: s.list(record({ check: capturedCheck, subjects: s.list(id, 64) }), 32),
 		counts: s.list(record({ of: s.enum(countKinds), count }), 3),
 		subjectGroups: s.list(s.list(id, 64), 32),
 		instances: s.list(id, 4096),
@@ -218,17 +323,11 @@ export function generationService(
 		},
 		{ inspectionContext: repairContext }
 	);
-	const source = s.enum(['user', 'default']);
 	const intent = record({
 		brief: s.string(4000),
 		scope: s.enum(planScopes.filter((scope) => scope !== 'auto')),
-		scopeSource: source,
 		counts: s.list(record({ of: s.enum(countKinds), count, source: s.enum(['user']) }), 3),
-		still: s.boolean(),
-		editable: text,
-		cameraGoal: text,
-		exclusions: text,
-		sources: record({ still: source, editable: source, cameraGoal: source, exclusions: source })
+		still: s.boolean()
 	});
 	const request = record(
 		{
@@ -236,18 +335,16 @@ export function generationService(
 			intent,
 			stage: s.enum(['draft', 'outline', 'expand']),
 			choices: s.list(record({ alias: local, recipe: recipeRoute }, { origin: id }), 8),
-			replacement: s.list(s.string(64), 4096),
 			cueTimes: s.list(seconds, 1024),
+			hasCameraClips: s.boolean(),
 			prompt
 		},
 		{
 			requiredRecipe: local,
 			outline,
 			repair: record({ draft: repairDraft, keys: s.list(id, 32, 1) }),
-			trackFormats: s.list(
-				record({ alias: local, channel: s.enum(['vector', 'rotation', 'number']), unit: local }),
-				32
-			)
+			revisionTargets: s.list(local, 32),
+			trackTargets: s.list(local, 32)
 		}
 	);
 	const capture = record(
@@ -287,8 +384,15 @@ export function generationService(
 		cancellation: 'cancel',
 		methods
 	});
-	const pickerRequest = record({ settings: s.string(64), recipe: s.string(256) });
 	const observationInput = record({ context, observations: staged });
+	const path = s.list(s.string(64), 12, 1);
+	const finishConstraints = s.list(
+		variants('kind', [
+			['choices', { path, allow: s.list(s.string(64), 64, 1) }],
+			['max-items', { path, max: s.integer(0, 256) }]
+		]),
+		16
+	);
 	const inspection = record(
 		{ context },
 		{
@@ -301,19 +405,6 @@ export function generationService(
 		s.field('outline', outline, false),
 		s.field('inspection', inspection, false)
 	]);
-	const selection = record({
-		entries: s.list(
-			record({
-				group: local,
-				id: local,
-				option: s.string(256),
-				args,
-				context: args
-			}),
-			1,
-			1
-		)
-	});
 	return [
 		service(planService, [
 			method('preflight', capture, preflightResult(request)),
@@ -322,28 +413,19 @@ export function generationService(
 				request,
 				record(
 					{ input: prompt, instructions: s.string(8192) },
-					{ finishMethod: s.enum(['finish-repair']) }
+					{ finishMethod: s.enum(['finish-repair', 'finish-outline']), finishConstraints }
 				)
 			),
-			method('finish', modelDraft, draft),
+			method('finish', modelDraft, finishedDraft),
+			method('finish-outline', modelOutline, finishedOutline),
 			method('finish-repair', modelRepair, finishedRepair),
-			method('compose-generation', record({ request, result: draft }), generationProposal),
+			method('compose-generation', record({ request, result: finishedDraft }), generationProposal),
 			method(
 				'inspect-generation',
 				observationInput,
 				record({ diagnostics: s.list(reports(['info', 'warning', 'error'], true), 256) })
 			),
 			method('refine-generation', observationInput, record({ timesNs: s.list(s.string(20), 256) }))
-		]),
-		service(planRecipePicker, [
-			method('recipe-menu', snapshot, menuResult),
-			method(
-				'preflight',
-				record({ snapshot, input: selection }),
-				preflightResult(pickerRequest),
-				'scene-recipe-preflight'
-			),
-			method('choose-recipe', pickerRequest, proposal)
 		])
 	];
 }

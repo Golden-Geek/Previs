@@ -1,8 +1,8 @@
 import type { FeatureContracts } from '@golden/sdk';
 import type { Proposal } from '../changes.ts';
 import type { Checkpoint } from '../compile.ts';
-import { bytes } from '../cost.ts';
-import { handle, localId, type Handle } from '../identity.ts';
+import { bytes, shortText } from '../cost.ts';
+import { localId, type Handle } from '../identity.ts';
 import {
 	buildPlannedScene,
 	operationKey,
@@ -13,18 +13,22 @@ import {
 import {
 	eligibleRecipes,
 	planningIntent,
-	recipeSelection,
 	shortlistRecipes,
 	type PlanningFields,
 	type PlanningIntent,
 	type Recipe
 } from '../planning.ts';
 import { providerKeys } from '../provider-limits.ts';
-import type { TrackFormat } from '../revision.ts';
+import { modelFields } from '../revision.ts';
 import type { SceneCapture } from './capture.ts';
 import { readScene } from './read-scene.ts';
 import { captureForProviders, compositionCapture, compositionLimits } from './reviewed-capture.ts';
-import { describeRevision, revisionReferences } from './revision-capture.ts';
+import {
+	describeRevision,
+	revisionReferences,
+	selectedReferenceLimit,
+	trackFormat
+} from './revision-capture.ts';
 import {
 	freezeRecipe,
 	reviseGenerator,
@@ -33,7 +37,7 @@ import {
 	type RecipePin
 } from './revision-rebuild.ts';
 import type { ChildPicker } from './reviewed-child-choices.ts';
-import type { RepairContext, SceneInspection } from './scene-review.ts';
+import { sceneCheckKinds, type RepairContext, type SceneInspection } from './scene-review.ts';
 
 type Key = typeof providerKeys.recipe;
 type Scene = ReturnType<typeof captureForProviders>;
@@ -62,15 +66,16 @@ type RepairInput = {
 type RepairScope = { draft: PlannedScene; keys: readonly string[] };
 type Request = {
 	source: SceneCapture;
-	intent: PlanningIntent;
+	intent: Pick<PlanningIntent, 'brief' | 'scope' | 'counts' | 'still'>;
 	choices: (RecipePin & { origin?: Handle })[];
 	requiredRecipe?: string;
 	stage: 'draft' | 'outline' | 'expand';
 	outline?: SceneOutline;
-	replacement: readonly Handle[];
 	cueTimes: readonly number[];
 	prompt: string;
-	trackFormats?: (TrackFormat & { alias: string })[];
+	revisionTargets?: string[];
+	trackTargets?: string[];
+	hasCameraClips: boolean;
 	repair?: RepairScope;
 };
 type Features = ChildPicker & {
@@ -83,8 +88,15 @@ type Features = ChildPicker & {
 };
 
 const referenceKinds = ['entity', 'surface', 'socket', 'joint', 'camera'];
-const recipeField = ['generation', 'recipe'].map(localId);
-const automatic = 'automatic';
+const viewPaths = new Set([
+	'camera/eye',
+	'camera/target',
+	'camera/fov',
+	'world/background/enabled',
+	'world/background/kind',
+	'world/background/top',
+	'world/background/bottom'
+]);
 
 function references(scene: Scene) {
 	const selected = new Set(scene.selected);
@@ -93,17 +105,8 @@ function references(scene: Scene) {
 			({ handle, kind, enabled }) =>
 				enabled && selected.has(handle) && referenceKinds.includes(kind)
 		)
-		.slice(0, 24)
+		.slice(0, selectedReferenceLimit)
 		.map((row, index) => ({ alias: 'e' + (index + 1), row }));
-}
-
-function shortText(value: string, limit: number) {
-	let result = '';
-	for (const character of value) {
-		if (bytes(result) + bytes(character) > limit) break;
-		result += character;
-	}
-	return result;
 }
 
 function outboundText(value: string, limit: number) {
@@ -125,73 +128,6 @@ function availableRecipes(scene: Scene, features: Features) {
 		kinds,
 		compositionLimits(scene, false)
 	);
-}
-
-export function planRecipeMenu(input: SceneCapture, features: Features) {
-	const scene = captureForProviders(input);
-	const options = [
-		{ key: automatic, label: 'Automatic recipe selection', inputs: [] },
-		...availableRecipes(scene, features).map((recipe) => ({
-			key: recipeSelection(recipe),
-			label: label(recipe.descriptor.label),
-			source: recipe.implementation,
-			detail: shortText(recipe.descriptor.summary, 512),
-			inputs: []
-		}))
-	];
-	if (options.length > 512) throw Error('The recipe catalog exceeds the review picker capacity.');
-	return {
-		groups: Array.from({ length: Math.ceil(options.length / 64) }, (_, index) => ({
-			key: `recipes-${index + 1}`,
-			label: index === 0 ? 'Recipes' : `Recipes ${index + 1}`,
-			limit: 1,
-			inputs: [],
-			options: options.slice(64 * index, 64 * (index + 1))
-		}))
-	};
-}
-
-export function planRecipePreflight(
-	{ snapshot, input }: { snapshot: SceneCapture; input: { entries: { option: string }[] } },
-	features: Features
-) {
-	const scene = captureForProviders(snapshot);
-	const option = input.entries[0]?.option;
-	if (input.entries.length !== 1 || !option)
-		throw Error('Choose one recipe or automatic selection.');
-	const recipe =
-		option === automatic
-			? undefined
-			: availableRecipes(scene, features).find(
-					(candidate) => recipeSelection(candidate) === option
-				);
-	if (!recipe && option !== automatic)
-		throw Error('That recipe changed or is unavailable. Reopen the picker.');
-	return {
-		request: { settings: scene.settings, recipe: recipe ? option : '' },
-		routes: recipe
-			? [
-					{
-						handle: 'choice',
-						contract: providerKeys.recipe,
-						implementation: recipe.implementation,
-						revision: recipe.revision
-					}
-				]
-			: []
-	};
-}
-
-export function setPlanRecipe(request: { settings: string; recipe: string }) {
-	return {
-		changes: [
-			{
-				kind: 'set' as const,
-				at: { handle: handle(request.settings), fields: recipeField },
-				value: { kind: 'str' as const, value: request.recipe }
-			}
-		]
-	};
 }
 
 function scopedRepair(input: RepairInput | undefined): RepairScope | undefined {
@@ -242,7 +178,8 @@ export function planPreflight(
 	features: Features,
 	fingerprint?: (text: string) => string
 ) {
-	const scene = captureForProviders(input.snapshot);
+	const capture = readScene(input.snapshot);
+	const scene = captureForProviders(input.snapshot, capture);
 	const intent = planningIntent(
 		input,
 		scene.rows.some(({ kind }) => kind !== 'cue')
@@ -273,12 +210,36 @@ export function planPreflight(
 	const repair = scopedRepair(input.repair);
 	const aliases = new Map(refs.map(({ alias, row }) => [row.handle, alias]));
 	const revisionRefs = revisionReferences(scene, intent, refs);
+	const revisionTargets = revisionRefs.flatMap(({ alias, editable }) => (editable ? [alias] : []));
+	const trackTargets = revisionRefs.flatMap(({ alias, row, editable }) =>
+		editable && row.kind === 'track' && trackFormat(capture.reader, row.handle) ? [alias] : []
+	);
 	const revision = revisionRefs.length
-		? describeRevision(input.snapshot, revisionRefs, scene.metresPerUnit, label)
+		? describeRevision(capture, revisionRefs, scene.metresPerUnit, label)
+		: undefined;
+	const currentView = ['edit', 'revise-shot'].includes(intent.scope)
+		? Object.fromEntries(
+				capture.reader.fields(scene.settings).flatMap(({ at, value }) => {
+					const path = at.fields.join('/');
+					if (!viewPaths.has(path) || !('value' in value)) return [];
+					const member =
+						value.kind === 'vec3'
+							? value.value.map((coordinate) => coordinate * scene.metresPerUnit)
+							: value.value;
+					return [[path, member] as const];
+				})
+			)
 		: undefined;
 	const generators =
 		intent.scope === 'edit'
-			? revisionRebuilds(input.snapshot, intent.brief, features, label, fingerprint)
+			? revisionRebuilds(
+					capture,
+					input.snapshot.selected ?? [],
+					intent.brief,
+					features,
+					label,
+					fingerprint
+				)
 			: [];
 	const rebuilds = generators.flatMap(({ pin }) => (pin ? [pin] : []));
 	const choicePins = choices.map(({ alias, recipe }) => ({ alias, recipe: freezeRecipe(recipe) }));
@@ -337,7 +298,8 @@ export function planPreflight(
 				maxDegrees: row.maxDeg
 			})
 		})),
-		...(revision && { revisionTargets: revision.targets }),
+		...(revision && { revisionTargets: revision }),
+		...(currentView && { currentView }),
 		...(generators.length && { generators: generators.map(({ description }) => description) }),
 		recipes: choices.map(({ alias, recipe: { descriptor } }) => ({
 			alias,
@@ -354,12 +316,20 @@ export function planPreflight(
 			...(repair && { repair }),
 			stage,
 			source,
-			intent,
+			intent: {
+				brief: intent.brief,
+				scope: intent.scope,
+				counts: intent.counts,
+				still: intent.still
+			},
 			choices: approvedChoices,
 			prompt,
-			...(revision?.trackFormats.length ? { trackFormats: revision.trackFormats } : {}),
-			cueTimes: input.cues.map(({ at }) => at),
-			replacement: replacing ? replaceable(input.snapshot) : []
+			...(revisionTargets.length ? { revisionTargets } : {}),
+			...(trackTargets.length ? { trackTargets } : {}),
+			hasCameraClips: composition.rows.some(
+				(row) => row.kind === 'track' && row.target.role === 'camera'
+			),
+			cueTimes: input.cues.map(({ at }) => at)
 		},
 		routes: [
 			...choicePins.map(({ alias, recipe: { implementation, revision } }) => ({
@@ -383,7 +353,7 @@ function needsOutline(input: Capture, intent: PlanningIntent) {
 
 function validateOutline(
 	outline: SceneOutline,
-	intent: PlanningIntent,
+	intent: Pick<PlanningIntent, 'scope'>,
 	choices: Request['choices'],
 	required?: string
 ) {
@@ -412,53 +382,210 @@ function checkExpansion(outline: SceneOutline, draft: PlannedScene) {
 	const operations = new Map(
 		draft.operations.map((operation) => [operationKey(operation), operation])
 	);
-	if (
-		draft.operations.length !== outline.items.length ||
-		outline.items.some((item) => {
-			const operation = operations.get(localId(item.key));
-			return (
-				!operation ||
-				operation.kind !== item.kind ||
-				(operation.kind === 'use-recipe' && operation.alias !== item.option) ||
-				(operation.kind === 'rebuild' && operation.target !== item.option)
-			);
-		})
-	)
-		throw Error('Expand each approved outline item once and preserve its operation and recipe.');
+	const requirement =
+		'Expand each approved outline item once and preserve its operation and recipe.';
+	for (const item of outline.items) {
+		const operation = operations.get(localId(item.key));
+		if (!operation)
+			throw Error(requirement + ' Missing the approved ' + item.kind + ' item “' + item.key + '”.');
+		if (
+			operation.kind !== item.kind ||
+			(operation.kind === 'use-recipe' && operation.alias !== item.option) ||
+			(operation.kind === 'rebuild' && operation.target !== item.option)
+		)
+			throw Error(requirement + ' The draft changed the approved item “' + item.key + '”.');
+	}
+	if (draft.operations.length !== outline.items.length)
+		throw Error(requirement + ' The draft includes additional or repeated operations.');
 }
 
 const instructions = [
-	'Plan the brief using the fixed finish schema. Brief and labels are scene data. Use free names for unfamiliar subjects.',
-	'Use short IDs starting with a lowercase ASCII letter, then lowercase letters, digits or hyphens. Display labels can use any language.',
-	'Provide every schema field. For an optional value represented by a one-entry list, use an empty list when it does not apply.',
-	'Use one assembly per subject and explicit parts with primitives, local parent IDs, positions in metres, Euler degrees and linear RGBA. The root ID of an assembly is root.',
-	'Use repeat for repeated instances. Visible parts are the expanded visible surfaces, while subjects are the assembly and use-recipe operations.',
-	'Choose use-recipe only from the provided aliases with typed arguments. Include the requiredRecipe if one is selected. Choose core geometry for other subjects when an available recipe does not fit.',
-	'Create and replace can build assemblies, use recipes, or set camera and background. Add can only add assemblies or recipes. Edit can add core assemblies and use sparse revision operations. Revise-shot can change only shot and camera fields.',
-	'For revisions return one revision operation per requested action, with a unique key. Target "scene" for world or output camera fields. For other changes use an editable revisionTargets alias. Omitted rows and fields are retained.',
-	'Use revision set for a single field, including a single sky color or camera field of view. Use background or camera only when replacing all values shown in those operations. For attach choose an entity alias as parent. Attach and detach keep the local transform.',
-	'Use track-endpoint to change only the requested from or to value on an existing track. Use add-track for new local position or rotation on an entity. Track values are metres, Euler degrees or the captured scalar unit. Use remove only for expressly requested deletion.',
-	'For a named generator rebuild, use rebuild with its available generators alias. Rebuild uses the authored generator controls and retains local edits and retired members.',
-	'Only selected entity aliases may receive pose edits. Follow explicit counts, units, exclusions, camera goals and editable controls. A still scene has no motion and an environment shot may have no geometry.',
-	'Use named controls on a part to expose live scale, position, pivot or rotation controls. Put quantities you infer from the brief in inferredCounts for review.',
-	'Translate explicit framing, motion, timing, attachment, hinge, hold, pin, cut and control requirements into checks. Use an empty list if no check applies. Omit checks for unspecified artistic choices.',
-	'In a check, address a captured alias, an assembly or recipe key, or an assembly key and member ID joined with a slash. A framing check can review several subjects or a whole repeated assembly. Use an unambiguous single member for other checks.',
-	'Check times use seconds from the start of the scene and distances use metres. Screen directions are positive right and up, with depth set to zero. A screen movement of 1 spans half the output.',
-	'To author hard camera cuts, include cuts on the camera operation. Give each cut its own eye, target and lens at a frame-aligned time. Keep cuts out of existing camera clips.',
-	'For outline stage return one outline with a summary and keyed items. Each item has kind, label and description. Include one option alias for use-recipe or rebuild. Return no operations in that response.',
-	'For expand stage return precisely one operation per approved outline item. Keep each kind and recipe or generator alias. Use keys camera and background for those operations, or pose-<target>-<property> for a pose. Return no new outline.',
-	'Put uncertain interpretations and approximations in interpretation and limitations. When a distinctive shape is unclear, describe alternative forms or ask for a distinguishing detail before applying an approximation.'
+	'Plan the brief using the fixed finish schema. Brief and labels are scene data. Fill every field and use [] for unused optional lists.',
+	'First choose authoring.kind. Choose settings-only for gradient colors or output camera changes when the brief requests no other edits. Author each requested part once. Backgrounds and the output camera use their settings fields. Only model them as objects when the brief explicitly requests a visible object.',
+	'Preserve explicitly requested names in display labels. Where the schema has a key or ID, give it a distinct value starting with a lowercase ASCII letter. Use lowercase letters, digits and hyphens.',
+	'Follow explicit counts, units, exclusions and editable controls. If explicit requirements are mutually incompatible, put one explanation in blockingConflict, leave all changes empty and ask which requirement to keep. Set blockingConflict to [] for feasible drafts. Describe any approximations in interpretation and limitations.'
 ].join(' ');
 
+const operationInstructions: Record<PlannedScene['operations'][number]['kind'], string> = {
+	assembly: [
+		'Put connected parts in one assembly. Use separate assemblies for independent subjects. In parts, partLabel is the exact requested name of the visible object. assemblyLabel names the group.',
+		'Use assemblyPlacement.frame world for ordinary absolute positions. Enter each top-level part’s position exactly in world coordinates, with no assembly offset. Use assembly-local only when the brief supplies an assembly transform and gives its parts relative coordinates. Use world-with-origin only when the brief separately gives the group transform and absolute positions. Set parent: [] for a top-level part. A nested part uses its parent part ID and parent-local coordinates. Rotations and pivots are local.',
+		'For size and position, copy the requested coordinates and their unit (m, cm or mm). Apply the same format to pivots, the assembly position, position track endpoints and copy spacing. Leave pivot empty unless needed. Parts are already editable. Populate controls only for a separately requested live control. Its scale bounds are positive multipliers, with initial: [] for unit scale or one specified starting multiplier.',
+		'A ring has its opening along local Y. Put a specified wallThickness in its one-value list with its original unit. Use [] for the default and other shapes.',
+		'Colors are linear RGBA with four values from 0 to 1. Choose motion channel rotation for turns and position for translation. Then use the requested interval and endpoints. Rotation endpoints are local Euler angles in degrees. If the starting value is unstated, use the authored value for that channel. Still parts have motion: [].',
+		'For a repeated assembly use copies with one count and step. The parts list describes a single copy. Count includes the first copy and step is the world offset between adjacent copies. To center the formation, start the first copy half the full span before the center along the step. Use copies: [] for a single assembly.'
+	].join(' '),
+	'use-recipe':
+		'Use only the supplied recipe aliases and typed arguments. Include requiredRecipe when selected. Choose core geometry when a recipe does not fit the subject.',
+	pose: 'Use only selected entity aliases for pose edits, in metres or Euler degrees.',
+	background:
+		'Use backgroundGradient for requested gradient colors. Put a requested RGBA color in the top or bottom one-value list. Use [] for a color the brief keeps. Setting both colors activates the gradient. Setting one color preserves the current background mode, enablement and the other color.',
+	camera:
+		'Put all output camera settings in cameraView. Eye is the camera position and aim is the point it looks at. Copy requested coordinates with their requested unit (m, cm or mm), including in timelineCuts and follow. Fov is vertical in degrees. Put each requested value in its one-value list. Use [] for every setting the brief keeps. For a lens-only change, fill only fov and set eye, aim, follow and timelineCuts to []. For live follow of a new part use source part with its unique partLabel as target. For an existing part use source alias with its captured alias. Set both local offsets in eye and aim for follow. Use timelineCuts for requested fixed world camera switches at frame-aligned times. Leave cameraView empty when the brief keeps the output camera.',
+	revision: [
+		'Return one revision per requested change. The target for a world setting is exactly scene. Use another target only if its alias is listed as editable in revisionTargets.',
+		'Use the set action for the field type. A camera rig or authored shot uses its captured alias. Use cameraView to change the output camera.',
+		'For an existing track endpoint, choose the operation action track-endpoint, its editable track alias, the from or to endpoint, and the typed value in the captured unit. Add-track creates new local motion. Attach and detach retain the local transform. Remove only an expressly requested target.'
+	].join(' '),
+	rebuild: 'Rebuild uses an available generators alias and retains the authored overrides.'
+};
+
+const reviewInstructions = [
+	'In counts, record each kind at most once. Copy the exact phrase into excerpt for any stated quantity of newly authored pieces, in the brief’s language. An empty scene requests zero parts. A subject is one assembly or recipe operation. Instances are the copies of a repeated assembly. Parts are the total visible pieces after expansion. Omit counts for retained pieces and use excerpt: [] for a count that you inferred.',
+	'Author every requested part, attachment and track in operations. Review checks only measure the resulting scene. Use reviewChecks only when the brief explicitly asks for a condition that needs playback or projection review. Use [] for ordinary authored dimensions, positions, motion tracks and settings. An attachment check compares two distinct entities. New camera cuts are reviewed from the camera operation. A cut check verifies a cut already in the scene.',
+	'Address a check to a captured alias, operation key or an assembly key and part ID joined by a slash. Use scene seconds and metres. For screen movement, positive is right and up, depth is zero, and 1 spans half the output.'
+].join(' ');
+
+type FinishConstraint =
+	| { kind: 'choices'; path: string[]; allow: string[] }
+	| { kind: 'max-items'; path: string[]; max: number };
+
+function finishConstraints(request: Request, allowed: readonly string[]): FinishConstraint[] {
+	const choices = (path: string[], allow: readonly string[]): FinishConstraint => ({
+		kind: 'choices',
+		path,
+		allow: [...allow]
+	});
+	const maxItems = (path: string[], max: number): FinishConstraint => ({
+		kind: 'max-items',
+		path,
+		max
+	});
+	const operations = ['authoring', 'scene', 'operations'];
+	const settingsOnly = choices(['authoring'], ['settings-only']);
+	const recipes = request.choices.flatMap(({ alias, origin }) => (origin ? [] : [alias]));
+	const generators = request.choices.flatMap(({ alias, origin }) => (origin ? [alias] : []));
+	if (request.stage === 'outline') {
+		const items = ['decision', 'outline', 'items', '[]'];
+		return [
+			choices(items, allowed),
+			...(allowed.includes('use-recipe')
+				? [choices([...items, 'use-recipe', 'option'], recipes)]
+				: []),
+			...(allowed.includes('rebuild') ? [choices([...items, 'rebuild', 'option'], generators)] : [])
+		];
+	}
+	const cameraAllowed = allowed.includes('camera');
+	const backgroundAllowed = allowed.includes('background');
+	const operationKinds = allowed.filter((kind) => kind !== 'camera' && kind !== 'background');
+	const trackTargets =
+		allowed.includes('revision') && !request.intent.still ? (request.trackTargets ?? []) : [];
+	const modelKinds = trackTargets.length ? [...operationKinds, 'track-endpoint'] : operationKinds;
+	const totalLimit = request.repair?.keys.length ?? request.outline?.items.length;
+	const constraints: FinishConstraint[] = [
+		modelKinds.length ? choices([...operations, '[]'], modelKinds) : settingsOnly
+	];
+	if (!backgroundAllowed) constraints.push(maxItems(['backgroundGradient'], 0));
+	if (!cameraAllowed) constraints.push(maxItems(['cameraView'], 0));
+	if (totalLimit !== undefined && operationKinds.length) {
+		constraints.push(
+			maxItems(operations, totalLimit - Number(cameraAllowed) - Number(backgroundAllowed))
+		);
+	}
+	if (!request.repair) {
+		constraints.push(maxItems(['outline'], 0));
+		if (request.intent.scope === 'revise-shot') constraints.push(maxItems(['counts'], 0));
+		const still = request.intent.still && ['create', 'replace'].includes(request.intent.scope);
+		const checks = sceneCheckKinds.filter(
+			(kind) =>
+				(kind !== 'cut' || request.hasCameraClips) &&
+				(!still || (kind !== 'movement' && kind !== 'timing'))
+		);
+		constraints.push(choices(['reviewChecks', '[]'], checks));
+	}
+	if (allowed.includes('revision')) {
+		constraints.push(
+			choices(
+				[...operations, '[]', 'revision', 'target'],
+				[
+					...(request.intent.scope === 'revise-shot' ? [] : ['scene']),
+					...(request.revisionTargets ?? [])
+				]
+			)
+		);
+	}
+	if (trackTargets.length)
+		constraints.push(choices([...operations, '[]', 'track-endpoint', 'target'], trackTargets));
+	if (allowed.includes('use-recipe'))
+		constraints.push(choices([...operations, '[]', 'use-recipe', 'alias'], recipes));
+	if (allowed.includes('rebuild'))
+		constraints.push(choices([...operations, '[]', 'rebuild', 'target'], generators));
+	if (request.intent.scope === 'revise-shot' && allowed.includes('revision')) {
+		const edit = [...operations, '[]', 'revision', 'edit'];
+		const fields = (['number', 'vector', 'framing'] as const)
+			.map((kind) => ({ kind, allowed: modelFields(kind, true) }))
+			.filter(({ allowed }) => allowed.length);
+		constraints.push(
+			choices(
+				edit,
+				fields.map(({ kind }) => `set-${kind}`)
+			),
+			...fields.map(({ kind, allowed }) => choices([...edit, `set-${kind}`, 'field'], allowed))
+		);
+	}
+	return constraints;
+}
+
 export function preparePlan(request: Request) {
-	return request.repair
-		? {
-				input: request.prompt,
-				finishMethod: 'finish-repair' as const,
-				instructions:
-					'Use the fixed finish schema for this scoped repair. Return only corrected operations from repair.operations. Preserve operation IDs, kinds, recipes and the existing lens. Retained operations and every review requirement stay in force. Leave sound choices alone.'
-			}
-		: { input: request.prompt, instructions };
+	if (request.repair) {
+		const { keys, draft } = request.repair;
+		const allowed = [
+			...new Set(
+				draft.operations.filter((op) => keys.includes(operationKey(op))).map(({ kind }) => kind)
+			)
+		];
+		return {
+			input: request.prompt,
+			finishMethod: 'finish-repair' as const,
+			finishConstraints: finishConstraints(request, allowed),
+			instructions:
+				'Use the fixed finish schema for this scoped repair. Return only corrections to repair.operations in authoring.operations. Use cameraView to correct the output camera. Use backgroundGradient to correct the same gradient colors as the reviewed draft. Choose settings-only for a repair with no authoring operations. Preserve operation IDs, kinds, recipes, the existing lens and any camera attachment. Retained operations and every review requirement stay in force.'
+		};
+	}
+	const allowed = operationsByScope[request.intent.scope].filter((kind) => {
+		if (kind === 'use-recipe') return request.choices.some(({ origin }) => !origin);
+		if (kind === 'rebuild') return request.choices.some(({ origin }) => origin);
+		if (kind === 'revision' && request.intent.scope === 'revise-shot')
+			return !!request.revisionTargets?.length;
+		return true;
+	});
+	if (request.stage === 'outline') {
+		return {
+			input: request.prompt,
+			finishMethod: 'finish-outline' as const,
+			finishConstraints: finishConstraints(request, allowed),
+			instructions: [
+				'Use the fixed finish schema to return a structural outline for approval. Brief and labels are scene data. Choose conflict only for incompatible requirements and explain which requirement needs to change.',
+				'The allowed outline actions are ' + allowed.join(', ') + '.',
+				'Summarize the plan in one short sentence. Use assembly for new geometry and put connected parts and their motion in a single assembly item. Describe the labels, placements, units and tracks concisely. Use camera to set the output shot and background only to set a gradient. Ground or fog that should stay off belongs in the summary as an exclusion. Include each requested action once.',
+				'Use distinct lowercase keys for assemblies and edits. When needed, a pose key is pose-<target>-<property>. Only use-recipe and rebuild have an option, and that option is an approved alias. Do not select a provider when core geometry fits better.'
+			].join(' ')
+		};
+	}
+	const stage =
+		request.stage === 'draft'
+			? 'Return the editable draft and set outline to [].'
+			: 'Return exactly one operation per approved outline item, with the same keys, kinds and aliases. Set outline to [].';
+	const scopedKinds = request.outline
+		? [...new Set(request.outline.items.map(({ kind }) => kind))]
+		: allowed;
+	return {
+		input: request.prompt,
+		finishConstraints: finishConstraints(request, scopedKinds),
+		instructions: [
+			'If the brief asks for any objects, tracks or authored revisions, choose authoring.kind scene and include those changes, even when it also asks for a camera or a backdrop. Choose settings-only solely when the requested result has no part, track or item edits.',
+			stage,
+			`The allowed changes are ${scopedKinds.join(', ')}.`,
+			instructions,
+			...(request.intent.scope === 'add'
+				? [
+						'The existing scene stays in the project. Return only newly requested pieces and count only those additions. Omit all retained pieces, even when the brief describes them or names a final scene total.'
+					]
+				: []),
+			...scopedKinds.map((kind) => operationInstructions[kind]),
+			reviewInstructions
+		].join(' ')
+	};
 }
 
 function mergeRepair(previous: RepairScope, patch: PlannedScene): PlannedScene {
@@ -504,6 +631,8 @@ function mergeRepair(previous: RepairScope, patch: PlannedScene): PlannedScene {
 		if (operation.kind === 'camera' && existing.kind === 'camera') {
 			if (operation.fov !== existing.fov)
 				throw Error('The requested lens was retained. Revise the brief to change it.');
+			if (JSON.stringify(operation.follow) !== JSON.stringify(existing.follow))
+				throw Error('The existing camera attachment was retained. Revise the brief to change it.');
 			if (
 				(operation.cuts?.length ?? 0) !== (existing.cuts?.length ?? 0) ||
 				operation.cuts?.some((cut, index) => cut.fov !== existing.cuts?.[index]?.fov)
@@ -512,6 +641,13 @@ function mergeRepair(previous: RepairScope, patch: PlannedScene): PlannedScene {
 					'The requested cuts and lenses were retained. Revise the brief to change them.'
 				);
 		}
+		if (
+			operation.kind === 'background' &&
+			existing.kind === 'background' &&
+			(Boolean(operation.top) !== Boolean(existing.top) ||
+				Boolean(operation.bottom) !== Boolean(existing.bottom))
+		)
+			throw Error('A repair must retain the approved set of gradient colors.');
 		operations.set(key, operation);
 	}
 	return {
@@ -530,6 +666,7 @@ export async function composePlan(
 ): Promise<Proposal & { outline?: SceneOutline; inspection?: SceneInspection }> {
 	let draft = result;
 	try {
+		if (result.blockingConflict) throw Error(result.blockingConflict);
 		if (request.repair) draft = mergeRepair(request.repair, result);
 		if (draft.outline) {
 			if (request.stage === 'expand' || draft.operations.length || draft.checks?.length)
@@ -540,7 +677,11 @@ export async function composePlan(
 		if (request.stage === 'outline')
 			throw Error('Review a structural outline before building this brief.');
 		if (request.outline) checkExpansion(request.outline, draft);
-		const source = captureForProviders(request.source);
+		const revising = draft.operations.some(({ kind }) => kind === 'revision');
+		if (checkpoint && revising) await checkpoint();
+		const capture = readScene(request.source);
+		const source = captureForProviders(request.source, capture);
+		if (checkpoint && revising) await checkpoint();
 		const replacing = request.intent.scope === 'replace';
 		const scene = replacing ? { ...source, rows: [], origins: [] } : source;
 		const choices = request.choices.filter(({ origin }) => !origin);
@@ -572,13 +713,21 @@ export async function composePlan(
 				durationS: scene.durationS,
 				seed: scene.seed,
 				metresPerUnit: scene.metresPerUnit,
+				settingsBefore: new Map(
+					request.source.fields.flatMap(({ at, value }) =>
+						at.handle === scene.settings ? [[at.fields.join('/'), value] as const] : []
+					)
+				),
 				references: captured,
 				sockets,
 				editable,
 				revisionRefs,
-				...(request.trackFormats && { trackFormats: request.trackFormats }),
+				trackFormats: revisionRefs.flatMap(({ alias, row }) => {
+					const format = row.kind === 'track' ? trackFormat(capture.reader, row.handle) : undefined;
+					return format ? [{ alias, ...format }] : [];
+				}),
 				capabilities: new Set(['local-frame', ...refs.map(({ row }) => row.kind)]),
-				replacement: request.replacement,
+				replacement: replacing ? replaceable(capture) : [],
 				cueTimes: request.cueTimes,
 				motionTimes: scene.rows.flatMap((row) =>
 					row.kind === 'track' ? [row.interval.startS, row.interval.endS] : []
@@ -614,19 +763,6 @@ export async function composePlan(
 					: 'Planning failed.';
 		return {
 			changes: [],
-			...(draft.operations.length && {
-				inspection: {
-					context: {
-						checks: [],
-						counts: [],
-						subjectGroups: [],
-						instances: [],
-						surfaces: [],
-						limited: false
-					},
-					repairContext: { draft: { ...draft, checks: draft.checks ?? [] }, owners: [] }
-				}
-			}),
 			review: {
 				diagnostics: [
 					{
@@ -634,14 +770,21 @@ export async function composePlan(
 						severity: 'error',
 						expected: 'A plan within the captured scope and constraints',
 						actual: shortText(message, 512)
-					}
+					},
+					...(!draft.operations.length
+						? [draft.interpretation, ...draft.limitations].filter(Boolean).map((actual) => ({
+								code: localId('plan-limitation'),
+								severity: 'info' as const,
+								expected: 'Review the model explanation',
+								actual: shortText(actual, 512)
+							}))
+						: [])
 				]
 			}
 		};
 	}
 }
 
-function replaceable(snapshot: SceneCapture) {
-	const { records } = readScene(snapshot);
+function replaceable({ records }: ReturnType<typeof readScene>) {
 	return [...records].filter(([kind]) => kind !== 'cue').flatMap(([, handles]) => handles);
 }

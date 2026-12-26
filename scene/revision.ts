@@ -27,7 +27,6 @@ const paths = {
 	'shot-margin': ['margin'],
 	'shot-framing': ['framing']
 } as const;
-export const revisionFields = Object.keys(paths);
 export const shotFramings = ['fixed', 'focus', 'follow', 'orbit'] as const;
 type Field = keyof typeof paths;
 type Value =
@@ -54,6 +53,16 @@ type Edit =
 	  };
 
 export type Revision = { kind: 'revision'; key: string; target: string; edit: Edit };
+type ModelSet = {
+	[Kind in Value['type']]: {
+		action: `set-${Kind}`;
+		field: Field;
+		value: Extract<Value, { type: Kind }>['value'];
+	};
+}[Value['type']];
+export type ModelRevision = Omit<Revision, 'edit'> & {
+	edit: Exclude<Edit, { action: 'set' | 'track-endpoint' }> | ModelSet;
+};
 export type RevisionReference = { alias: string; row: CapturedMember; editable: boolean };
 export type TrackFormat = { channel: 'rotation' | 'vector' | 'number'; unit: string };
 
@@ -88,14 +97,48 @@ const metres = new Set<Field>([
 	'camera-eye',
 	'camera-aim'
 ]);
+const outputCameraFields: Field[] = ['camera-eye', 'camera-aim', 'camera-fov'];
 const shotFields = new Set<Field>([
-	'camera-eye',
-	'camera-aim',
-	'camera-fov',
+	...outputCameraFields,
 	'rig-fov',
 	'shot-margin',
 	'shot-framing'
 ]);
+
+export function modelFields(kind: Value['type'], shotOnly: boolean): Field[] {
+	return (Object.keys(settingKind) as Field[]).filter(
+		(field) =>
+			settingKind[field][1] === kind &&
+			!outputCameraFields.includes(field) &&
+			(!shotOnly || shotFields.has(field))
+	);
+}
+
+export function normalizeModelRevision(revision: ModelRevision): Revision {
+	const { edit } = revision;
+	let value: Value;
+	switch (edit.action) {
+		case 'set-number':
+			value = { type: 'number', value: edit.value };
+			break;
+		case 'set-vector':
+			value = { type: 'vector', value: edit.value };
+			break;
+		case 'set-color':
+			value = { type: 'color', value: edit.value };
+			break;
+		case 'set-enabled':
+			value = { type: 'enabled', value: edit.value };
+			break;
+		case 'set-framing':
+			value = { type: 'framing', value: edit.value };
+			break;
+		default:
+			return { ...revision, edit };
+	}
+	return { ...revision, edit: { action: 'set', field: edit.field, value } };
+}
+
 const bounded: Partial<Record<Field, readonly [number, number]>> = {
 	scale: [0.001, 100],
 	'geometry-size': [0.001, 1e6],

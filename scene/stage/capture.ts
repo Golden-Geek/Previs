@@ -54,7 +54,7 @@ export interface SceneCapture {
 }
 
 function key(row: string, fields: readonly string[]) {
-	return [row, ...fields].join('/');
+	return fields.length ? row + '/' + fields.join('/') : row;
 }
 
 // Map request-scoped handles and authored paths once. Item labels are never
@@ -76,9 +76,9 @@ export class CaptureReader {
 			const path = key(field.at.handle, field.at.fields);
 			if (this.values.has(path)) throw Error('Duplicate captured field ' + path);
 			this.values.set(path, field.value);
-			const fields = this.fieldsByItem.get(field.at.handle) ?? [];
-			fields.push(field);
-			this.fieldsByItem.set(field.at.handle, fields);
+			const fields = this.fieldsByItem.get(field.at.handle);
+			if (fields) fields.push(field);
+			else this.fieldsByItem.set(field.at.handle, [field]);
 		}
 		for (const item of input.items) {
 			const id = handle(item.handle);
@@ -86,9 +86,9 @@ export class CaptureReader {
 			this.items.set(id, item);
 			if (item.branch === 'root') continue;
 			const path = key(item.parent.handle, item.parent.fields);
-			const items = this.branches.get(path) ?? [];
-			items.push(item);
-			this.branches.set(path, items);
+			const items = this.branches.get(path);
+			if (items) items.push(item);
+			else this.branches.set(path, [item]);
 		}
 	}
 

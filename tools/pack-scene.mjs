@@ -62,9 +62,9 @@ writeFileSync(
 	"import { defineExtension, schema, type ServiceContracts } from '@golden/sdk';\n" +
 		"import { providerMenu, providerPreflight, composeProviders, inspectProviders } from './scene/stage/reviewed-author.ts';\n\n" +
 		"import { rebuildMenu, rebuildPreflight, rebuildRecipe } from './scene/stage/reviewed-rebuild.ts';\n\n" +
-		"import { normalizeModelPlan } from './scene/planned-scene.ts';\n" +
+		"import { normalizeModelOutline, normalizeModelPlan } from './scene/planned-scene.ts';\n" +
 		"import { inspectScene, refineScene } from './scene/stage/scene-review.ts';\n" +
-		"import { planPreflight, preparePlan, composePlan, planRecipeMenu, planRecipePreflight, setPlanRecipe } from './scene/stage/scene-generation.ts';\n" +
+		"import { planPreflight, preparePlan, composePlan } from './scene/stage/scene-generation.ts';\n" +
 		"type ScenePlan = ServiceContracts['studio.previs.scene-plan@1'];\n" +
 		'export default defineExtension({\n' +
 		declaration({
@@ -87,9 +87,11 @@ writeFileSync(
     ctx.services.bind('scene-prepare', (input) => preparePlan(input as unknown as Parameters<typeof preparePlan>[0]));
     ctx.services.bind('scene-finish', (input) =>
       normalizeModelPlan(input as unknown as Parameters<typeof normalizeModelPlan>[0]) as unknown as ScenePlan['finish']['output']);
+    ctx.services.bind('scene-finish-outline', (input) =>
+      normalizeModelOutline(input as unknown as Parameters<typeof normalizeModelOutline>[0]) as unknown as ScenePlan['finish-outline']['output']);
     ctx.services.bind('scene-finish-repair', (input) => {
       const { interpretation, limitations, operations } =
-        normalizeModelPlan({ ...input, outline: [], inferredCounts: [] } as unknown as Parameters<typeof normalizeModelPlan>[0]);
+        normalizeModelPlan({ ...input, outline: [], counts: [], blockingConflict: [] } as unknown as Parameters<typeof normalizeModelPlan>[0]);
       return { interpretation, limitations, operations } as unknown as ScenePlan['finish-repair']['output'];
     });
     ctx.services.bind('scene-compose-generation', async (input, { features, data }) =>
@@ -98,9 +100,6 @@ writeFileSync(
       inspectScene(input as unknown as Parameters<typeof inspectScene>[0]) as unknown as ScenePlan['inspect-generation']['output']);
     ctx.services.bind('scene-refine-generation', (input) =>
       refineScene(input as unknown as Parameters<typeof refineScene>[0]));
-    ctx.services.bind('scene-recipe-menu', (input, { features }) => planRecipeMenu(input as unknown as Parameters<typeof planRecipeMenu>[0], features));
-    ctx.services.bind('scene-recipe-preflight', (input, { features }) => planRecipePreflight(input as unknown as Parameters<typeof planRecipePreflight>[0], features));
-    ctx.services.bind('scene-choose-recipe', (input) => setPlanRecipe(input));
   }
 });\n`
 );

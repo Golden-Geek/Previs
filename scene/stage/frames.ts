@@ -16,6 +16,10 @@ function frame(reader: CaptureReader, handle: Handle) {
 	const scale = reader.value(handle, 'float', 'scale');
 	if (scale <= 0 || !Number.isFinite(scale)) throw Error('Attachment scales must be positive.');
 	const angles = reader.value(handle, 'vec3', 'rotation');
+	return frameTransform(origin, pivot, angles, scale);
+}
+
+export function frameTransform(origin: Vec3, pivot: Vec3, angles: Vec3, scale: number) {
 	const [x, y, z] = angles.map((angle) => angle / degrees) as [number, number, number];
 	const sx = Math.sin(x),
 		cx = Math.cos(x);

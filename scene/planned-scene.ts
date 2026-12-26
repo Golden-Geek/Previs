@@ -1,5 +1,5 @@
 import type { FeatureContracts } from '@golden/sdk';
-import type { Change, Proposal } from './changes.ts';
+import type { Change, Literal, Proposal } from './changes.ts';
 import { compileReviewed, type Checkpoint } from './compile.ts';
 import {
 	composeRecipes,
@@ -7,7 +7,7 @@ import {
 	type RecipeInvocation,
 	type RecipeSite
 } from './compose-providers.ts';
-import type { Cost } from './cost.ts';
+import { shortText, type Cost } from './cost.ts';
 import {
 	invocation,
 	localId,
@@ -21,12 +21,16 @@ import type { CountKind, PlanningIntent } from './planning.ts';
 import { providerKeys } from './provider-limits.ts';
 import {
 	compileRevisions,
+	normalizeModelRevision,
+	type ModelRevision,
 	type Revision,
 	type RevisionReference,
 	type TrackFormat
 } from './revision.ts';
 import { bakeCamera, cameraMotionTools } from './stage/camera-motion.ts';
+import type { CaptureValue } from './stage/capture.ts';
 import { clipMeters } from './stage/framing.ts';
+import { frameTransform } from './stage/frames.ts';
 import {
 	resolveChecks,
 	sampleInspection,
@@ -39,7 +43,15 @@ import type { Capture } from './validate.ts';
 type RecipeInput = FeatureContracts[typeof providerKeys.recipe]['input'];
 type RecipeOutput = FeatureContracts[typeof providerKeys.recipe]['output'];
 const zero: Vec3 = [0, 0, 0];
-export const coreShapes = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'plane'] as const;
+export const coreShapes = [
+	'box',
+	'sphere',
+	'cylinder',
+	'cone',
+	'capsule',
+	'plane',
+	'ring'
+] as const;
 
 interface Part {
 	id: string;
@@ -50,6 +62,7 @@ interface Part {
 	pivot?: Vec3;
 	shape: (typeof coreShapes)[number];
 	size: Vec3;
+	wallThickness?: number;
 	color: Color;
 	scale?: number;
 	controls?: PartControl[];
@@ -79,10 +92,11 @@ type UseRecipe = {
 	args: RecipeInput['args'];
 };
 type Pose = { kind: 'pose'; target: string; property: 'position' | 'rotation'; value: Vec3 };
-type Background = { kind: 'background'; top: Color; bottom: Color };
+type Background = { kind: 'background'; top?: Color; bottom?: Color };
 type CameraPose = { eye: Vec3; target: Vec3; fov: number };
 type CameraCut = CameraPose & { atS: number };
-type Camera = CameraPose & { kind: 'camera'; cuts?: CameraCut[] };
+type CameraFollow = { source: 'alias' | 'part'; target: string };
+type Camera = Partial<CameraPose> & { kind: 'camera'; cuts?: CameraCut[]; follow?: CameraFollow };
 type Rebuild = { kind: 'rebuild'; key: string; target: string };
 type Operation = Assembly | UseRecipe | Pose | Background | Camera | Revision | Rebuild;
 export const operationsByScope: Record<PlanningIntent['scope'], readonly Operation['kind'][]> = {
@@ -104,37 +118,263 @@ export type SceneOutline = {
 	}[];
 };
 
+type CountClaim = { of: CountKind; count: number; excerpt?: string };
+
 export type PlannedScene = {
 	operations: Operation[];
 	interpretation: string;
 	limitations: string[];
-	inferredCounts?: { of: CountKind; count: number }[];
+	blockingConflict?: string;
+	counts?: CountClaim[];
 	checks?: SceneCheck[];
 	outline?: SceneOutline;
 };
 
 type OptionalFields<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]>[] };
-type ModelPart = OptionalFields<Part, 'parent' | 'pivot' | 'scale' | 'controls' | 'motion'>;
-type ModelAssembly = OptionalFields<Omit<Assembly, 'parts'>, 'repeat'> & { parts: ModelPart[] };
+type ModelControl =
+	| (Extract<PartControl, { property: 'scale' }> & { initial: number[] })
+	| Exclude<PartControl, { property: 'scale' }>;
+const metresByUnit = { m: 1, cm: 0.01, mm: 0.001 } as const;
+type LengthUnit = keyof typeof metresByUnit;
+export const lengthUnits = Object.keys(metresByUnit) as LengthUnit[];
+type ModelDistance = { coordinates: Vec3; unit: LengthUnit };
+type ModelLength = { value: number; unit: LengthUnit };
+const distanceMetres = ({ coordinates: [x, y, z], unit }: ModelDistance): Vec3 => {
+	const factor = metresByUnit[unit];
+	return [x * factor, y * factor, z * factor];
+};
+type ModelMotion = Interval &
+	(
+		| { channel: 'position'; from: ModelDistance; to: ModelDistance }
+		| { channel: 'rotation'; from: Vec3; to: Vec3 }
+	);
+type ModelPart = Omit<
+	Part,
+	| 'label'
+	| 'scale'
+	| 'controls'
+	| 'position'
+	| 'size'
+	| 'parent'
+	| 'pivot'
+	| 'wallThickness'
+	| 'motion'
+> & {
+	partLabel: string;
+	position: ModelDistance;
+	size: ModelDistance;
+	parent: string[];
+	pivot: ModelDistance[];
+	wallThickness: ModelLength[];
+	controls: ModelControl[][];
+	motion: ModelMotion[];
+};
+type ModelAssemblyPlacement =
+	| { frame: 'world' }
+	| { frame: 'assembly-local' | 'world-with-origin'; position: ModelDistance; rotation: Vec3 };
+type ModelAssembly = Omit<Assembly, 'parts' | 'label' | 'position' | 'rotation' | 'repeat'> & {
+	assemblyLabel: string;
+	assemblyPlacement: ModelAssemblyPlacement;
+	copies: { count: number; step: ModelDistance }[];
+	parts: ModelPart[];
+};
 type ModelOutline = Omit<SceneOutline, 'items'> & {
 	items: OptionalFields<SceneOutline['items'][number], 'option'>[];
 };
-type ModelScene = OptionalFields<Omit<PlannedScene, 'outline' | 'operations'>, 'inferredCounts'> & {
+type OutlineDecision =
+	| { kind: 'conflict'; reason: string }
+	| {
+			kind: 'outline';
+			summary: string;
+			items: ({
+				label: string;
+				description: string;
+			} & (
+				| { action: 'camera' | 'background' }
+				| { action: 'assembly' | 'pose' | 'revision'; key: string }
+				| { action: 'use-recipe' | 'rebuild'; key: string; option: string }
+			))[];
+	  };
+
+export function normalizeModelOutline({ decision }: { decision: OutlineDecision }): PlannedScene {
+	if (decision.kind === 'conflict')
+		return {
+			interpretation: '',
+			limitations: [],
+			operations: [],
+			blockingConflict: decision.reason
+		};
+	const { items } = decision;
+	const summary = shortText(decision.summary.trim(), 512);
+	return {
+		interpretation: summary,
+		limitations: [],
+		operations: [],
+		outline: {
+			summary,
+			items: items.map(({ action, ...item }) => ({
+				...item,
+				kind: action,
+				key: 'key' in item ? item.key : action
+			}))
+		}
+	};
+}
+
+type ModelTrackEndpoint = Pick<Revision, 'key' | 'target'> &
+	Omit<Extract<Revision['edit'], { action: 'track-endpoint' }>, 'action'> & {
+		kind: 'track-endpoint';
+	};
+type ModelOperation =
+	| Exclude<Operation, Assembly | Background | Camera | Revision>
+	| ModelAssembly
+	| ModelRevision
+	| ModelTrackEndpoint;
+type Action<T> = T extends { kind: infer Kind } ? Omit<T, 'kind'> & { action: Kind } : never;
+type ModelCameraPose = { eye: ModelDistance; aim: ModelDistance; fov: number };
+type ModelScene = Omit<
+	PlannedScene,
+	'outline' | 'operations' | 'checks' | 'counts' | 'blockingConflict'
+> & {
+	blockingConflict: string[];
+	counts: OptionalFields<CountClaim, 'excerpt'>[];
+	reviewChecks?: SceneCheck[];
 	outline: ModelOutline[];
-	operations: (
-		Exclude<Operation, Assembly | Camera> | ModelAssembly | OptionalFields<Camera, 'cuts'>
-	)[];
+	backgroundGradient: { top: Color[]; bottom: Color[] }[];
+	cameraView: (OptionalFields<ModelCameraPose, keyof ModelCameraPose> & {
+		timelineCuts: (ModelCameraPose & { atS: number })[];
+		follow: CameraFollow[];
+	})[];
+	authoring: { kind: 'settings-only' } | { kind: 'scene'; operations: Action<ModelOperation>[] };
 };
 
 export function normalizeModelPlan({
-	operations,
+	authoring,
 	outline,
-	inferredCounts,
+	backgroundGradient,
+	cameraView: [camera],
+	counts,
+	blockingConflict: [blockingConflict],
+	reviewChecks,
 	...text
 }: ModelScene): PlannedScene {
 	const approved = outline[0];
+	const operations = authoring.kind === 'scene' ? authoring.operations : [];
+	const normalized = operations.map<Operation>(({ action, ...fields }) => {
+		const operation = { kind: action, ...fields } as ModelOperation;
+		if (operation.kind === 'track-endpoint') {
+			const { key, target, end, value } = operation;
+			return { kind: 'revision', key, target, edit: { action: 'track-endpoint', end, value } };
+		}
+		if (operation.kind === 'revision') return normalizeModelRevision(operation);
+		if (operation.kind !== 'assembly') return operation;
+		const {
+			copies: [repeat],
+			parts,
+			assemblyLabel,
+			assemblyPlacement,
+			...identity
+		} = operation;
+		const position =
+			assemblyPlacement.frame === 'world' ? zero : distanceMetres(assemblyPlacement.position);
+		const rotation = assemblyPlacement.frame === 'world' ? zero : assemblyPlacement.rotation;
+		const toLocal =
+			assemblyPlacement.frame === 'world-with-origin'
+				? frameTransform(position, zero, rotation, 1).fromParent
+				: undefined;
+		return {
+			...identity,
+			position,
+			rotation,
+			label: assemblyLabel,
+			...(repeat ? { repeat: { ...repeat, step: distanceMetres(repeat.step) } } : {}),
+			parts: parts.map(
+				({
+					partLabel,
+					parent,
+					pivot,
+					wallThickness: [thickness],
+					controls: [controls],
+					motion,
+					...part
+				}) => {
+					const scale = controls?.find((control) => control.property === 'scale')?.initial[0];
+					const convert = parent[0] ? undefined : toLocal;
+					const positionMetres = (position: ModelDistance) => {
+						const metres = distanceMetres(position);
+						return convert ? convert(metres) : metres;
+					};
+					const parentKey = parent[0];
+					const prefix = identity.key + '/';
+					const localParent = parentKey?.startsWith(prefix)
+						? parentKey.slice(prefix.length)
+						: parentKey;
+					const [track] = motion;
+					return {
+						...part,
+						position: positionMetres(part.position),
+						size: distanceMetres(part.size),
+						label: partLabel,
+						...(parentKey ? { parent: localParent } : {}),
+						...(pivot[0] ? { pivot: distanceMetres(pivot[0]) } : {}),
+						...(scale !== undefined ? { scale } : {}),
+						...(thickness && { wallThickness: thickness.value * metresByUnit[thickness.unit] }),
+						...(controls && {
+							controls: controls.map<PartControl>((control) =>
+								control.property === 'scale'
+									? { property: 'scale', label: control.label, min: control.min, max: control.max }
+									: control
+							)
+						}),
+						...(track && {
+							motion: {
+								property: track.channel,
+								startS: track.startS,
+								endS: track.endS,
+								from: track.channel === 'position' ? positionMetres(track.from) : track.from,
+								to: track.channel === 'position' ? positionMetres(track.to) : track.to
+							}
+						})
+					};
+				}
+			)
+		};
+	});
+	if (camera) {
+		const {
+			eye: [eye],
+			aim: [target],
+			fov: [fov],
+			timelineCuts,
+			follow: [follow]
+		} = camera;
+		const cuts = timelineCuts.map(({ eye, aim, ...cut }) => ({
+			...cut,
+			eye: distanceMetres(eye),
+			target: distanceMetres(aim)
+		}));
+		normalized.push({
+			kind: 'camera',
+			...(eye && { eye: distanceMetres(eye) }),
+			...(target && { target: distanceMetres(target) }),
+			...(fov !== undefined && { fov }),
+			...(cuts.length ? { cuts } : {}),
+			...(follow && { follow })
+		});
+	}
+	const gradient = backgroundGradient[0];
+	if (gradient) {
+		const {
+			top: [top],
+			bottom: [bottom]
+		} = gradient;
+		if (top || bottom)
+			normalized.push({ kind: 'background', ...(top && { top }), ...(bottom && { bottom }) });
+	}
 	return {
 		...text,
+		...(blockingConflict?.trim() && { blockingConflict: blockingConflict.trim() }),
+		...(reviewChecks ? { checks: reviewChecks } : {}),
 		...(approved
 			? {
 					outline: {
@@ -146,36 +386,25 @@ export function normalizeModelPlan({
 					}
 				}
 			: {}),
-		...(inferredCounts[0] ? { inferredCounts: inferredCounts[0] } : {}),
-		operations: operations.map((operation) => {
-			if (operation.kind === 'camera') {
-				const { cuts, ...base } = operation;
-				return { ...base, ...(cuts[0]?.length ? { cuts: cuts[0] } : {}) };
-			}
-			if (operation.kind !== 'assembly') return operation;
-			const { repeat, parts, ...identity } = operation;
-			return {
-				...identity,
-				...(repeat[0] ? { repeat: repeat[0] } : {}),
-				parts: parts.map(({ parent, pivot, scale, controls, motion, ...part }) => ({
-					...part,
-					...(parent[0] ? { parent: parent[0] } : {}),
-					...(pivot[0] ? { pivot: pivot[0] } : {}),
-					...(scale[0] !== undefined ? { scale: scale[0] } : {}),
-					...(controls[0] ? { controls: controls[0] } : {}),
-					...(motion[0] ? { motion: motion[0] } : {})
-				}))
-			};
-		})
+		...(counts.length
+			? {
+					counts: counts.map(({ excerpt, ...claim }) => {
+						const text = excerpt[0]?.trim();
+						return text ? { ...claim, excerpt: text } : claim;
+					})
+				}
+			: {}),
+		operations: normalized
 	};
 }
 
 interface Session {
-	intent: PlanningIntent;
+	intent: Pick<PlanningIntent, 'brief' | 'scope' | 'counts' | 'still'>;
 	fps: number;
 	durationS: number;
 	seed: number;
 	metresPerUnit: number;
+	settingsBefore: ReadonlyMap<string, CaptureValue>;
 	choices: readonly { alias: string; recipe: ApprovedRecipe }[];
 	requiredRecipe?: string;
 	references: ReadonlyMap<string, LogicalKey>;
@@ -198,8 +427,30 @@ function scaled(vector: Vec3, unit: number): Vec3 {
 	return [vector[0] / unit, vector[1] / unit, vector[2] / unit];
 }
 
+function sameLiteral(value: Literal, previous: CaptureValue | undefined) {
+	return (
+		value.kind === previous?.kind && JSON.stringify(value.value) === JSON.stringify(previous.value)
+	);
+}
+
+function partShape(part: Part, unit: number): Extract<LocalRow, { kind: 'geometry' }>['shape'] {
+	if (part.shape !== 'ring') {
+		if (part.wallThickness !== undefined) throw Error('Wall thickness is available on rings.');
+		return { kind: part.shape };
+	}
+	const radius = Math.min(part.size[0], part.size[2]) / 2;
+	const thickness = part.wallThickness ?? radius * 0.35;
+	if (!(thickness >= radius * 0.002 && thickness <= radius * 0.98))
+		throw Error(
+			'Ring wall thickness must be between 0.2% and 98% of its smaller horizontal radius.'
+		);
+	return { kind: 'ring', thickness: thickness / unit };
+}
+
 function partRows(part: Part, unit: number): LocalRow[] {
 	const id = localId(part.id);
+	if (part.parent?.includes('/'))
+		throw Error('Attach the part to a local parent in the same assembly.');
 	const geometry = localId(id + '-shape');
 	const material = localId(id + '-material');
 	const identity = { label: part.label, enabled: true };
@@ -220,7 +471,7 @@ function partRows(part: Part, unit: number): LocalRow[] {
 			kind: 'geometry',
 			id: geometry,
 			...identity,
-			shape: { kind: part.shape },
+			shape: partShape(part, unit),
 			bounds: { center: zero, size: dimensions }
 		},
 		{ kind: 'material', id: material, ...identity, color: part.color, roughness: 0.6, emission: 0 },
@@ -289,9 +540,21 @@ function partRows(part: Part, unit: number): LocalRow[] {
 	return rows;
 }
 
-function assembly(part: Assembly, name: string, count: number, unit: number): Placement[] {
+function assembly(
+	part: Assembly,
+	name: string,
+	count: number,
+	unit: number,
+	partLabels: ReadonlySet<string>
+): Placement[] {
 	const rows = part.parts.flatMap((member) => partRows(member, unit));
 	const step = part.repeat?.step ?? zero;
+	let rootLabel = part.label.trim() || 'Item';
+	if (partLabels.has(rootLabel)) {
+		const base = rootLabel + ' assembly';
+		rootLabel = base;
+		for (let suffix = 2; partLabels.has(rootLabel); suffix++) rootLabel = base + ' ' + suffix;
+	}
 	return Array.from({ length: count }, (_, index) => {
 		const position: Vec3 = [
 			part.position[0] + index * step[0],
@@ -306,7 +569,7 @@ function assembly(part: Assembly, name: string, count: number, unit: number): Pl
 					{
 						kind: 'entity',
 						id: localId('root'),
-						label: part.label,
+						label: rootLabel,
 						enabled: true,
 						position: scaled(position, unit),
 						rotation: part.rotation,
@@ -320,10 +583,10 @@ function assembly(part: Assembly, name: string, count: number, unit: number): Pl
 	});
 }
 
-function verifyCamera(operation: CameraPose) {
+function verifyCamera(eye: Vec3 | undefined, target: Vec3 | undefined, fov: number | undefined) {
 	if (
-		operation.eye.every((component, index) => component === operation.target[index]) ||
-		!(operation.fov >= 1 && operation.fov <= 175)
+		(eye && target && eye.every((component, index) => component === target[index])) ||
+		(fov !== undefined && !(fov >= 1 && fov <= 175))
 	)
 		throw Error(
 			'Use distinct camera and aim positions and a vertical field of view between 1 and 175 degrees.'
@@ -356,18 +619,38 @@ function settingChanges(
 		];
 	}
 	if (operation.kind === 'background') {
+		const { top, bottom } = operation;
 		return [
-			put(['world', 'background', 'enabled'], { kind: 'bool', value: true }),
-			put(['world', 'background', 'kind'], { kind: 'enum', value: 'gradient' }),
-			put(['world', 'background', 'top'], { kind: 'color', value: operation.top }),
-			put(['world', 'background', 'bottom'], { kind: 'color', value: operation.bottom })
+			...(top && bottom
+				? [
+						put(['world', 'background', 'enabled'], { kind: 'bool', value: true }),
+						put(['world', 'background', 'kind'], { kind: 'enum', value: 'gradient' })
+					]
+				: []),
+			...(top ? [put(['world', 'background', 'top'], { kind: 'color', value: top })] : []),
+			...(bottom ? [put(['world', 'background', 'bottom'], { kind: 'color', value: bottom })] : [])
 		];
 	}
-	verifyCamera(operation);
+	const { eye, target, fov, follow, cuts } = operation;
+	if (follow && cuts?.length)
+		throw Error('Use a camera attachment or fixed world camera cuts in the same draft.');
+	if (follow && (!eye || !target))
+		throw Error('A camera attachment needs both the local eye and aim coordinates.');
+	const current = (field: 'eye' | 'target') => {
+		const value = session.settingsBefore.get('camera/' + field);
+		return value?.kind === 'vec3' ? value.value : undefined;
+	};
+	const nextEye = eye && scaled(eye, unit);
+	const nextTarget = target && scaled(target, unit);
+	verifyCamera(
+		nextEye ?? (nextTarget && current('eye')),
+		nextTarget ?? (nextEye && current('target')),
+		fov
+	);
 	return [
-		put(['camera', 'eye'], { kind: 'vec3', value: scaled(operation.eye, unit) }),
-		put(['camera', 'target'], { kind: 'vec3', value: scaled(operation.target, unit) }),
-		put(['camera', 'fov'], { kind: 'float', value: operation.fov })
+		...(nextEye ? [put(['camera', 'eye'], { kind: 'vec3', value: nextEye })] : []),
+		...(nextTarget ? [put(['camera', 'target'], { kind: 'vec3', value: nextTarget })] : []),
+		...(fov !== undefined ? [put(['camera', 'fov'], { kind: 'float', value: fov })] : [])
 	];
 }
 
@@ -385,7 +668,7 @@ function addCameraCuts(
 	const occupied = [...(capture.occupied ?? [])];
 	const usedFrames = new Set<number>();
 	for (const [index, cut] of operation.cuts.entries()) {
-		verifyCamera(cut);
+		verifyCamera(cut.eye, cut.target, cut.fov);
 		const frame = Math.round(cut.atS * fps);
 		const from = frame / fps;
 		const to = (frame + 1) / fps;
@@ -474,6 +757,13 @@ export async function buildPlannedScene(
 ): Promise<Proposal & { inspection: SceneInspection }> {
 	const approved = admission(draft.operations, session);
 	if (!capture.snapshot) throw Error('Capture a scene before compiling a plan.');
+	if (
+		session.intent.still &&
+		draft.operations.some(
+			(op) => op.kind === 'assembly' && op.parts.some(({ motion }) => motion !== undefined)
+		)
+	)
+		throw Error('The brief requires a still scene, but the draft adds local motion.');
 	const used = new Set([
 		...capture.snapshot.rows.map(({ key }) => key.split('/')[0]),
 		...capture.snapshot.origins.map(({ invocation }) => invocation)
@@ -489,6 +779,11 @@ export async function buildPlannedScene(
 		string,
 		{ invocations: readonly Invocation[]; repeat: boolean }
 	>();
+	const partLabels = new Set(
+		draft.operations.flatMap((op) =>
+			op.kind === 'assembly' ? op.parts.map(({ label }) => label.trim() || 'Item') : []
+		)
+	);
 	let instances = 0;
 	for (const op of draft.operations) {
 		if (op.kind === 'assembly') {
@@ -500,7 +795,7 @@ export async function buildPlannedScene(
 			)
 				throw Error('Requested repetitions exceed the scene transform budget.');
 			if (op.repeat) instances += count;
-			const placed = assembly(op, prefix + op.key, count, session.metresPerUnit);
+			const placed = assembly(op, prefix + op.key, count, session.metresPerUnit, partLabels);
 			placements.push(...placed);
 			placementsBySubject.set(op.key, {
 				invocations: placed.map(({ invocation }) => invocation),
@@ -544,17 +839,37 @@ export async function buildPlannedScene(
 		parts: rows.filter((row) => row.kind === 'surface' && row.visible && row.enabled).length,
 		instances
 	};
-	for (const { of, count } of session.intent.counts) {
-		if (counts[of] !== count)
-			throw Error(
-				'Expected ' + count + ' ' + of + '; the expanded plan produced ' + counts[of] + '.'
-			);
+	const requirements = new Map<CountKind, CountClaim>(
+		session.intent.counts.map(({ of, count }) => [of, { of, count }])
+	);
+	const interpretations = new Map<CountKind, CountClaim>();
+	const reviewsNewCounts =
+		session.intent.scope !== 'revise-shot' &&
+		(session.intent.scope !== 'edit' || counts.subjects > 0);
+	for (const claim of (reviewsNewCounts ? draft.counts : undefined) ?? []) {
+		const { of, count, excerpt } = claim;
+		const grounded = !!excerpt && /\p{L}/u.test(excerpt) && session.intent.brief.includes(excerpt);
+		const reviewed = grounded ? claim : { of, count };
+		const previous = interpretations.get(of);
+		if (previous) {
+			if (
+				previous.excerpt &&
+				reviewed.excerpt &&
+				previous.count !== count &&
+				!session.intent.counts.some((explicit) => explicit.of === of)
+			)
+				throw Error(
+					`The draft found conflicting counts for ${of}. Clarify the requested quantity.`
+				);
+			if (previous.excerpt || !reviewed.excerpt) continue;
+		}
+		interpretations.set(of, reviewed);
+		if (grounded && !requirements.has(of)) requirements.set(of, reviewed);
 	}
-	const interpretations = new Map<CountKind, number>();
-	for (const { of, count } of draft.inferredCounts ?? []) {
-		if (interpretations.has(of) || counts[of] !== count)
-			throw Error(`The inferred ${of} count does not match the expanded plan.`);
-		interpretations.set(of, count);
+	for (const { of, count, excerpt } of requirements.values()) {
+		if (counts[of] === count) continue;
+		const mismatch = `Expected ${count} ${of}; the expanded plan produced ${counts[of]}.`;
+		throw Error(excerpt ? `The brief says “${excerpt}”. ${mismatch}` : mismatch);
 	}
 	const compiled = await compileReviewed(
 		recipe.plan,
@@ -562,13 +877,8 @@ export async function buildPlannedScene(
 		limits,
 		session.checkpoint
 	);
-	const proposal = addCameraCuts(
-		draft.operations.find((op): op is Camera => op.kind === 'camera'),
-		compiled.proposal,
-		session,
-		prefix,
-		capture
-	);
+	const camera = draft.operations.find((op): op is Camera => op.kind === 'camera');
+	const proposal = addCameraCuts(camera, compiled.proposal, session, prefix, capture);
 	const deleted: Change[] =
 		session.intent.scope === 'replace'
 			? session.replacement.map((target) => ({ kind: 'delete', handle: target }))
@@ -581,19 +891,18 @@ export async function buildPlannedScene(
 		}
 	};
 	reserve(proposal);
-	const revision = compileRevisions(
-		draft.operations.filter((op): op is Revision => op.kind === 'revision'),
-		{
-			scope: session.intent.scope,
-			still: session.intent.still,
-			refs: session.revisionRefs ?? [],
-			trackFormats: session.trackFormats ?? [],
-			capture: { ...capture.snapshot, settings: capture.settings },
-			occupied,
-			metresPerUnit: session.metresPerUnit,
-			prefix
-		}
-	);
+	const revisions = draft.operations.filter((op): op is Revision => op.kind === 'revision');
+	if (revisions.length && session.checkpoint) await session.checkpoint();
+	const revision = compileRevisions(revisions, {
+		scope: session.intent.scope,
+		still: session.intent.still,
+		refs: session.revisionRefs ?? [],
+		trackFormats: session.trackFormats ?? [],
+		capture: { ...capture.snapshot, settings: capture.settings },
+		occupied,
+		metresPerUnit: session.metresPerUnit,
+		prefix
+	});
 	reserve(revision);
 	const rebuilds: Proposal[] = [];
 	for (const operation of draft.operations) {
@@ -605,16 +914,26 @@ export async function buildPlannedScene(
 		reserve(rebuilt);
 		rebuilds.push(rebuilt);
 	}
+	if (revisions.length && session.checkpoint) await session.checkpoint();
 	const authored = [...changes, ...revision.changes, ...rebuilds.flatMap(({ changes }) => changes)];
-	const writes = new Set<string>();
+	const writes = new Map<string, Extract<Change, { kind: 'set' | 'reference' }>>();
+	const edits: Change[] = [];
 	for (const change of authored) {
-		if (change.kind !== 'set' && change.kind !== 'reference') continue;
-		const key = [change.at.handle, ...change.at.fields].join('/');
-		if (writes.has(key)) throw Error('A plan assigns the same authored field twice.');
-		writes.add(key);
+		if (change.kind === 'set' || change.kind === 'reference') {
+			const path = change.at.fields.join('/');
+			const key = change.at.handle + '/' + path;
+			const previous = writes.get(key);
+			const rootSetting = change.kind === 'set' && change.at.handle === capture.settings;
+			if (previous) {
+				if (rootSetting && previous.kind === 'set' && sameLiteral(change.value, previous.value))
+					continue;
+				throw Error('A plan assigns the same authored field twice.');
+			}
+			writes.set(key, change);
+			if (rootSetting && sameLiteral(change.value, session.settingsBefore.get(path))) continue;
+		}
+		edits.push(change);
 	}
-	const result = [...deleted, ...proposal.changes, ...authored];
-	if (!result.length) throw Error('The plan makes no editable scene changes.');
 	const spatialMembers = new Set(
 		proposal.changes.flatMap((change) =>
 			change.kind === 'create' &&
@@ -642,6 +961,10 @@ export async function buildPlannedScene(
 		return handle;
 	};
 	const entities = new Map<string, Handle[]>();
+	const follow = camera?.follow;
+	const followLabel =
+		follow?.source === 'part' ? follow.target.trim().normalize('NFC').toLowerCase() : undefined;
+	const namedTargets: Handle[] = [];
 	const repeated: Handle[] = [];
 	const subjectGroups: Handle[][] = [];
 	const surfaces: Handle[] = [];
@@ -679,9 +1002,19 @@ export async function buildPlannedScene(
 		const members: Handle[] = [];
 		for (const site of subject.invocations) {
 			const placed = byInvocation.get(site)!;
+			const visualParts = followLabel
+				? new Set(
+						placed.fragment.rows.flatMap((row) => (row.kind === 'surface' ? [row.entity] : []))
+					)
+				: undefined;
 			for (const row of placed.fragment.rows) {
 				if (row.kind === 'entity') {
 					const handle = get(site, row.id);
+					if (
+						visualParts?.has(row.id) &&
+						row.label.trim().normalize('NFC').toLowerCase() === followLabel
+					)
+						namedTargets.push(handle);
 					const selector = alias + '/' + row.id;
 					const selected = entities.get(selector) ?? [];
 					selected.push(handle);
@@ -710,10 +1043,42 @@ export async function buildPlannedScene(
 		if (captured) return generated ? [] : [captured];
 		return generated ?? [];
 	};
+	if (follow) {
+		const targets = follow.source === 'part' ? namedTargets : resolvePart(follow.target);
+		if (targets.length !== 1)
+			throw Error(
+				'The output camera needs one unambiguous entity to follow. Choose a unique new part label or a captured alias.'
+			);
+		const target = { handle: targets[0]!, fields: [] };
+		for (const field of ['eye_parent', 'target_parent'])
+			edits.push({
+				kind: 'reference',
+				at: { handle: capture.settings, fields: [localId('camera'), localId(field)] },
+				target
+			});
+		if (
+			!sameLiteral(
+				{ kind: 'bool', value: false },
+				session.settingsBefore.get('camera/target_bounds')
+			)
+		)
+			edits.push({
+				kind: 'set',
+				at: { handle: capture.settings, fields: [localId('camera'), localId('target_bounds')] },
+				value: { kind: 'bool', value: false }
+			});
+	}
+	const result = [...deleted, ...proposal.changes, ...edits];
+	if (!result.length) throw Error('The plan makes no editable scene changes.');
+	const checks = [...(draft.checks ?? [])];
+	for (const cut of camera?.cuts ?? []) {
+		if (!checks.some((check) => check.kind === 'cut' && check.atS === cut.atS))
+			checks.push({ kind: 'cut', ...cut });
+	}
 	const inspection = sampleInspection(
 		{
-			checks: resolveChecks(draft.checks ?? [], resolvePart, session.durationS),
-			counts: session.intent.counts.map(({ of, count }) => ({ of, count })),
+			checks: resolveChecks(checks, resolvePart, session.durationS),
+			counts: [...requirements.values()].map(({ of, count }) => ({ of, count })),
 			subjectGroups,
 			instances: repeated,
 			surfaces
@@ -724,14 +1089,31 @@ export async function buildPlannedScene(
 	const diagnostics = [
 		...(proposal.review?.diagnostics ?? []),
 		...rebuilds.flatMap(({ review }) => review?.diagnostics ?? []),
-		...[...interpretations]
-			.filter(([of]) => !session.intent.counts.some((explicit) => explicit.of === of))
-			.map(([of, count]) => ({
-				code: localId('interpreted-' + of),
-				severity: 'info' as const,
-				expected: 'Review the inferred count',
-				actual: `The plan interprets the brief as ${count} ${of}.`
-			})),
+		...[...interpretations.values()]
+			.filter(
+				({ of, count }) =>
+					counts[of] !== count || !session.intent.counts.some((explicit) => explicit.of === of)
+			)
+			.map(({ of, count, excerpt }) => {
+				const actual = counts[of];
+				const describe = (value: number) => value + ' ' + (value === 1 ? of.slice(0, -1) : of);
+				if (excerpt && requirements.get(of)?.excerpt === excerpt)
+					return {
+						code: localId('brief-count-' + of),
+						severity: 'info' as const,
+						expected: 'Review the count taken from the brief',
+						actual: `“${excerpt}”. Expansion produced ${describe(actual)}.`
+					};
+				return {
+					code: localId('interpreted-' + of),
+					severity: actual === count ? ('info' as const) : ('warning' as const),
+					expected: 'Review the inferred count',
+					actual:
+						actual === count
+							? `The plan interprets the brief as ${describe(count)}.`
+							: `The planner inferred ${describe(count)}. Expansion produced ${describe(actual)}.`
+				};
+			}),
 		...(draft.interpretation
 			? [
 					{

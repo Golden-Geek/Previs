@@ -2,12 +2,14 @@ import type { Handle } from '../identity.ts';
 import type { PlanningIntent } from '../planning.ts';
 import type { RevisionReference, TrackFormat } from '../revision.ts';
 import type { CapturedMember, Vec3 } from '../types.ts';
-import type { CaptureReader, CaptureValue, SceneCapture } from './capture.ts';
-import { readScene } from './read-scene.ts';
+import type { CaptureReader, CaptureValue } from './capture.ts';
+import type { readScene } from './read-scene.ts';
 import type { captureForProviders } from './reviewed-capture.ts';
 
 type Scene = ReturnType<typeof captureForProviders>;
 type Refs = readonly { alias: string; row: CapturedMember }[];
+
+export const selectedReferenceLimit = 24;
 
 const recordKinds = new Set([
 	'entity',
@@ -36,7 +38,7 @@ export function briefNames(brief: string) {
 
 export function revisionReferences(
 	scene: Scene,
-	intent: PlanningIntent,
+	intent: Pick<PlanningIntent, 'brief' | 'scope'>,
 	base: Refs
 ): RevisionReference[] {
 	if (intent.scope !== 'edit' && intent.scope !== 'revise-shot') return [];
@@ -94,14 +96,24 @@ function endpoint(value: CaptureValue | undefined, unit: number) {
 	return undefined;
 }
 
+export function trackFormat(reader: CaptureReader, row: Handle): TrackFormat | undefined {
+	const channel = field(reader, row, 'channel');
+	const unit = field(reader, row, 'unit');
+	if (
+		channel?.kind === 'enum' &&
+		unit?.kind === 'enum' &&
+		(channel.value === 'number' || channel.value === 'vector' || channel.value === 'rotation')
+	)
+		return { channel: channel.value, unit: unit.value };
+	return undefined;
+}
+
 export function describeRevision(
-	snapshot: SceneCapture,
+	{ reader, records }: ReturnType<typeof readScene>,
 	refs: readonly RevisionReference[],
 	unit: number,
 	label: (value: string) => string
 ) {
-	const { reader, records } = readScene(snapshot);
-	const trackFormats: (TrackFormat & { alias: string })[] = [];
 	const aliases = new Map(refs.map(({ alias, row }) => [row.handle, alias]));
 	const geometry = new Set(records.get('geometry'));
 	const surfaces = new Map<Handle, Handle[]>();
@@ -143,23 +155,16 @@ export function describeRevision(
 		}
 		if (row.kind === 'geometry') return { ...base, ...describeGeometry(row.handle) };
 		if (row.kind === 'track') {
-			const channel = field(reader, row.handle, 'channel');
-			const units = field(reader, row.handle, 'unit');
-			if (
-				channel?.kind !== 'enum' ||
-				units?.kind !== 'enum' ||
-				(channel.value !== 'number' && channel.value !== 'vector' && channel.value !== 'rotation')
-			)
-				return base;
-			trackFormats.push({ alias, channel: channel.value, unit: units.value });
-			const scalar = channel.value === 'number';
-			const scale = units.value === 'm' ? unit : 1;
+			const format = trackFormat(reader, row.handle);
+			if (!format) return base;
+			const scalar = format.channel === 'number';
+			const scale = format.unit === 'm' ? unit : 1;
 			return {
 				...base,
 				...(row.target.role === 'row' && { target: aliases.get(row.target.entity) }),
 				property: label(row.property),
-				channel: channel.value,
-				unit: label(units.value),
+				channel: format.channel,
+				unit: label(format.unit),
 				interval: row.interval,
 				blend: row.blend,
 				from: endpoint(field(reader, row.handle, scalar ? 'from_number' : 'from_vector'), scale),
@@ -168,5 +173,5 @@ export function describeRevision(
 		}
 		return base;
 	});
-	return { targets, trackFormats };
+	return targets;
 }

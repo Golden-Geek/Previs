@@ -1,4 +1,4 @@
-import { planPermission, planRecipePicker, planService } from '../planning.ts';
+import { planPermission, planService } from '../planning.ts';
 import {
 	backgroundKinds,
 	capacity,
@@ -159,7 +159,7 @@ const gpu = { kind: 'gpu', scope: 'triangles' };
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.26',
+	version: '0.30.0-alpha.35',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -193,16 +193,12 @@ export const definition = {
 				'preflight',
 				'prepare',
 				'finish',
+				'finish-outline',
 				'finish-repair',
 				'compose-generation',
 				'inspect-generation',
 				'refine-generation'
 			]
-		},
-		{
-			owner: namespace,
-			key: planRecipePicker,
-			methods: ['recipe-menu', 'preflight', 'choose-recipe']
 		}
 	],
 	authoredTypes: types,

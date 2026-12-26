@@ -16,8 +16,8 @@ import { readScene } from './read-scene.ts';
 
 const nanos = 1e9;
 
-export function captureForProviders(input: SceneCapture) {
-	const { reader, records, occupied, invocations, basis } = readScene(input);
+export function captureForProviders(input: SceneCapture, capture = readScene(input)) {
+	const { reader, records, occupied, invocations, basis } = capture;
 	if (!input.timeline || !Number.isInteger(basis.fps) || basis.durationS <= 0)
 		throw Error('Use a Previs Scene with a bound timeline.');
 	let fallback = 'captured';

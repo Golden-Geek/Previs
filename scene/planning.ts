@@ -5,7 +5,6 @@ import { providerKeys } from './provider-limits.ts';
 import type { Scope } from './types.ts';
 
 export const planService = 'studio.previs.scene-plan@1';
-export const planRecipePicker = 'studio.previs.scene-plan-recipe@1';
 export const planPermission = 'scene-plan';
 export const planScopes = ['auto', 'create', 'add', 'edit', 'revise-shot', 'replace'] as const;
 export const planningModes = ['auto', 'outline'] as const;
@@ -118,9 +117,9 @@ export function shortlistRecipes(
 	const chosen = words(preferred);
 	return catalog
 		.map((recipe) => {
-			const { capabilities, estimate, search, summary } = recipe.descriptor;
+			const { capabilities, estimate, label, search } = recipe.descriptor;
 			const declared = words(capabilities.join(' '));
-			const searchTerms = words([...search, summary].join(' '));
+			const searchTerms = words([label, ...search].join(' '));
 			const score = [...requested].reduce(
 				(total, word) => total + (declared.has(word) ? 2 : searchTerms.has(word) ? 1 : 0),
 				0
@@ -129,6 +128,7 @@ export function shortlistRecipes(
 			const cost = Object.values(estimate).reduce((total, amount) => total + amount, 0);
 			return { recipe, score, preference, cost };
 		})
+		.filter(({ recipe, score, preference }) => recipe === required || score > 0 || preference > 0)
 		.sort(
 			(a, b) =>
 				Number(b.recipe === required) - Number(a.recipe === required) ||

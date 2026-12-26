@@ -29,6 +29,17 @@ export function bytes(text: string): number {
 	return total;
 }
 
+export function shortText(value: string, limit: number) {
+	let used = 0;
+	let end = 0;
+	for (const character of value) {
+		used += bytes(character);
+		if (used > limit) break;
+		end += character.length;
+	}
+	return value.slice(0, end);
+}
+
 export class Budget {
 	readonly cost: Cost = {
 		inputBytes: 0,

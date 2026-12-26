@@ -55,17 +55,17 @@ export function freezeRecipe({
 }
 
 export function revisionRebuilds(
-	snapshot: SceneCapture,
+	scene: ReturnType<typeof readScene>,
+	selection: readonly Handle[],
 	brief: string,
 	features: Features,
 	label: (value: string) => string,
 	fingerprint?: (text: string) => string
 ) {
-	const scene = readScene(snapshot);
 	const { reader, records } = scene;
 	if (!records.get('origin')?.length) return [];
 	const named = briefNames(brief);
-	const selected = new Set(snapshot.selected ?? []);
+	const selected = new Set(selection);
 	const catalog = features.catalog(providerKeys.recipe);
 	const admitted: Candidate[] = [];
 	for (const membership of readOriginMembership(reader)) {

@@ -4,7 +4,7 @@ import { localId, type Handle } from '../identity.ts';
 import type { PlannedScene } from '../planned-scene.ts';
 import type { CountKind } from '../planning.ts';
 import type { Interval, Vec3 } from '../types.ts';
-import type { SceneCapture } from './capture.ts';
+import { CaptureReader, type SceneCapture } from './capture.ts';
 import { subtract } from './frames.ts';
 import {
 	clipMeters,
@@ -16,7 +16,6 @@ import {
 	type FrameCamera,
 	type FrameSettings
 } from './framing.ts';
-import { readScene } from './read-scene.ts';
 
 type Axis = 'x' | 'y' | 'z';
 type MotionProperty = 'position' | 'rotation';
@@ -53,6 +52,18 @@ export type SceneCheck =
 			property: MotionProperty | 'pivot' | 'scale';
 			label: string;
 	  });
+
+export const sceneCheckKinds = [
+	'framing',
+	'pin',
+	'hold',
+	'attachment',
+	'movement',
+	'hinge',
+	'timing',
+	'cut',
+	'control'
+] as const satisfies readonly SceneCheck['kind'][];
 
 export type ResolvedCheck = { check: SceneCheck; subjects: readonly Handle[] };
 type Count = { of: CountKind; count: number };
@@ -137,10 +148,13 @@ export function resolveChecks(
 		const aliases = check.kind === 'framing' ? check.subjects : [check.subject];
 		if (check.kind === 'attachment') aliases.push(check.relativeTo);
 		const targets = aliases.map(resolve);
-		if (
-			targets.some((target) => !target.length || (check.kind !== 'framing' && target.length !== 1))
-		)
-			throw Error('A check needs unambiguous aliases for staged subjects.');
+		const unresolved = targets.findIndex(
+			(target) => !target.length || (check.kind !== 'framing' && target.length !== 1)
+		);
+		if (unresolved !== -1)
+			throw Error(
+				`The ${check.kind} check cannot resolve “${aliases[unresolved]}”. Author the requested parts and motion, then use an unambiguous part or captured alias in the check.`
+			);
 		const subjects = [...new Set(targets.flat())];
 		if (
 			!subjects.length ||
@@ -537,12 +551,11 @@ export function inspectScene({
 }
 
 function inspectDraft(context: ReviewContext, observations: SceneObservations): Finding[] {
-	const { reader, records } = readScene({
-		...observations.snapshot,
-		...(observations.timeline && { timeline: observations.timeline })
-	});
-	const diagnostics: Finding[] = [];
 	const samples = observations.poseSamples ?? [];
+	if (!context.checks.length && !context.counts.length && !samples.length && !context.limited)
+		return [];
+	const reader = new CaptureReader(observations.snapshot);
+	const diagnostics: Finding[] = [];
 	const duration = Number(observations.timeline?.durationNs ?? 0);
 	const settings = settingsForReview(observations);
 	const activeEntity = (entity: Handle): boolean => {
@@ -633,9 +646,9 @@ function inspectDraft(context: ReviewContext, observations: SceneObservations): 
 					after
 				);
 		} else if (check.kind === 'control') {
-			const exposed = records
-				.get('control')
-				?.some(
+			const exposed = reader
+				.rows(reader.settings, 'controls')
+				.some(
 					(control) =>
 						reader.isEnabled(control) &&
 						reader.item(control).label === check.label &&

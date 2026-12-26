@@ -386,7 +386,6 @@ export function reviewedServices(s) {
 			args,
 			proposal,
 			preflightResult,
-			menuResult,
 			staged,
 			reports
 		})
