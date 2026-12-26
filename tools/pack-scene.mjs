@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { providerContracts } from '../scene/provider-contracts.mjs';
 import { definition, shaderLayout, triangleProgram } from '../scene/stage/layout.mjs';
-import { reviewedServices } from '../scene/stage/reviewed-tool-wire.mjs';
+import { planServices } from '../scene/stage/scene-wire.mjs';
 
 const [authorTool, sdk, archive] = process.argv.slice(2).map((value) => resolve(value));
 assert(
@@ -60,8 +60,6 @@ cpSync(join(root, 'assets', 'icon.png'), join(project.path, 'assets', 'icon.png'
 writeFileSync(
 	join(project.path, 'extension.ts'),
 	"import { defineExtension, schema, type ServiceContracts } from '@golden/sdk';\n" +
-		"import { providerMenu, providerPreflight, composeProviders, inspectProviders } from './scene/stage/reviewed-author.ts';\n\n" +
-		"import { rebuildMenu, rebuildPreflight, rebuildRecipe } from './scene/stage/reviewed-rebuild.ts';\n\n" +
 		"import { normalizeModelOutline, normalizeModelPlan } from './scene/planned-scene.ts';\n" +
 		"import { inspectScene, refineScene } from './scene/stage/scene-review.ts';\n" +
 		"import { planPreflight, preparePlan, composePlan } from './scene/stage/scene-generation.ts';\n" +
@@ -71,19 +69,12 @@ writeFileSync(
 			...definition,
 			ui: definition.ui.map((entry) => ({ ...entry, entry: 'scene/' + entry.entry })),
 			publishes: providerContracts(declaredSchema),
-			publishesServices: reviewedServices(declaredSchema)
+			publishesServices: planServices(declaredSchema)
 		}).slice(1, -1) +
 		`,
   activate(ctx) {
-    ctx.services.bind('provider-menu', (input, { features, data }) => providerMenu(input, features, data?.fingerprint));
-    ctx.services.bind('preflight', (input, { features, data }) => providerPreflight(input, features, data?.fingerprint));
-    ctx.services.bind('compose', (input, { features, data }) => composeProviders(input, features, data?.fingerprint, data?.checkpoint));
-    ctx.services.bind('inspect-draft', (input, { features, data }) => inspectProviders(input, features, data?.checkpoint));
-    ctx.services.bind('rebuild-menu', (input, { features, data }) => rebuildMenu(input, features, data?.fingerprint));
-    ctx.services.bind('rebuild-preflight', (input, { features, data }) => rebuildPreflight(input, features, data?.fingerprint));
-    ctx.services.bind('rebuild', (input, { features, data }) => rebuildRecipe(input, features, data?.fingerprint, data?.checkpoint));
-    ctx.services.bind('scene-preflight', (input, { features, data }) =>
-      planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features, data?.fingerprint) as unknown as ScenePlan['preflight']['output']);
+    ctx.services.bind('scene-preflight', (input, { features }) =>
+      planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features) as unknown as ScenePlan['preflight']['output']);
     ctx.services.bind('scene-prepare', (input) => preparePlan(input as unknown as Parameters<typeof preparePlan>[0]));
     ctx.services.bind('scene-finish', (input) =>
       normalizeModelPlan(input as unknown as Parameters<typeof normalizeModelPlan>[0]) as unknown as ScenePlan['finish']['output']);

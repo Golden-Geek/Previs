@@ -10,7 +10,6 @@ import {
 	types
 } from './authored.mjs';
 import { clipMeters, framingDefaults } from './framing.ts';
-import { reviewedAuthor, reviewedRebuild, reviewedScope } from './reviewed-tool-wire.mjs';
 
 const camera = {
 	eye: ['camera', 'eye'],
@@ -159,7 +158,7 @@ const gpu = { kind: 'gpu', scope: 'triangles' };
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.35',
+	version: '0.30.0-alpha.36',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -175,17 +174,10 @@ export const definition = {
 	],
 	permissions: [
 		{ ...gpu, required: true },
-		{ kind: 'service', scope: reviewedScope, required: false },
 		{ kind: 'service', scope: planPermission, required: false },
 		{ kind: 'aiGeneration', scope: planPermission, required: false }
 	],
 	usesServices: [
-		{
-			owner: namespace,
-			key: reviewedAuthor,
-			methods: ['provider-menu', 'preflight', 'compose', 'inspect-draft']
-		},
-		{ owner: namespace, key: reviewedRebuild, methods: ['rebuild-menu', 'preflight', 'rebuild'] },
 		{
 			owner: namespace,
 			key: planService,

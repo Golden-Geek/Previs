@@ -24,14 +24,12 @@ const openHost = options.includes('--headless')
 	: openInitialScreenDesktop;
 const root = path.resolve(output);
 await mkdir(root);
-const binary = path.resolve(process.env.MAPGYVER_TEST_BINARY);
-const archive = path.resolve(
-	process.env.MAPGYVER_TEST_PREVIS_ARCHIVE ??
-		'extensions/previs/dist/Previs-0.28.0.golden-extension'
-);
-const example = path.resolve(
-	process.env.MAPGYVER_TEST_PREVIS_EXAMPLE ?? 'extensions/previs/examples/Carriage-100kmh.mapgyver'
-);
+const { MAPGYVER_TEST_BINARY, MAPGYVER_TEST_PREVIS_ARCHIVE } = process.env;
+assert(MAPGYVER_TEST_BINARY && MAPGYVER_TEST_PREVIS_ARCHIVE,
+	'Set MAPGYVER_TEST_BINARY and MAPGYVER_TEST_PREVIS_ARCHIVE');
+const binary = path.resolve(MAPGYVER_TEST_BINARY);
+const archive = path.resolve(MAPGYVER_TEST_PREVIS_ARCHIVE);
+const example = path.resolve(import.meta.dirname, '../examples/Hinged panel.mapgyver');
 const digest = async (file) =>
 	createHash('sha256')
 		.update(await readFile(file))
@@ -199,8 +197,10 @@ try {
 	const channels = child(find(media), 'channels');
 	const color = child(channels, 'view/color'),
 		depth = child(channels, 'view/depth');
-	assert(color.meta.enabled && !depth.meta.enabled);
-	await intent({ kind: 'patchMeta', node: depth.node_id, patch: { enabled: true } });
+	assert(color.meta.enabled && depth.meta.enabled);
+	// Give Depth visible tonal variation even after conversion to the recording format.
+	const settings = child(child(find(media), 'parameters'), 'extension_settings');
+	await set(child(settings, 'world'), 'meters_per_unit', { Float: 0.01 });
 	const timeline = () =>
 		children(find(media)).find((n) => n.node_type === 'golden.timeline.sequence');
 	await set(timeline(), 'looping', { Bool: true });
@@ -214,7 +214,7 @@ try {
 	report.pausedMs = await state();
 	assert.equal(report.pausedMs, 15000);
 	await run(
-		'carriage',
+		'hinged-panel',
 		[color, depth].map((n) => ({ media, channel: n.uuid })),
 		{ seconds, fps, extent, completeLoop: !smoke }
 	);

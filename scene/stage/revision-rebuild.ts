@@ -8,7 +8,7 @@ import type { SceneCapture } from './capture.ts';
 import { readOriginMembership, readOrigins } from './read-origins.ts';
 import { readScene } from './read-scene.ts';
 import { briefNames } from './revision-capture.ts';
-import { resolveChildChoices, type ChildPicker } from './reviewed-child-choices.ts';
+import { resolveSavedChildren, type ChildPicker } from './reviewed-child-choices.ts';
 import { controlInputs, rebuildCapturedRecipe, wireArg } from './reviewed-rebuild.ts';
 
 type Key = typeof providerKeys.recipe;
@@ -59,8 +59,7 @@ export function revisionRebuilds(
 	selection: readonly Handle[],
 	brief: string,
 	features: Features,
-	label: (value: string) => string,
-	fingerprint?: (text: string) => string
+	label: (value: string) => string
 ) {
 	const { reader, records } = scene;
 	if (!records.get('origin')?.length) return [];
@@ -96,7 +95,7 @@ export function revisionRebuilds(
 		try {
 			if (!route) throw Error('The saved recipe provider is unavailable.');
 			const origin = readOrigins(reader, membership.handle)[0]!;
-			const { children } = resolveChildChoices(route, [], features, fingerprint, origin.children);
+			const children = resolveSavedChildren(route, features, origin.children);
 			const pin = { alias, origin: membership.handle, recipe: freezeRecipe(route) };
 			admitted.push({
 				description: { ...description, available: true },

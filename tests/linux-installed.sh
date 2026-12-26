@@ -4,6 +4,7 @@ set -euo pipefail
 package=$(realpath "$1")
 image=$2
 output=$3
+archive=$(realpath "$MAPGYVER_TEST_PREVIS_ARCHIVE")
 node=$(realpath "$(command -v node)")
 checkout=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 mkdir -p "$output"
@@ -11,6 +12,7 @@ output=$(realpath "$output")
 
 docker run --rm -i \
     -v "$package:/tmp/mapgyver.deb:ro" \
+    -v "$archive:/tmp/Previs.golden-extension:ro" \
     -v "$node:/usr/local/bin/node:ro" \
     -v "$checkout:/workspace:ro" \
     -v "$output:/evidence" \
@@ -38,6 +40,7 @@ mkdir "$qa/runtime"
 chown previs-qa "$qa/runtime"
 chmod 700 "$qa/runtime"
 export MAPGYVER_TEST_BINARY=/usr/bin/mapgyver2
+export MAPGYVER_TEST_PREVIS_ARCHIVE=/tmp/Previs.golden-extension
 export XDG_RUNTIME_DIR="$qa/runtime"
 cd /workspace
 status=0

@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
-import { action } from '../scene/stage/actions.ts';
+import { manualScene } from '../../../apps/mapgyver/tests/browser/previs-evaluation-scenes.mjs';
 
 const [output, archive, baseline] = process.argv.slice(2);
 assert(
@@ -219,35 +219,53 @@ try {
 				}),
 			{ media, request }
 		);
-	const add = async (id) => {
-		const ids = new Set(children(entities()).map(({ uuid }) => uuid));
-		const { session, snapshot } = await review({ kind: 'begin' });
-		const { review: draft } = await review({
-			kind: 'preview',
-			session,
-			...action({ id, input: snapshot })
-		});
-		const inspected = await review({ kind: 'inspect', review: draft });
-		assert(inspected.canApply, JSON.stringify(inspected.diff.diagnostics));
-		assert.deepEqual(await review({ kind: 'apply', review: draft }), { applied: true });
-		await refresh();
-		return children(entities()).find(({ uuid }) => !ids.has(uuid));
+	const { session, snapshot } = await review({ kind: 'begin' });
+	const { changes } = manualScene(
+		{
+			id: 'Anchor',
+			parts: [
+				{
+					label: 'Near',
+					shape: 'box',
+					position: [-1.65, 0, -5],
+					size: [0.92, 1.35, 0.2],
+					color: [0.97, 0.02, 0.03, 1]
+				},
+				{
+					label: 'Far',
+					shape: 'box',
+					position: [3.65, 0, 3],
+					size: [2.4, 3.5, 0.2],
+					color: [0.02, 0.04, 0.97, 1]
+				}
+			]
+		},
+		snapshot,
+		snapshot.timeline.fps
+	);
+	const { review: draft } = await review({
+		kind: 'preview',
+		session,
+		changes: changes.filter(
+			(change) =>
+				!(
+					change.kind === 'reference' &&
+					change.at.handle === 'entity1' &&
+					change.at.fields[0] === 'parent'
+				)
+		)
+	});
+	const inspected = await review({ kind: 'inspect', review: draft });
+	assert(inspected.canApply, JSON.stringify(inspected.diff.diagnostics));
+	assert.deepEqual(await review({ kind: 'apply', review: draft }), { applied: true });
+	await refresh();
+	const entity = (label) => children(entities()).find((row) => row.meta.label === label);
+	const anchor = entity('Anchor');
+	const near = { part: entity('Near') };
+	const far = {
+		part: entity('Far'),
+		surface: children(child(cfg(), 'surfaces')).find((row) => row.meta.label === 'Far')
 	};
-	const anchor = await add('add-transform');
-	const part = async (position, dimensions, color) => {
-		const part = await add('add-box');
-		await set(child(part, 'position'), { Vec3: position });
-		const surface = children(child(cfg(), 'surfaces')).find(
-			(row) => child(row, 'entity').data.param.value.Reference.uuid === part.uuid
-		);
-		await set(child(surface, 'dimensions'), { Vec3: dimensions });
-		const material = node(child(surface, 'material').data.param.value.Reference.uuid);
-		await set(child(material, 'color'), { Color: color });
-		return { part, surface };
-	};
-	const near = await part([-1.65, 0, -5], [0.92, 1.35, 0.2], [0.97, 0.02, 0.03, 1]);
-	const far = await part([3.65, 0, 3], [2.4, 3.5, 0.2], [0.02, 0.04, 0.97, 1]);
-	await set(child(node(near.part.uuid), 'parent'), { Reference: { uuid: anchor.uuid } });
 	let order = [near.part.uuid, far.part.uuid];
 	await optics(false);
 	const direct = await freeze('parts-sharp', order);

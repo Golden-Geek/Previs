@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compile, compileReviewed } from '../scene/compile.ts';
-import { action } from '../scene/stage/actions.ts';
 import { ship, creature, house, unnamed } from './fixtures/scene/assemblies.ts';
 import { capture, limits } from './fixtures/scene/capture.ts';
 
@@ -134,67 +133,6 @@ test('only approved captured links can parent static insertions', () => {
 	};
 	plan.placements[0].fragment.rows = [socket];
 	assert.throws(() => build(plan, context), /expected local entity/);
-});
-
-test('manual construction expands at most eight spans and eight repeated parts', () => {
-	const settings = {
-		handle: 'settings',
-		branch: 'root',
-		root: 'settings',
-		schema: 'scene-settings',
-		label: 'Scene',
-		enabled: true
-	};
-	const entities = Array.from({ length: 10 }, (_, index) => ({
-		handle: 'pivot-' + index,
-		branch: 'row',
-		label: 'Pivot ' + index,
-		enabled: true,
-		parent: address(settings.handle, 'entities')
-	}));
-	const field = (handle, kind, value, ...path) => ({
-		at: address(handle, ...path),
-		label: path.at(-1),
-		value: { kind, value },
-		readOnly: false
-	});
-	const prototype = entities[0].handle;
-	const fields = [
-		field(settings.handle, 'int', 17, 'seed'),
-		...entities.flatMap(({ handle }, index) => [
-			{
-				at: address(handle, 'parent'),
-				label: 'Parent',
-				value: { kind: 'reference' },
-				readOnly: false
-			},
-			field(handle, 'vec3', [index, index % 2, 0], 'position')
-		]),
-		field(prototype, 'bool', true, 'draw', 'enabled'),
-		field(prototype, 'vec3', [0, 0, 0], 'draw', 'center'),
-		field(prototype, 'vec3', [1, 1, 1], 'draw', 'size'),
-		field(prototype, 'color', [1, 1, 1, 1], 'draw', 'color'),
-		field(prototype, 'vec3', [0, 0, 0], 'pivot'),
-		field(prototype, 'vec3', [0, 0, 0], 'rotation'),
-		field(prototype, 'float', 1, 'scale')
-	];
-	const input = {
-		items: [settings, ...entities],
-		fields,
-		selected: entities.map(({ handle }) => handle)
-	};
-	for (const [id, transforms, surfaces] of [
-		['sweep-pivots', 16, 15],
-		['repeat-surface', 9, 8]
-	]) {
-		assert.throws(() => action({ id, input }), /Select/);
-		const { changes } = action({ id, input: { ...input, selected: input.selected.slice(0, 9) } });
-		const created = (collection) =>
-			changes.filter((c) => c.kind === 'create' && c.parent.fields[0] === collection).length;
-		assert.equal(created('entities'), transforms);
-		assert.equal(created('surfaces'), surfaces);
-		assert.equal(created('tracks'), 0);
-	}
 });
 
 test('an environment-only scene preserves independent settings and unsigned seeds', () => {

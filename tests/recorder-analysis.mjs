@@ -145,28 +145,6 @@ export async function verify({ name, channels, settings, paired, references }, r
 			referenceMs: ref.elapsedMs,
 			...verified
 		});
-		if (name === 'carriage') {
-			for (const index of settings.completeLoop ? [180, 660, 900] : [0]) {
-				await tool(ffmpeg, [
-					'-v',
-					'error',
-					'-ss',
-					String(index / settings.fps),
-					'-i',
-					file,
-					'-frames:v',
-					'1',
-					'-vf',
-					'scale=768:288:flags=area',
-					'-q:v',
-					'2',
-					'-update',
-					'1',
-					'-y',
-					path.join(root, track.label + '-' + index + '.jpg')
-				]);
-			}
-		}
 	}
 	return summary;
 }

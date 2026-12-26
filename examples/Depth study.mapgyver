@@ -1,0 +1,4256 @@
+{
+  "application_id": "mapgyver",
+  "version": "1.0",
+  "root": {
+    "uuid": "c88dcb28-3de7-4fa8-a7e1-188dae758328",
+    "type": "folder",
+    "meta": {
+      "decl_id": "root",
+      "short_name": "root",
+      "enabled": true,
+      "can_be_disabled": false,
+      "label": "Root"
+    },
+    "data": {
+      "accepts_authored_items": true,
+      "schema_owned": false
+    },
+    "children": [
+      {
+        "uuid": "60e3d716-71f2-45ed-9a5b-4936792c8f71",
+        "type": "dashboard",
+        "meta": {
+          "user_permissions": {
+            "can_edit_name": true,
+            "can_remove_and_duplicate": true,
+            "can_edit_constraints": true,
+            "can_edit_tags": true,
+            "can_edit_color": true
+          }
+        }
+      },
+      {
+        "uuid": "12e24ef1-071f-4bee-8edd-561d4c4cd471",
+        "type": "mapgyver.media.manager",
+        "children": [
+          {
+            "uuid": "1c213a12-b03b-400a-a39c-82a38f53d1fb",
+            "type": "mapgyver.media",
+            "user_role": "itemRoot",
+            "meta": {
+              "decl_id": "previsScene",
+              "short_name": "previsScene",
+              "label": "Depth study"
+            },
+            "children": [
+              {
+                "uuid": "5dd1dd51-cb04-4005-9b7a-b0669cc9502f",
+                "type": "mapgyver.media.channels",
+                "meta": {
+                  "decl_id": "channels"
+                },
+                "children": [
+                  {
+                    "uuid": "dccf4b6f-dc08-40ad-9e47-714680d09807",
+                    "type": "mapgyver.media.channel",
+                    "meta": {
+                      "decl_id": "view/depth",
+                      "short_name": "depth",
+                      "label": "Depth"
+                    },
+                    "children": [
+                      {
+                        "uuid": "0fd4439d-451f-499a-a0a9-f86318c32a86",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "parameters"
+                        },
+                        "children": [
+                          {
+                            "uuid": "ea969316-b899-40a3-8712-a344990cfc52",
+                            "type": "enum",
+                            "meta": {
+                              "decl_id": "parameters/source_kind"
+                            },
+                            "data": {
+                              "default_value": {
+                                "Enum": "Extension"
+                              },
+                              "value": {
+                                "Enum": "Extension"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "uuid": "e32a8ad4-07d8-4df5-8932-8b00846cd982",
+                    "type": "mapgyver.media.channel",
+                    "meta": {
+                      "decl_id": "view/color",
+                      "short_name": "color",
+                      "label": "Color"
+                    },
+                    "children": [
+                      {
+                        "uuid": "322cbfb0-fdb6-43fe-81a7-ade2cc15f48b",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "parameters"
+                        },
+                        "children": [
+                          {
+                            "uuid": "db3745b2-7e1a-4dac-96c5-68eba29035a3",
+                            "type": "enum",
+                            "meta": {
+                              "decl_id": "parameters/source_kind"
+                            },
+                            "data": {
+                              "default_value": {
+                                "Enum": "Extension"
+                              },
+                              "value": {
+                                "Enum": "Extension"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "89c210a7-1608-4b12-8e13-29ce9397b45b",
+                "type": "golden.timeline.sequence",
+                "user_role": "itemRoot",
+                "meta": {
+                  "decl_id": "timeline",
+                  "short_name": "sequence",
+                  "can_be_disabled": true,
+                  "label": "Timeline",
+                  "user_permissions": {
+                    "can_edit_name": true,
+                    "can_remove_and_duplicate": true,
+                    "can_edit_constraints": true,
+                    "can_edit_tags": true,
+                    "can_edit_color": true
+                  }
+                },
+                "data": {
+                  "binding": {
+                    "clip": {
+                      "fingerprint": "d081df6359e345b28d083f6a5d5e7aadb204bc157175dc4f2f963b68ce19749e",
+                      "id": "studio.previs:scene-clip",
+                      "schema": 1
+                    },
+                    "cue": {
+                      "fingerprint": "584326b1cb0db143c2dd15865c9d416b2165c03f1e2909fd68f383a554e15544",
+                      "id": "studio.previs:scene-cue",
+                      "schema": 1
+                    },
+                    "layer": {
+                      "fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                      "id": "studio.previs:scene-layer",
+                      "schema": 1
+                    },
+                    "layerLabel": "Scene motion layer",
+                    "tracks": "tracks"
+                  }
+                },
+                "children": [
+                  {
+                    "uuid": "0dadcc40-88fd-4f5c-ae6c-cc02e358022b",
+                    "type": "float",
+                    "meta": {
+                      "decl_id": "duration_ms"
+                    },
+                    "data": {
+                      "value": {
+                        "Float": 4000.0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "uuid": "e213d6db-6e53-413a-a5be-3222f4af7f3c",
+                "type": "folder",
+                "meta": {
+                  "decl_id": "parameters"
+                },
+                "children": [
+                  {
+                    "uuid": "ce30f734-0097-43d4-9973-718ed054777d",
+                    "type": "vec2",
+                    "meta": {
+                      "decl_id": "parameters/resolution",
+                      "enabled": true
+                    },
+                    "data": {
+                      "value": {
+                        "Vec2": [
+                          1280.0,
+                          720.0
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "uuid": "4b1f088f-9e2a-49de-b588-f1bcad2274e2",
+                    "type": "folder",
+                    "meta": {
+                      "decl_id": "extension_settings",
+                      "short_name": "previsScene",
+                      "label": "Previs scene"
+                    },
+                    "data": {
+                      "authored_type": {
+                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                        "id": "studio.previs:scene-settings",
+                        "schema": 1
+                      },
+                      "schema_owned": true
+                    },
+                    "children": [
+                      {
+                        "uuid": "2d903567-1dc0-4272-b019-a7a3dd5359d6",
+                        "type": "int",
+                        "meta": {
+                          "decl_id": "seed",
+                          "short_name": "sceneSeed",
+                          "label": "Scene seed"
+                        }
+                      },
+                      {
+                        "uuid": "320285c5-c607-48cd-989c-347cb0253d53",
+                        "type": "float",
+                        "meta": {
+                          "decl_id": "duration_s",
+                          "short_name": "plannedDuration",
+                          "label": "Planned duration"
+                        },
+                        "data": {
+                          "default_value": {
+                            "Float": 1.0
+                          },
+                          "value": {
+                            "Float": 1.0
+                          }
+                        }
+                      },
+                      {
+                        "uuid": "0e1bc657-b586-4868-9828-76f4bb4ed1f9",
+                        "type": "float",
+                        "meta": {
+                          "decl_id": "fps",
+                          "short_name": "plannedFrameRate",
+                          "label": "Planned frame rate"
+                        },
+                        "data": {
+                          "default_value": {
+                            "Float": 30.0
+                          },
+                          "value": {
+                            "Float": 30.0
+                          }
+                        }
+                      },
+                      {
+                        "uuid": "d2396b94-3c6e-4098-8bbe-17844bb4af64",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "world",
+                          "short_name": "world",
+                          "label": "World"
+                        },
+                        "data": {
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "c8e69baa-f571-47de-bf63-8291c4f41cb8",
+                            "type": "folder",
+                            "meta": {
+                              "decl_id": "ground",
+                              "short_name": "ground",
+                              "label": "Ground"
+                            },
+                            "data": {
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "bcbfd677-9134-43ad-af07-f11a1fd2fd47",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "enabled",
+                                  "short_name": "showGround",
+                                  "label": "Show ground"
+                                }
+                              },
+                              {
+                                "uuid": "aa63f97e-6f2a-4e0c-b220-9cbe6091bebd",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "height",
+                                  "short_name": "groundHeight",
+                                  "label": "Ground height"
+                                }
+                              },
+                              {
+                                "uuid": "b7310058-38d9-4ba0-b792-d22f013ffedb",
+                                "type": "color",
+                                "meta": {
+                                  "short_name": "groundColor",
+                                  "label": "Ground color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.2,
+                                      0.24,
+                                      0.28,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.2,
+                                      0.24,
+                                      0.28,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "6a5a5550-5631-4fa3-a6a1-a618016145e9",
+                            "type": "folder",
+                            "meta": {
+                              "decl_id": "grid",
+                              "short_name": "grid",
+                              "label": "Grid"
+                            },
+                            "data": {
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "3eba2096-a0d0-40cb-a117-b3b93a9afb66",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "enabled",
+                                  "short_name": "showGrid",
+                                  "label": "Show grid"
+                                }
+                              },
+                              {
+                                "uuid": "d367588b-397e-43e8-933e-471ef1159312",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "spacing",
+                                  "short_name": "spacing",
+                                  "label": "Spacing"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 1.0
+                                  },
+                                  "value": {
+                                    "Float": 1.0
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "c3803bb4-91a9-40ec-a8fd-e20e172f4bea",
+                            "type": "folder",
+                            "meta": {
+                              "decl_id": "background",
+                              "short_name": "background",
+                              "label": "Background"
+                            },
+                            "data": {
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "0375426c-324c-4468-8c66-1d5e4c0b09cf",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "enabled",
+                                  "short_name": "showBackground",
+                                  "label": "Show background"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Bool": true
+                                  },
+                                  "value": {
+                                    "Bool": true
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "eab7dac9-5add-465d-8cb2-5ce21471ce0b",
+                                "type": "enum",
+                                "meta": {
+                                  "decl_id": "kind",
+                                  "short_name": "backgroundType",
+                                  "label": "Background type"
+                                },
+                                "data": {
+                                  "constraints": {
+                                    "enum_options": [
+                                      {
+                                        "label": "clear",
+                                        "value": {
+                                          "Enum": "clear"
+                                        },
+                                        "variant_id": "clear"
+                                      },
+                                      {
+                                        "label": "gradient",
+                                        "value": {
+                                          "Enum": "gradient"
+                                        },
+                                        "variant_id": "gradient"
+                                      },
+                                      {
+                                        "label": "texture",
+                                        "value": {
+                                          "Enum": "texture"
+                                        },
+                                        "variant_id": "texture"
+                                      }
+                                    ],
+                                    "policy": "Reject"
+                                  },
+                                  "default_value": {
+                                    "Enum": "gradient"
+                                  },
+                                  "value": {
+                                    "Enum": "gradient"
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "48e058c5-8acb-4773-9c30-504ddd5d79de",
+                                "type": "color",
+                                "meta": {
+                                  "decl_id": "top",
+                                  "short_name": "topColor",
+                                  "label": "Top color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.16,
+                                      0.23,
+                                      0.33,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.16,
+                                      0.23,
+                                      0.33,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "a50fcf1e-8ef9-4f0a-b05b-05a8bf30feb6",
+                                "type": "color",
+                                "meta": {
+                                  "decl_id": "bottom",
+                                  "short_name": "bottomColor",
+                                  "label": "Bottom color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.04,
+                                      0.06,
+                                      0.09,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.04,
+                                      0.06,
+                                      0.09,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "6e0030ce-5d16-416f-beda-a1a53b45b683",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "resource",
+                                  "short_name": "recipeTextureHandle",
+                                  "label": "Recipe texture handle"
+                                }
+                              },
+                              {
+                                "uuid": "6a401752-d8cd-4853-b5d0-9f3c93501369",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "image",
+                                  "short_name": "backgroundImage",
+                                  "label": "Background image"
+                                },
+                                "data": {
+                                  "constraints": {
+                                    "policy": "Reject",
+                                    "reference": {
+                                      "allowed_node_types": [
+                                        "mapgyver.media",
+                                        "mapgyver.media.reference",
+                                        "mapgyver.media.channel"
+                                      ],
+                                      "root": "EngineRoot",
+                                      "target_kind": "AnyNode"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "5a576b15-a9b9-4c21-be33-f59dfbfa3aed",
+                            "type": "folder",
+                            "meta": {
+                              "decl_id": "fog",
+                              "short_name": "fog",
+                              "label": "Fog"
+                            },
+                            "data": {
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "978f2b40-1ed8-4c9c-b78e-c8767259cb1e",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "enabled",
+                                  "short_name": "showFog",
+                                  "label": "Show fog"
+                                }
+                              },
+                              {
+                                "uuid": "c49e3b03-cdd0-41fb-a624-11b0e8eb7c2b",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "density",
+                                  "short_name": "density",
+                                  "label": "Density"
+                                }
+                              },
+                              {
+                                "uuid": "92e6903e-2dfd-4ffa-830d-6bde731c149d",
+                                "type": "color",
+                                "meta": {
+                                  "short_name": "fogColor",
+                                  "label": "Fog color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.65,
+                                      0.72,
+                                      0.8,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.65,
+                                      0.72,
+                                      0.8,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "e64b690c-147a-444b-a1e7-f170e294e03e",
+                            "type": "folder",
+                            "meta": {
+                              "decl_id": "lighting",
+                              "short_name": "lighting",
+                              "label": "Lighting"
+                            },
+                            "data": {
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "4bc40aaf-ab73-4ea0-ac55-16cf5490d648",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "enabled",
+                                  "short_name": "useLighting",
+                                  "label": "Use lighting"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Bool": true
+                                  },
+                                  "value": {
+                                    "Bool": true
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "fc3240a2-19d1-410b-832f-9837f1005792",
+                                "type": "color",
+                                "meta": {
+                                  "decl_id": "ambient",
+                                  "short_name": "ambientColor",
+                                  "label": "Ambient color"
+                                }
+                              },
+                              {
+                                "uuid": "e3c0002c-7c3d-4915-8a6a-69e406b85d90",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "intensity",
+                                  "short_name": "intensity",
+                                  "label": "Intensity"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 1.0
+                                  },
+                                  "value": {
+                                    "Float": 1.0
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "f5d669e8-c0a3-4423-b65b-f724a2800f9b",
+                            "type": "bool",
+                            "meta": {
+                              "decl_id": "horizon",
+                              "short_name": "showHorizon",
+                              "label": "Show horizon"
+                            }
+                          },
+                          {
+                            "uuid": "dfdf8c03-7c26-443d-ae98-d158abd900d0",
+                            "type": "bool",
+                            "meta": {
+                              "decl_id": "shadows",
+                              "short_name": "castShadows",
+                              "label": "Cast shadows"
+                            }
+                          },
+                          {
+                            "uuid": "49efbb3f-38d2-49f9-ab87-af6e9ef4040e",
+                            "type": "vec3",
+                            "meta": {
+                              "decl_id": "gravity_direction",
+                              "short_name": "layoutGravity",
+                              "label": "Layout gravity"
+                            },
+                            "data": {
+                              "default_value": {
+                                "Vec3": [
+                                  0.0,
+                                  -1.0,
+                                  0.0
+                                ]
+                              },
+                              "value": {
+                                "Vec3": [
+                                  0.0,
+                                  -1.0,
+                                  0.0
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "60eb9486-e919-4247-ba0c-5bcd7f9688b0",
+                            "type": "float",
+                            "meta": {
+                              "decl_id": "meters_per_unit",
+                              "short_name": "metresPerSceneUnit",
+                              "label": "Metres per scene unit",
+                              "description": "Converts scene distances to metres for camera clipping, Depth and fog."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 1000.0,
+                                  "min": 0.001
+                                }
+                              },
+                              "default_value": {
+                                "Float": 1.0
+                              },
+                              "value": {
+                                "Float": 0.01
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "uuid": "fad23256-df73-43f8-8c18-23ffa903f7d8",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "camera",
+                          "short_name": "outputCamera",
+                          "label": "Output camera"
+                        },
+                        "data": {
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "38cb5304-b5ca-4c35-a0bf-14a9ae578039",
+                            "type": "vec3",
+                            "meta": {
+                              "decl_id": "eye",
+                              "short_name": "eye",
+                              "label": "Eye"
+                            },
+                            "data": {
+                              "default_value": {
+                                "Vec3": [
+                                  4.0,
+                                  3.0,
+                                  -7.0
+                                ]
+                              },
+                              "value": {
+                                "Vec3": [
+                                  0.0,
+                                  2.25,
+                                  -5.8
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "6d267b6a-baf7-4400-9af7-de0cd1b1bd7d",
+                            "type": "vec3",
+                            "meta": {
+                              "decl_id": "target",
+                              "short_name": "aim",
+                              "label": "Aim"
+                            },
+                            "data": {
+                              "value": {
+                                "Vec3": [
+                                  0.0,
+                                  1.0,
+                                  -0.7
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "8d93805e-80af-4875-a2f9-68be8b28def2",
+                            "type": "float",
+                            "meta": {
+                              "decl_id": "fov",
+                              "short_name": "verticalFieldOfView",
+                              "label": "Vertical field of view"
+                            },
+                            "data": {
+                              "default_value": {
+                                "Float": 42.0
+                              },
+                              "value": {
+                                "Float": 60.0
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "ffbaf326-2062-40f8-a6b4-255a3b9104ec",
+                            "type": "reference",
+                            "meta": {
+                              "decl_id": "eye_parent",
+                              "short_name": "eyeAttachment",
+                              "label": "Eye attachment"
+                            }
+                          },
+                          {
+                            "uuid": "85408683-199d-45d6-aad0-29621908b9f9",
+                            "type": "reference",
+                            "meta": {
+                              "decl_id": "target_parent",
+                              "short_name": "aimAttachment",
+                              "label": "Aim attachment"
+                            }
+                          },
+                          {
+                            "uuid": "23f2e660-1d8f-4acb-a4d2-aaa2d4a270d5",
+                            "type": "bool",
+                            "meta": {
+                              "decl_id": "target_bounds",
+                              "short_name": "aimAtAssemblyBounds",
+                              "label": "Aim at assembly bounds"
+                            }
+                          },
+                          {
+                            "uuid": "134af737-335d-4fdc-a9d0-11da933f1b21",
+                            "type": "float",
+                            "meta": {
+                              "decl_id": "safe_margin",
+                              "short_name": "safeMargin",
+                              "label": "Safe margin",
+                              "description": "Fraction of the image to reserve at each edge when framing."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 0.45,
+                                  "min": 0.0
+                                }
+                              },
+                              "default_value": {
+                                "Float": 0.1
+                              },
+                              "value": {
+                                "Float": 0.1
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "086cf1a8-e1d8-4a27-9cc0-82d03b620876",
+                            "type": "vec2",
+                            "meta": {
+                              "decl_id": "screen_offset",
+                              "short_name": "screenOffset",
+                              "label": "Screen offset",
+                              "description": "Placement in normalized screen coordinates. Positive X is right and positive Y is up."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 0.5,
+                                  "min": -0.5
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "e5da056b-0068-470b-a351-44f28259d96a",
+                            "type": "float",
+                            "meta": {
+                              "decl_id": "focus_m",
+                              "short_name": "focusDistance",
+                              "label": "Focus distance",
+                              "description": "Distance in metres along the view axis to the subject plane."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 1000.0,
+                                  "min": 0.01
+                                }
+                              },
+                              "default_value": {
+                                "Float": 5.0
+                              },
+                              "value": {
+                                "Float": 5.0
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "e6bfe805-6315-4c95-9a47-8149ef5193d1",
+                            "type": "bool",
+                            "meta": {
+                              "decl_id": "optics_enabled",
+                              "short_name": "depthOfField",
+                              "label": "Depth of field"
+                            }
+                          },
+                          {
+                            "uuid": "6676b552-068b-41b9-98f3-8bc69adb26ac",
+                            "type": "float",
+                            "meta": {
+                              "decl_id": "optics_amount",
+                              "short_name": "defocusAmount",
+                              "label": "Defocus amount",
+                              "description": "Controls the maximum defocus at the output resolution."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "ClampAdapt",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 1.0,
+                                  "min": 0.0
+                                }
+                              },
+                              "default_value": {
+                                "Float": 0.65
+                              },
+                              "value": {
+                                "Float": 0.65
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "uuid": "bf421d71-0eb2-4a13-b34a-baba703ba78b",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "entities",
+                          "short_name": "entities",
+                          "label": "Entities"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "folder_depth": 6,
+                            "max": 128,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "entities"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "depthStudy",
+                              "short_name": "depthStudy",
+                              "can_be_disabled": true,
+                              "label": "Depth study",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "entities"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "2ba2bb05-5c57-4ad0-a4ff-e9e188c14062",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "b4aff485-fc10-4b97-a28f-df7bdb6e9632",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "parent",
+                                  "short_name": "parent",
+                                  "label": "Parent"
+                                }
+                              },
+                              {
+                                "uuid": "ec539fe5-85b4-4501-ac7b-36b15e0e2944",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "position",
+                                  "short_name": "position",
+                                  "label": "Position"
+                                }
+                              },
+                              {
+                                "uuid": "c9d85418-a10f-4f92-9bfb-2c83a8701d3d",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "rotation",
+                                  "short_name": "rotation",
+                                  "label": "Rotation"
+                                }
+                              },
+                              {
+                                "uuid": "f8104e05-40dd-45fc-9b09-1f00c076e77c",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "pivot",
+                                  "short_name": "pivot",
+                                  "label": "Pivot"
+                                }
+                              },
+                              {
+                                "uuid": "9f0171d3-2f5c-4b06-b372-8c449e96191a",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "scale",
+                                  "short_name": "uniformScale",
+                                  "label": "Uniform scale"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 1.0
+                                  },
+                                  "value": {
+                                    "Float": 1.0
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "6932434e-dd26-4ac2-abe6-b501c9845822",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "draw",
+                                  "short_name": "inlineSurface",
+                                  "label": "Inline surface"
+                                },
+                                "data": {
+                                  "schema_owned": true
+                                },
+                                "children": [
+                                  {
+                                    "uuid": "2f56a168-cf6c-478e-8ed9-bf11dd6f042b",
+                                    "type": "bool",
+                                    "meta": {
+                                      "decl_id": "enabled",
+                                      "short_name": "drawSurface",
+                                      "label": "Draw surface"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "b576ccc3-628a-47f8-8d85-9fe867ec4e73",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "center",
+                                      "short_name": "boundsCenter",
+                                      "label": "Bounds center"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "1544d0e5-ccc8-4458-bd52-b837deb8a654",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "size",
+                                      "short_name": "boundsSize",
+                                      "label": "Bounds size"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "b682953d-3f47-4a78-b749-dce614063b33",
+                                    "type": "color",
+                                    "meta": {
+                                      "label": "Color"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "uuid": "037a6402-5229-4549-91f6-55222fc4f912",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "origin",
+                                  "short_name": "recipeOrigin",
+                                  "label": "Recipe origin"
+                                }
+                              },
+                              {
+                                "uuid": "bf1b00dd-ef22-4141-8904-3aa12d0ed6d5",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "overrides",
+                                  "short_name": "overrides",
+                                  "label": "Overrides"
+                                },
+                                "data": {
+                                  "authored_rows": {
+                                    "max": 8,
+                                    "min": 0,
+                                    "role": "collection",
+                                    "scope": {
+                                      "owner": {
+                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "id": "studio.previs:scene-settings",
+                                        "schema": 1
+                                      },
+                                      "path": [
+                                        "entities",
+                                        "overrides"
+                                      ]
+                                    }
+                                  },
+                                  "schema_owned": true
+                                }
+                              },
+                              {
+                                "uuid": "ed552ead-d4a2-4e42-901e-50403583d797",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "socket_frame",
+                                  "short_name": "socketFrame",
+                                  "label": "Socket frame"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "c30f4b38-6af0-40d9-9612-576efa2f84a0",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "nearSphere",
+                              "short_name": "nearSphere",
+                              "can_be_disabled": true,
+                              "label": "Near sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "entities"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "6d7be387-beab-4edb-a8ea-c84b8c02c6c9",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "eb95e4d9-cef6-41d9-8e1e-8843898cb6c6",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "parent",
+                                  "short_name": "parent",
+                                  "label": "Parent"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Depth study",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "entities",
+                                        "depthStudy"
+                                      ],
+                                      "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "30a3fdd9-b367-4904-ad0c-aca6e02a4bbc",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "position",
+                                  "short_name": "position",
+                                  "label": "Position"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Vec3": [
+                                      0.0,
+                                      1.0,
+                                      -0.7
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "57daaa5b-3891-4616-a1f0-4530ebe4bdac",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "rotation",
+                                  "short_name": "rotation",
+                                  "label": "Rotation"
+                                }
+                              },
+                              {
+                                "uuid": "3c9f6601-2dfa-4d4d-84a1-bba5a7320501",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "pivot",
+                                  "short_name": "pivot",
+                                  "label": "Pivot"
+                                }
+                              },
+                              {
+                                "uuid": "cf7e4927-b7c7-430e-9975-e1ccb88c7164",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "scale",
+                                  "short_name": "uniformScale",
+                                  "label": "Uniform scale"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 1.0
+                                  },
+                                  "value": {
+                                    "Float": 1.0
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "61375c07-e153-4daf-9923-cbb53a5259bb",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "draw",
+                                  "short_name": "inlineSurface",
+                                  "label": "Inline surface"
+                                },
+                                "data": {
+                                  "schema_owned": true
+                                },
+                                "children": [
+                                  {
+                                    "uuid": "980286e5-0046-464c-b588-b9843ff0eea3",
+                                    "type": "bool",
+                                    "meta": {
+                                      "decl_id": "enabled",
+                                      "short_name": "drawSurface",
+                                      "label": "Draw surface"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "f743886e-6c73-4a83-ae26-e0fba6d74cb9",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "center",
+                                      "short_name": "boundsCenter",
+                                      "label": "Bounds center"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "8d72c30d-3ea8-4310-a070-278eacf36225",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "size",
+                                      "short_name": "boundsSize",
+                                      "label": "Bounds size"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "afff2460-194d-42dc-b112-b36c5f264c06",
+                                    "type": "color",
+                                    "meta": {
+                                      "label": "Color"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "uuid": "caf0c8ee-4ac1-4114-b21a-9f856320a190",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "origin",
+                                  "short_name": "recipeOrigin",
+                                  "label": "Recipe origin"
+                                }
+                              },
+                              {
+                                "uuid": "732ec6e0-3e3e-4823-a03c-a5d7c6c0b4cf",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "overrides",
+                                  "short_name": "overrides",
+                                  "label": "Overrides"
+                                },
+                                "data": {
+                                  "authored_rows": {
+                                    "max": 8,
+                                    "min": 0,
+                                    "role": "collection",
+                                    "scope": {
+                                      "owner": {
+                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "id": "studio.previs:scene-settings",
+                                        "schema": 1
+                                      },
+                                      "path": [
+                                        "entities",
+                                        "overrides"
+                                      ]
+                                    }
+                                  },
+                                  "schema_owned": true
+                                }
+                              },
+                              {
+                                "uuid": "43692317-7ff6-4f8b-bddc-757f0c773ff1",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "socket_frame",
+                                  "short_name": "socketFrame",
+                                  "label": "Socket frame"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "9715c0cf-a308-40fd-af9d-5472fedc1d30",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "middleSphere",
+                              "short_name": "middleSphere",
+                              "can_be_disabled": true,
+                              "label": "Middle sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "entities"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "ad7f6239-a75b-492a-9352-dcf8439de059",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "8c5494b7-fdb9-432a-9c62-0dd0cbf585c2",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "parent",
+                                  "short_name": "parent",
+                                  "label": "Parent"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Depth study",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "entities",
+                                        "depthStudy"
+                                      ],
+                                      "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "3d53efc0-0683-40b9-b5b2-0d465fca0667",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "position",
+                                  "short_name": "position",
+                                  "label": "Position"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Vec3": [
+                                      2.2,
+                                      1.0,
+                                      2.0
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "8d84d5ae-6a78-44b2-8bfa-a7a875be17fd",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "rotation",
+                                  "short_name": "rotation",
+                                  "label": "Rotation"
+                                }
+                              },
+                              {
+                                "uuid": "39d61c04-46f5-42d1-b829-830bb3f8b1b1",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "pivot",
+                                  "short_name": "pivot",
+                                  "label": "Pivot"
+                                }
+                              },
+                              {
+                                "uuid": "a90acbc8-1a7a-4364-aec0-1f97c20add38",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "scale",
+                                  "short_name": "uniformScale",
+                                  "label": "Uniform scale"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 1.0
+                                  },
+                                  "value": {
+                                    "Float": 1.0
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "9c6138b3-12fe-4393-a136-b49279e96d66",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "draw",
+                                  "short_name": "inlineSurface",
+                                  "label": "Inline surface"
+                                },
+                                "data": {
+                                  "schema_owned": true
+                                },
+                                "children": [
+                                  {
+                                    "uuid": "ac9f88e6-1657-4c13-a7d8-b97e3a362c64",
+                                    "type": "bool",
+                                    "meta": {
+                                      "decl_id": "enabled",
+                                      "short_name": "drawSurface",
+                                      "label": "Draw surface"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "34077a90-6d6d-425a-854b-aa7320e0571f",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "center",
+                                      "short_name": "boundsCenter",
+                                      "label": "Bounds center"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "2cd4cf20-6693-4be6-9b75-07d2e62f374b",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "size",
+                                      "short_name": "boundsSize",
+                                      "label": "Bounds size"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "eff9fee1-275b-46dd-83d9-808fd7ee1cba",
+                                    "type": "color",
+                                    "meta": {
+                                      "label": "Color"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "uuid": "bc2e4519-fcee-472b-bdf5-e1f918da2c58",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "origin",
+                                  "short_name": "recipeOrigin",
+                                  "label": "Recipe origin"
+                                }
+                              },
+                              {
+                                "uuid": "e5517992-8ca0-4b79-95da-8d915eb9e13b",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "overrides",
+                                  "short_name": "overrides",
+                                  "label": "Overrides"
+                                },
+                                "data": {
+                                  "authored_rows": {
+                                    "max": 8,
+                                    "min": 0,
+                                    "role": "collection",
+                                    "scope": {
+                                      "owner": {
+                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "id": "studio.previs:scene-settings",
+                                        "schema": 1
+                                      },
+                                      "path": [
+                                        "entities",
+                                        "overrides"
+                                      ]
+                                    }
+                                  },
+                                  "schema_owned": true
+                                }
+                              },
+                              {
+                                "uuid": "3a6ae28e-4977-4fc1-bd0b-89412fa0c627",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "socket_frame",
+                                  "short_name": "socketFrame",
+                                  "label": "Socket frame"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "af8d5e20-33e6-4f77-a58a-ee5e0f4ed1f7",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "farSphere",
+                              "short_name": "farSphere",
+                              "can_be_disabled": true,
+                              "label": "Far sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "entities"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "1dedfa92-6c89-4d90-9b71-6e6dad6b5fcc",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "a27fb804-9ee3-4e56-8e2d-390d7848cbab",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "parent",
+                                  "short_name": "parent",
+                                  "label": "Parent"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Depth study",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "entities",
+                                        "depthStudy"
+                                      ],
+                                      "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "04a773e9-070c-4f1a-9e3b-3ca8bfd33500",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "position",
+                                  "short_name": "position",
+                                  "label": "Position"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Vec3": [
+                                      -2.7,
+                                      1.05,
+                                      4.4
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "65188c2b-ea12-4a63-800b-c87966db31b4",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "rotation",
+                                  "short_name": "rotation",
+                                  "label": "Rotation"
+                                }
+                              },
+                              {
+                                "uuid": "4062573e-2566-43c3-af8b-586faf4ccedc",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "pivot",
+                                  "short_name": "pivot",
+                                  "label": "Pivot"
+                                }
+                              },
+                              {
+                                "uuid": "cc9ae4de-818a-41c4-970f-c63ef287740b",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "scale",
+                                  "short_name": "uniformScale",
+                                  "label": "Uniform scale"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 1.0
+                                  },
+                                  "value": {
+                                    "Float": 1.0
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "50eda615-50bd-46bd-83f7-13c2d3b567b7",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "draw",
+                                  "short_name": "inlineSurface",
+                                  "label": "Inline surface"
+                                },
+                                "data": {
+                                  "schema_owned": true
+                                },
+                                "children": [
+                                  {
+                                    "uuid": "dd65e04d-1ec2-45c9-a161-288fcdf9ac7a",
+                                    "type": "bool",
+                                    "meta": {
+                                      "decl_id": "enabled",
+                                      "short_name": "drawSurface",
+                                      "label": "Draw surface"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "22a7f77b-6628-4896-818b-890b7c6b0b30",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "center",
+                                      "short_name": "boundsCenter",
+                                      "label": "Bounds center"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "270b8f9b-4b99-432f-b158-cb8eb72ecedc",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "size",
+                                      "short_name": "boundsSize",
+                                      "label": "Bounds size"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Vec3": [
+                                          1.0,
+                                          1.0,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "be811ba8-fe85-4d9f-8514-20b724cdaaa7",
+                                    "type": "color",
+                                    "meta": {
+                                      "label": "Color"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      },
+                                      "value": {
+                                        "Color": [
+                                          0.75,
+                                          0.53,
+                                          0.27,
+                                          1.0
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "uuid": "3f3bada1-36c7-4653-bc5b-548cd8b1132a",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "origin",
+                                  "short_name": "recipeOrigin",
+                                  "label": "Recipe origin"
+                                }
+                              },
+                              {
+                                "uuid": "73120837-7231-485d-8c3c-390d4000eca8",
+                                "type": "folder",
+                                "meta": {
+                                  "decl_id": "overrides",
+                                  "short_name": "overrides",
+                                  "label": "Overrides"
+                                },
+                                "data": {
+                                  "authored_rows": {
+                                    "max": 8,
+                                    "min": 0,
+                                    "role": "collection",
+                                    "scope": {
+                                      "owner": {
+                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "id": "studio.previs:scene-settings",
+                                        "schema": 1
+                                      },
+                                      "path": [
+                                        "entities",
+                                        "overrides"
+                                      ]
+                                    }
+                                  },
+                                  "schema_owned": true
+                                }
+                              },
+                              {
+                                "uuid": "d1566249-8daf-46c8-a351-531b37c2e354",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "socket_frame",
+                                  "short_name": "socketFrame",
+                                  "label": "Socket frame"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "uuid": "72cc459b-1489-41b4-accc-cee9f0fccae1",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "origins",
+                          "short_name": "recipeOrigins",
+                          "label": "Recipe origins"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 16,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "origins"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "98112ac3-296f-444f-a61b-4eabf509764a",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "geometries",
+                          "short_name": "geometry",
+                          "label": "Geometry"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 128,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "geometries"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "ed6b8374-108d-4b96-810c-7f2034cee042",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "nearSphere",
+                              "short_name": "nearSphere",
+                              "can_be_disabled": true,
+                              "label": "Near sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "geometries"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "27e16f97-08bb-4ad8-b5e8-a089a89dae1c",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "6f1666ee-eba1-4717-8f9a-2630dafb4dba",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "center",
+                                  "short_name": "boundsCenter",
+                                  "label": "Bounds center"
+                                }
+                              },
+                              {
+                                "uuid": "e7654554-298b-4d45-b41e-d09e1c934304",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "size",
+                                  "short_name": "nominalDimensions",
+                                  "label": "Nominal dimensions"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Vec3": [
+                                      1.0,
+                                      1.0,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Vec3": [
+                                      1.7,
+                                      1.7,
+                                      1.7
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "958d05b3-2dd3-4eca-b547-ae0422b557ff",
+                                "type": "enum",
+                                "meta": {
+                                  "decl_id": "shape",
+                                  "short_name": "shape",
+                                  "label": "Shape"
+                                },
+                                "data": {
+                                  "constraints": {
+                                    "enum_options": [
+                                      {
+                                        "label": "box",
+                                        "value": {
+                                          "Enum": "box"
+                                        },
+                                        "variant_id": "box"
+                                      },
+                                      {
+                                        "label": "sphere",
+                                        "value": {
+                                          "Enum": "sphere"
+                                        },
+                                        "variant_id": "sphere"
+                                      },
+                                      {
+                                        "label": "cylinder",
+                                        "value": {
+                                          "Enum": "cylinder"
+                                        },
+                                        "variant_id": "cylinder"
+                                      },
+                                      {
+                                        "label": "cone",
+                                        "value": {
+                                          "Enum": "cone"
+                                        },
+                                        "variant_id": "cone"
+                                      },
+                                      {
+                                        "label": "capsule",
+                                        "value": {
+                                          "Enum": "capsule"
+                                        },
+                                        "variant_id": "capsule"
+                                      },
+                                      {
+                                        "label": "plane",
+                                        "value": {
+                                          "Enum": "plane"
+                                        },
+                                        "variant_id": "plane"
+                                      },
+                                      {
+                                        "label": "rounded",
+                                        "value": {
+                                          "Enum": "rounded"
+                                        },
+                                        "variant_id": "rounded"
+                                      },
+                                      {
+                                        "label": "ring",
+                                        "value": {
+                                          "Enum": "ring"
+                                        },
+                                        "variant_id": "ring"
+                                      },
+                                      {
+                                        "label": "beam",
+                                        "value": {
+                                          "Enum": "beam"
+                                        },
+                                        "variant_id": "beam"
+                                      },
+                                      {
+                                        "label": "resource",
+                                        "value": {
+                                          "Enum": "resource"
+                                        },
+                                        "variant_id": "resource"
+                                      }
+                                    ],
+                                    "policy": "Reject"
+                                  },
+                                  "default_value": {
+                                    "Enum": "box"
+                                  },
+                                  "value": {
+                                    "Enum": "sphere"
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "80def7ca-6916-40d6-a2aa-1344b4d509b0",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "radius",
+                                  "short_name": "cornerRadius",
+                                  "label": "Corner radius"
+                                }
+                              },
+                              {
+                                "uuid": "94cf0b82-d5cb-4f3f-a908-912ef96daa12",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "thickness",
+                                  "short_name": "wallThickness",
+                                  "label": "Wall thickness"
+                                }
+                              },
+                              {
+                                "uuid": "4eace4db-638b-4158-8063-41dbba7ade22",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "start",
+                                  "short_name": "beamStart",
+                                  "label": "Beam start"
+                                }
+                              },
+                              {
+                                "uuid": "32341643-3f42-4f4b-9f9e-959dd0fe2453",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "end",
+                                  "short_name": "beamEnd",
+                                  "label": "Beam end"
+                                }
+                              },
+                              {
+                                "uuid": "4365b8d8-c785-48f5-8b37-9ff3cc133dbf",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "resource",
+                                  "short_name": "resourceHandle",
+                                  "label": "Resource handle"
+                                }
+                              },
+                              {
+                                "uuid": "05ab915f-6ae8-4950-9463-05295d08a9ef",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "bytes",
+                                  "short_name": "resourceBytes",
+                                  "label": "Resource bytes"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "b5c9a305-4e22-41e7-8c4e-b0473b30d612",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "middleSphere",
+                              "short_name": "middleSphere",
+                              "can_be_disabled": true,
+                              "label": "Middle sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "geometries"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "086fe24e-9c47-416e-b8d0-0eaf6d3bc27d",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "365c7b06-0425-4437-9a5c-3abae50667cd",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "center",
+                                  "short_name": "boundsCenter",
+                                  "label": "Bounds center"
+                                }
+                              },
+                              {
+                                "uuid": "4f7fb41e-4391-40ab-84df-e955f9eba420",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "size",
+                                  "short_name": "nominalDimensions",
+                                  "label": "Nominal dimensions"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Vec3": [
+                                      1.0,
+                                      1.0,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Vec3": [
+                                      1.9,
+                                      1.9,
+                                      1.9
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "8de671af-7e1f-4e63-998f-315db1b4083b",
+                                "type": "enum",
+                                "meta": {
+                                  "decl_id": "shape",
+                                  "short_name": "shape",
+                                  "label": "Shape"
+                                },
+                                "data": {
+                                  "constraints": {
+                                    "enum_options": [
+                                      {
+                                        "label": "box",
+                                        "value": {
+                                          "Enum": "box"
+                                        },
+                                        "variant_id": "box"
+                                      },
+                                      {
+                                        "label": "sphere",
+                                        "value": {
+                                          "Enum": "sphere"
+                                        },
+                                        "variant_id": "sphere"
+                                      },
+                                      {
+                                        "label": "cylinder",
+                                        "value": {
+                                          "Enum": "cylinder"
+                                        },
+                                        "variant_id": "cylinder"
+                                      },
+                                      {
+                                        "label": "cone",
+                                        "value": {
+                                          "Enum": "cone"
+                                        },
+                                        "variant_id": "cone"
+                                      },
+                                      {
+                                        "label": "capsule",
+                                        "value": {
+                                          "Enum": "capsule"
+                                        },
+                                        "variant_id": "capsule"
+                                      },
+                                      {
+                                        "label": "plane",
+                                        "value": {
+                                          "Enum": "plane"
+                                        },
+                                        "variant_id": "plane"
+                                      },
+                                      {
+                                        "label": "rounded",
+                                        "value": {
+                                          "Enum": "rounded"
+                                        },
+                                        "variant_id": "rounded"
+                                      },
+                                      {
+                                        "label": "ring",
+                                        "value": {
+                                          "Enum": "ring"
+                                        },
+                                        "variant_id": "ring"
+                                      },
+                                      {
+                                        "label": "beam",
+                                        "value": {
+                                          "Enum": "beam"
+                                        },
+                                        "variant_id": "beam"
+                                      },
+                                      {
+                                        "label": "resource",
+                                        "value": {
+                                          "Enum": "resource"
+                                        },
+                                        "variant_id": "resource"
+                                      }
+                                    ],
+                                    "policy": "Reject"
+                                  },
+                                  "default_value": {
+                                    "Enum": "box"
+                                  },
+                                  "value": {
+                                    "Enum": "sphere"
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "99b65f28-5abe-432e-a1a3-85bf9367c620",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "radius",
+                                  "short_name": "cornerRadius",
+                                  "label": "Corner radius"
+                                }
+                              },
+                              {
+                                "uuid": "540ebd00-af0c-4103-aacf-8e36ddcf00f8",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "thickness",
+                                  "short_name": "wallThickness",
+                                  "label": "Wall thickness"
+                                }
+                              },
+                              {
+                                "uuid": "a574e3b1-db71-435d-bd96-10ff2e90a399",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "start",
+                                  "short_name": "beamStart",
+                                  "label": "Beam start"
+                                }
+                              },
+                              {
+                                "uuid": "c439a03e-49b7-4adb-91fc-00a5b26fd677",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "end",
+                                  "short_name": "beamEnd",
+                                  "label": "Beam end"
+                                }
+                              },
+                              {
+                                "uuid": "14f85bb5-1359-4c50-b0e9-dbe8ce6311eb",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "resource",
+                                  "short_name": "resourceHandle",
+                                  "label": "Resource handle"
+                                }
+                              },
+                              {
+                                "uuid": "3fd176b1-577b-44f8-91f9-d42c81a0c5c4",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "bytes",
+                                  "short_name": "resourceBytes",
+                                  "label": "Resource bytes"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "2107144e-ddc6-44f2-8d31-f48cd1e0f0c6",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "farSphere",
+                              "short_name": "farSphere",
+                              "can_be_disabled": true,
+                              "label": "Far sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "geometries"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "cd716fc1-3715-48b4-99aa-a6e4619c0dd5",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "14ba9db8-083a-41ee-97b9-ead7a3f44278",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "center",
+                                  "short_name": "boundsCenter",
+                                  "label": "Bounds center"
+                                }
+                              },
+                              {
+                                "uuid": "275d0ada-8a71-4e64-afd0-704e28619af4",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "size",
+                                  "short_name": "nominalDimensions",
+                                  "label": "Nominal dimensions"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Vec3": [
+                                      1.0,
+                                      1.0,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Vec3": [
+                                      2.05,
+                                      2.05,
+                                      2.05
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "d5666b88-8935-4853-87eb-25a158238871",
+                                "type": "enum",
+                                "meta": {
+                                  "decl_id": "shape",
+                                  "short_name": "shape",
+                                  "label": "Shape"
+                                },
+                                "data": {
+                                  "constraints": {
+                                    "enum_options": [
+                                      {
+                                        "label": "box",
+                                        "value": {
+                                          "Enum": "box"
+                                        },
+                                        "variant_id": "box"
+                                      },
+                                      {
+                                        "label": "sphere",
+                                        "value": {
+                                          "Enum": "sphere"
+                                        },
+                                        "variant_id": "sphere"
+                                      },
+                                      {
+                                        "label": "cylinder",
+                                        "value": {
+                                          "Enum": "cylinder"
+                                        },
+                                        "variant_id": "cylinder"
+                                      },
+                                      {
+                                        "label": "cone",
+                                        "value": {
+                                          "Enum": "cone"
+                                        },
+                                        "variant_id": "cone"
+                                      },
+                                      {
+                                        "label": "capsule",
+                                        "value": {
+                                          "Enum": "capsule"
+                                        },
+                                        "variant_id": "capsule"
+                                      },
+                                      {
+                                        "label": "plane",
+                                        "value": {
+                                          "Enum": "plane"
+                                        },
+                                        "variant_id": "plane"
+                                      },
+                                      {
+                                        "label": "rounded",
+                                        "value": {
+                                          "Enum": "rounded"
+                                        },
+                                        "variant_id": "rounded"
+                                      },
+                                      {
+                                        "label": "ring",
+                                        "value": {
+                                          "Enum": "ring"
+                                        },
+                                        "variant_id": "ring"
+                                      },
+                                      {
+                                        "label": "beam",
+                                        "value": {
+                                          "Enum": "beam"
+                                        },
+                                        "variant_id": "beam"
+                                      },
+                                      {
+                                        "label": "resource",
+                                        "value": {
+                                          "Enum": "resource"
+                                        },
+                                        "variant_id": "resource"
+                                      }
+                                    ],
+                                    "policy": "Reject"
+                                  },
+                                  "default_value": {
+                                    "Enum": "box"
+                                  },
+                                  "value": {
+                                    "Enum": "sphere"
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "3b196f01-ffb9-4d83-8a8d-681da07e845b",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "radius",
+                                  "short_name": "cornerRadius",
+                                  "label": "Corner radius"
+                                }
+                              },
+                              {
+                                "uuid": "c79bb9b8-e339-4b28-b3ed-e4388887fb75",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "thickness",
+                                  "short_name": "wallThickness",
+                                  "label": "Wall thickness"
+                                }
+                              },
+                              {
+                                "uuid": "6c905c63-c3a7-4dab-ae71-109a365cb72c",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "start",
+                                  "short_name": "beamStart",
+                                  "label": "Beam start"
+                                }
+                              },
+                              {
+                                "uuid": "1934bd0d-7f07-4d4a-be0a-3c6bd8504ef4",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "end",
+                                  "short_name": "beamEnd",
+                                  "label": "Beam end"
+                                }
+                              },
+                              {
+                                "uuid": "b905590b-d1a5-4445-a0f7-0c44d9f9932a",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "resource",
+                                  "short_name": "resourceHandle",
+                                  "label": "Resource handle"
+                                }
+                              },
+                              {
+                                "uuid": "83681aeb-f0e4-42bd-aeca-8eb7fce48766",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "bytes",
+                                  "short_name": "resourceBytes",
+                                  "label": "Resource bytes"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "uuid": "a352d29d-1d23-45e0-ac23-e4bdbfff8e58",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "materials",
+                          "short_name": "materials",
+                          "label": "Materials"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 128,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "materials"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "10af7581-c0d7-4b87-9fd0-89ae7bbd9405",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "nearSphere",
+                              "short_name": "nearSphere",
+                              "can_be_disabled": true,
+                              "label": "Near sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "materials"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "2cbc7944-0c6d-418c-97d2-8b7fcb4f5393",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "ba5c7fca-a4f7-41a0-a5fa-cc5aeaab380e",
+                                "type": "color",
+                                "meta": {
+                                  "label": "Color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.75,
+                                      0.53,
+                                      0.27,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.84,
+                                      0.16,
+                                      0.11,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "72c327f3-8a82-46a8-9f95-443cbc22f1ee",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "roughness",
+                                  "short_name": "roughness",
+                                  "label": "Roughness"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 0.5
+                                  },
+                                  "value": {
+                                    "Float": 0.5
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "dcffb220-accc-4c82-ab5d-83ec67e60fc2",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "emission",
+                                  "short_name": "emission",
+                                  "label": "Emission"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "45297238-f79b-419e-a021-0a2673852a85",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "middleSphere",
+                              "short_name": "middleSphere",
+                              "can_be_disabled": true,
+                              "label": "Middle sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "materials"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "d82c5649-7d7c-4560-9690-5c5c6427a9eb",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "d1d41bee-0c35-40c3-9425-fc3e5cdbc186",
+                                "type": "color",
+                                "meta": {
+                                  "label": "Color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.75,
+                                      0.53,
+                                      0.27,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.17,
+                                      0.56,
+                                      0.69,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "bd635d05-c51f-4e23-b41c-ab08a4181026",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "roughness",
+                                  "short_name": "roughness",
+                                  "label": "Roughness"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 0.5
+                                  },
+                                  "value": {
+                                    "Float": 0.5
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "43fbd53e-4f65-4c41-bbd0-3a75b826778f",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "emission",
+                                  "short_name": "emission",
+                                  "label": "Emission"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "8223ff63-5115-4485-80bf-2bc1c102d68a",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "farSphere",
+                              "short_name": "farSphere",
+                              "can_be_disabled": true,
+                              "label": "Far sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "materials"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "8d8205ea-5d57-4098-9d22-8c27b666ae30",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "76c18ced-6699-4032-bce7-046c55719c26",
+                                "type": "color",
+                                "meta": {
+                                  "label": "Color"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Color": [
+                                      0.75,
+                                      0.53,
+                                      0.27,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Color": [
+                                      0.25,
+                                      0.64,
+                                      0.29,
+                                      1.0
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "5609d074-4a60-4aa6-8383-44d2b61ea229",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "roughness",
+                                  "short_name": "roughness",
+                                  "label": "Roughness"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Float": 0.5
+                                  },
+                                  "value": {
+                                    "Float": 0.5
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "618d7de8-b3b6-45f7-8ae6-3751f802b5b3",
+                                "type": "float",
+                                "meta": {
+                                  "decl_id": "emission",
+                                  "short_name": "emission",
+                                  "label": "Emission"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "uuid": "efde71e7-f536-4193-a994-128093a5eec7",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "surfaces",
+                          "short_name": "surfaces",
+                          "label": "Surfaces"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 128,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "surfaces"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "44ee7685-0942-4f38-9bbe-ccfd90741ad2",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "nearSphere",
+                              "short_name": "nearSphere",
+                              "can_be_disabled": true,
+                              "label": "Near sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "surfaces"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "5c70a842-16de-46a1-a0f2-12970c1dd707",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "add4433c-7680-4650-9413-d0564a7de50b",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "entity",
+                                  "short_name": "entity",
+                                  "label": "Entity"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Near sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "entities",
+                                        "nearSphere"
+                                      ],
+                                      "uuid": "c30f4b38-6af0-40d9-9612-576efa2f84a0"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "bf0e0612-f7c9-4604-b7ed-2457e499be2d",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "geometry",
+                                  "short_name": "geometry",
+                                  "label": "Geometry"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Near sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "geometries",
+                                        "nearSphere"
+                                      ],
+                                      "uuid": "ed6b8374-108d-4b96-810c-7f2034cee042"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "7f22f234-13bd-4db4-a1d1-97f74c236c13",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "material",
+                                  "short_name": "material",
+                                  "label": "Material"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Near sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "materials",
+                                        "nearSphere"
+                                      ],
+                                      "uuid": "10af7581-c0d7-4b87-9fd0-89ae7bbd9405"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "5bb186b9-610f-4cb3-8958-3e82a3d37bfd",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "dimensions",
+                                  "short_name": "dimensions",
+                                  "label": "Dimensions"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Vec3": [
+                                      1.0,
+                                      1.0,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Vec3": [
+                                      1.7,
+                                      1.7,
+                                      1.7
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "b43d6628-514e-416d-8df4-49523460fa0d",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "visible",
+                                  "short_name": "visible",
+                                  "label": "Visible"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Bool": true
+                                  },
+                                  "value": {
+                                    "Bool": true
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "55be9779-a5ad-46c8-9ae5-f095bcb336bf",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "casts_shadow",
+                                  "short_name": "castsShadow",
+                                  "label": "Casts shadow"
+                                }
+                              },
+                              {
+                                "uuid": "e0650500-1041-4462-a06a-71aadb0864b1",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "receives_shadow",
+                                  "short_name": "receivesShadow",
+                                  "label": "Receives shadow"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "51f39386-3526-41ff-a6ba-c1906d6e3022",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "middleSphere",
+                              "short_name": "middleSphere",
+                              "can_be_disabled": true,
+                              "label": "Middle sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "surfaces"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "844b038a-441d-4de4-918e-9bde06e2e827",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "d080b0d0-a741-4b85-b0f8-92af1a8287df",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "entity",
+                                  "short_name": "entity",
+                                  "label": "Entity"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Middle sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "entities",
+                                        "middleSphere"
+                                      ],
+                                      "uuid": "9715c0cf-a308-40fd-af9d-5472fedc1d30"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "95a20938-6228-4743-b3f5-ea4c5b4f6264",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "geometry",
+                                  "short_name": "geometry",
+                                  "label": "Geometry"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Middle sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "geometries",
+                                        "middleSphere"
+                                      ],
+                                      "uuid": "b5c9a305-4e22-41e7-8c4e-b0473b30d612"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "09a9fdbd-28e5-4fed-ac48-0df0baf00354",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "material",
+                                  "short_name": "material",
+                                  "label": "Material"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Middle sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "materials",
+                                        "middleSphere"
+                                      ],
+                                      "uuid": "45297238-f79b-419e-a021-0a2673852a85"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "1956c3b8-f027-44bd-94c7-58c1e5b2bc18",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "dimensions",
+                                  "short_name": "dimensions",
+                                  "label": "Dimensions"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Vec3": [
+                                      1.0,
+                                      1.0,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Vec3": [
+                                      1.9,
+                                      1.9,
+                                      1.9
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "b69be1d6-5dcf-42fc-a12b-7608f911cd3e",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "visible",
+                                  "short_name": "visible",
+                                  "label": "Visible"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Bool": true
+                                  },
+                                  "value": {
+                                    "Bool": true
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "378fcc94-7412-461b-b5c0-2be7f91e3b46",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "casts_shadow",
+                                  "short_name": "castsShadow",
+                                  "label": "Casts shadow"
+                                }
+                              },
+                              {
+                                "uuid": "8c79218e-afc8-4987-a6af-3a9f30efe6d9",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "receives_shadow",
+                                  "short_name": "receivesShadow",
+                                  "label": "Receives shadow"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "uuid": "6cd7e044-8306-421f-8d20-96fb364825bf",
+                            "type": "folder",
+                            "user_role": "itemRoot",
+                            "meta": {
+                              "decl_id": "farSphere",
+                              "short_name": "farSphere",
+                              "can_be_disabled": true,
+                              "label": "Far sphere",
+                              "user_permissions": {
+                                "can_edit_name": true,
+                                "can_remove_and_duplicate": true,
+                                "can_edit_constraints": true,
+                                "can_edit_tags": true,
+                                "can_edit_color": true
+                              }
+                            },
+                            "data": {
+                              "authored_rows": {
+                                "role": "row",
+                                "scope": {
+                                  "owner": {
+                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "id": "studio.previs:scene-settings",
+                                    "schema": 1
+                                  },
+                                  "path": [
+                                    "surfaces"
+                                  ]
+                                }
+                              },
+                              "schema_owned": true
+                            },
+                            "children": [
+                              {
+                                "uuid": "3a19e0d4-4caf-4286-9338-ceaa1075ade1",
+                                "type": "str",
+                                "meta": {
+                                  "decl_id": "key",
+                                  "short_name": "logicalKey",
+                                  "label": "Logical key"
+                                }
+                              },
+                              {
+                                "uuid": "c99f838e-ad35-4e13-bbb7-fb76396374d9",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "entity",
+                                  "short_name": "entity",
+                                  "label": "Entity"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Far sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "entities",
+                                        "farSphere"
+                                      ],
+                                      "uuid": "af8d5e20-33e6-4f77-a58a-ee5e0f4ed1f7"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "081bbc2e-1a5a-4293-86e7-da33db7e6b4b",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "geometry",
+                                  "short_name": "geometry",
+                                  "label": "Geometry"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Far sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "geometries",
+                                        "farSphere"
+                                      ],
+                                      "uuid": "2107144e-ddc6-44f2-8d31-f48cd1e0f0c6"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "01c728d1-b561-43d7-9df1-1c8e2efc1af2",
+                                "type": "reference",
+                                "meta": {
+                                  "decl_id": "material",
+                                  "short_name": "material",
+                                  "label": "Material"
+                                },
+                                "data": {
+                                  "value": {
+                                    "Reference": {
+                                      "cached_name": "Far sphere",
+                                      "relative_path_from_root": [
+                                        "mapgyver_media_manager",
+                                        "previsScene",
+                                        "parameters",
+                                        "extension_settings",
+                                        "materials",
+                                        "farSphere"
+                                      ],
+                                      "uuid": "8223ff63-5115-4485-80bf-2bc1c102d68a"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "670a8694-f90e-4a38-a00f-048d81b8e41e",
+                                "type": "vec3",
+                                "meta": {
+                                  "decl_id": "dimensions",
+                                  "short_name": "dimensions",
+                                  "label": "Dimensions"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Vec3": [
+                                      1.0,
+                                      1.0,
+                                      1.0
+                                    ]
+                                  },
+                                  "value": {
+                                    "Vec3": [
+                                      2.05,
+                                      2.05,
+                                      2.05
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "940ee9b0-199e-41df-8580-caab7f8bb9a3",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "visible",
+                                  "short_name": "visible",
+                                  "label": "Visible"
+                                },
+                                "data": {
+                                  "default_value": {
+                                    "Bool": true
+                                  },
+                                  "value": {
+                                    "Bool": true
+                                  }
+                                }
+                              },
+                              {
+                                "uuid": "d164ed26-b02e-4f4e-ab02-b68160491a79",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "casts_shadow",
+                                  "short_name": "castsShadow",
+                                  "label": "Casts shadow"
+                                }
+                              },
+                              {
+                                "uuid": "87cd5e49-9174-47d2-8a82-e78e0b99b666",
+                                "type": "bool",
+                                "meta": {
+                                  "decl_id": "receives_shadow",
+                                  "short_name": "receivesShadow",
+                                  "label": "Receives shadow"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "uuid": "8122a134-0b33-4592-a9ba-41333b3a4e10",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "lights",
+                          "short_name": "lights",
+                          "label": "Lights"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 16,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "lights"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "0fbcca90-13c2-41f6-a58a-65ebd535fc2a",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "sockets",
+                          "short_name": "sockets",
+                          "label": "Sockets"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 128,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "sockets"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "0e33aa1e-9f57-4742-80cd-8ef682e0a8c7",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "joints",
+                          "short_name": "joints",
+                          "label": "Joints"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 128,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "joints"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "77f55925-556d-42ae-b8c7-81bfb763894e",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "groups",
+                          "short_name": "instanceGroups",
+                          "label": "Instance groups"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 16,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "groups"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "69cbe928-faa7-4bc5-9de5-1af9e5344c86",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "controls",
+                          "short_name": "exposedControls",
+                          "label": "Exposed controls"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 64,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "controls"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "71aa185f-af05-46bb-9223-1419ddfe57fa",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "cameras",
+                          "short_name": "cameraRigs",
+                          "label": "Camera rigs"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 32,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "cameras"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "37e6738e-b69c-4248-baf3-cc93534eecf7",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "shots",
+                          "short_name": "shots",
+                          "label": "Shots"
+                        },
+                        "data": {
+                          "authored_rows": {
+                            "max": 64,
+                            "min": 0,
+                            "role": "collection",
+                            "scope": {
+                              "owner": {
+                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "id": "studio.previs:scene-settings",
+                                "schema": 1
+                              },
+                              "path": [
+                                "shots"
+                              ]
+                            }
+                          },
+                          "schema_owned": true
+                        }
+                      },
+                      {
+                        "uuid": "35aa9921-0bbb-4714-a42d-1fa94eddcb03",
+                        "type": "folder",
+                        "meta": {
+                          "decl_id": "generation",
+                          "short_name": "generateScene",
+                          "label": "Generate scene",
+                          "description": "Count fields use -1 when the brief leaves the count unspecified."
+                        },
+                        "data": {
+                          "schema_owned": true
+                        },
+                        "children": [
+                          {
+                            "uuid": "472a5bde-b43a-491c-8814-8902ed4c4bbb",
+                            "type": "str",
+                            "meta": {
+                              "decl_id": "brief",
+                              "short_name": "brief",
+                              "label": "Brief"
+                            }
+                          },
+                          {
+                            "uuid": "ebd6fb97-a43b-4c6d-ace4-d7226efd317d",
+                            "type": "enum",
+                            "meta": {
+                              "decl_id": "scope",
+                              "short_name": "scope",
+                              "label": "Scope"
+                            },
+                            "data": {
+                              "constraints": {
+                                "enum_options": [
+                                  {
+                                    "label": "auto",
+                                    "value": {
+                                      "Enum": "auto"
+                                    },
+                                    "variant_id": "auto"
+                                  },
+                                  {
+                                    "label": "create",
+                                    "value": {
+                                      "Enum": "create"
+                                    },
+                                    "variant_id": "create"
+                                  },
+                                  {
+                                    "label": "add",
+                                    "value": {
+                                      "Enum": "add"
+                                    },
+                                    "variant_id": "add"
+                                  },
+                                  {
+                                    "label": "edit",
+                                    "value": {
+                                      "Enum": "edit"
+                                    },
+                                    "variant_id": "edit"
+                                  },
+                                  {
+                                    "label": "revise-shot",
+                                    "value": {
+                                      "Enum": "revise-shot"
+                                    },
+                                    "variant_id": "revise-shot"
+                                  },
+                                  {
+                                    "label": "replace",
+                                    "value": {
+                                      "Enum": "replace"
+                                    },
+                                    "variant_id": "replace"
+                                  }
+                                ],
+                                "policy": "Reject"
+                              },
+                              "default_value": {
+                                "Enum": "auto"
+                              },
+                              "value": {
+                                "Enum": "auto"
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "e0bb994d-af48-47a2-bc88-56bb0781d082",
+                            "type": "enum",
+                            "meta": {
+                              "decl_id": "planning",
+                              "short_name": "planningMode",
+                              "label": "Planning mode"
+                            },
+                            "data": {
+                              "constraints": {
+                                "enum_options": [
+                                  {
+                                    "label": "auto",
+                                    "value": {
+                                      "Enum": "auto"
+                                    },
+                                    "variant_id": "auto"
+                                  },
+                                  {
+                                    "label": "outline",
+                                    "value": {
+                                      "Enum": "outline"
+                                    },
+                                    "variant_id": "outline"
+                                  }
+                                ],
+                                "policy": "Reject"
+                              },
+                              "default_value": {
+                                "Enum": "auto"
+                              },
+                              "value": {
+                                "Enum": "auto"
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "69b20954-64ec-42ed-8429-62829349803b",
+                            "type": "int",
+                            "meta": {
+                              "decl_id": "subjects",
+                              "short_name": "subjectCount",
+                              "label": "Subject count",
+                              "description": "Use -1 when the brief leaves this count unspecified."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 128.0,
+                                  "min": -1.0
+                                }
+                              },
+                              "default_value": {
+                                "Int": -1
+                              },
+                              "value": {
+                                "Int": -1
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "6705ccde-f65f-4c3e-87ae-f79130dcc841",
+                            "type": "int",
+                            "meta": {
+                              "decl_id": "parts",
+                              "short_name": "visiblePartCount",
+                              "label": "Visible part count",
+                              "description": "Use -1 when the brief leaves this count unspecified."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 128.0,
+                                  "min": -1.0
+                                }
+                              },
+                              "default_value": {
+                                "Int": -1
+                              },
+                              "value": {
+                                "Int": -1
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "0a2d63e3-0d71-44d6-b8ba-e142b08f43e8",
+                            "type": "int",
+                            "meta": {
+                              "decl_id": "instances",
+                              "short_name": "repeatedInstanceCount",
+                              "label": "Repeated instance count",
+                              "description": "Use -1 when the brief leaves this count unspecified."
+                            },
+                            "data": {
+                              "constraints": {
+                                "policy": "Reject",
+                                "range": {
+                                  "kind": "uniform",
+                                  "max": 128.0,
+                                  "min": -1.0
+                                }
+                              },
+                              "default_value": {
+                                "Int": -1
+                              },
+                              "value": {
+                                "Int": -1
+                              }
+                            }
+                          },
+                          {
+                            "uuid": "9a379c4f-18a8-4962-88b4-0068a0176689",
+                            "type": "bool",
+                            "meta": {
+                              "decl_id": "still",
+                              "short_name": "keepSceneStill",
+                              "label": "Keep scene still"
+                            }
+                          },
+                          {
+                            "uuid": "35fe6931-e777-4375-aa54-96cc684a0431",
+                            "type": "str",
+                            "meta": {
+                              "decl_id": "editable",
+                              "short_name": "controlsToExpose",
+                              "label": "Controls to expose"
+                            }
+                          },
+                          {
+                            "uuid": "79107ee4-6b69-473d-a14e-ab6c2448fc13",
+                            "type": "str",
+                            "meta": {
+                              "decl_id": "camera_goal",
+                              "short_name": "cameraGoal",
+                              "label": "Camera goal"
+                            }
+                          },
+                          {
+                            "uuid": "aeb62ebe-0b86-44f3-b717-402aef8d769c",
+                            "type": "str",
+                            "meta": {
+                              "decl_id": "exclusions",
+                              "short_name": "exclusions",
+                              "label": "Exclusions"
+                            }
+                          },
+                          {
+                            "uuid": "3fed8a44-cb8f-473a-a5a0-bfa988554fef",
+                            "type": "str",
+                            "meta": {
+                              "decl_id": "capabilities",
+                              "short_name": "preferredProviderCapabilities",
+                              "label": "Preferred provider capabilities"
+                            }
+                          },
+                          {
+                            "uuid": "74089649-1d5c-4bc0-b565-23ce2d59a301",
+                            "type": "str",
+                            "meta": {
+                              "decl_id": "recipe",
+                              "short_name": "selectedRecipe",
+                              "label": "Selected recipe",
+                              "description": "An empty value allows generation to select an installed recipe automatically."
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "uuid": "9663da6e-0589-4c91-b615-ce64c4f8ad93",
+                    "type": "enum",
+                    "meta": {
+                      "decl_id": "parameters/media_kind"
+                    },
+                    "data": {
+                      "default_value": {
+                        "Enum": "Extension"
+                      },
+                      "value": {
+                        "Enum": "Extension"
+                      }
+                    }
+                  },
+                  {
+                    "uuid": "cd1db1ce-98a4-4bee-a31b-e19e451f1d2c",
+                    "type": "str",
+                    "meta": {
+                      "decl_id": "parameters/extension_source",
+                      "short_name": "extensionSource",
+                      "label": "Extension source",
+                      "presentation": {
+                        "show_in_inspector_content": false
+                      }
+                    },
+                    "data": {
+                      "default_value": {
+                        "Str": "studio.previs:source"
+                      },
+                      "persist_read_only_value": true,
+                      "read_only": true,
+                      "value": {
+                        "Str": "studio.previs:source"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "ea03a39a-9ad1-465a-865e-6b2ff56b3360",
+        "type": "mapgyver.screen.manager",
+        "children": [
+          {
+            "uuid": "4d8e8a76-98ec-4424-a8f5-274136ce5311",
+            "type": "mapgyver.screen",
+            "user_role": "itemRoot",
+            "children": [
+              {
+                "uuid": "c7b04307-e4f9-4fb4-a7e5-6d648b915e08",
+                "type": "mapgyver.surface",
+                "user_role": "itemRoot",
+                "meta": {
+                  "decl_id": "surface1",
+                  "short_name": "surface1",
+                  "can_be_disabled": true,
+                  "label": "Surface 1",
+                  "user_permissions": {
+                    "can_edit_name": true,
+                    "can_remove_and_duplicate": true,
+                    "can_edit_color": true
+                  },
+                  "presentation": {}
+                },
+                "children": [
+                  {
+                    "uuid": "08deeb8f-c7ac-474f-8837-891313e6c9b0",
+                    "type": "folder",
+                    "meta": {
+                      "decl_id": "parameters"
+                    },
+                    "children": [
+                      {
+                        "uuid": "c67d096f-b1e5-4da6-b891-3891c51f470f",
+                        "type": "reference",
+                        "meta": {
+                          "decl_id": "parameters/source_media"
+                        },
+                        "data": {
+                          "value": {
+                            "Reference": {
+                              "cached_name": "Depth study",
+                              "relative_path_from_root": [
+                                "mapgyver_media_manager",
+                                "previsScene"
+                              ],
+                              "uuid": "1c213a12-b03b-400a-a39c-82a38f53d1fb"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "uuid": "c35657ea-f512-4c90-87d4-64768a6bc64f",
+                        "type": "reference",
+                        "meta": {
+                          "decl_id": "parameters/source_channel"
+                        },
+                        "data": {
+                          "value": {
+                            "Reference": {
+                              "cached_name": "Depth",
+                              "relative_path_from_root": [
+                                "mapgyver_media_manager",
+                                "previsScene",
+                                "channels",
+                                "view/depth"
+                              ],
+                              "uuid": "dccf4b6f-dc08-40ad-9e47-714680d09807"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uuid": "76080197-b77c-4617-aba3-2d5db7514a5e",
+                "type": "folder",
+                "meta": {
+                  "decl_id": "parameters"
+                },
+                "children": [
+                  {
+                    "uuid": "bb683bf1-5b05-4570-aec4-6819989a84e4",
+                    "type": "enum",
+                    "meta": {
+                      "decl_id": "parameters/target_kind"
+                    },
+                    "data": {
+                      "default_value": {
+                        "Enum": "Fullscreen"
+                      },
+                      "value": {
+                        "Enum": "Fullscreen"
+                      }
+                    }
+                  },
+                  {
+                    "uuid": "bd72befa-ed84-445b-903b-27d1d4a331a1",
+                    "type": "str",
+                    "meta": {
+                      "decl_id": "parameters/sender",
+                      "enabled": false
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "f8e9eace-462c-444d-8ca7-23e7456fc0c0",
+        "type": "mapgyver.recorder"
+      },
+      {
+        "uuid": "070c3224-7c6b-4dc9-b31b-3d41e62c68cf",
+        "type": "folder",
+        "meta": {
+          "decl_id": "project_settings",
+          "short_name": "projectSettings",
+          "label": "Project Settings"
+        },
+        "data": {
+          "schema_owned": true
+        },
+        "children": [
+          {
+            "uuid": "9e9b7588-09a0-4789-ab89-b59639501a38",
+            "type": "file",
+            "meta": {
+              "decl_id": "project_folder",
+              "short_name": "projectFolder",
+              "label": "Project Folder",
+              "description": "Leave empty to use the folder containing the project file."
+            },
+            "data": {
+              "control_modes_enabled": false,
+              "ui_hints": {
+                "widget": "directory"
+              }
+            }
+          },
+          {
+            "uuid": "b8ab302e-b1ff-4da2-a369-4a27cfb9f0bc",
+            "type": "mapgyver.project.render_quality",
+            "meta": {
+              "decl_id": "mapgyver_render_quality"
+            }
+          }
+        ]
+      },
+      {
+        "uuid": "b931567c-96e0-4b5d-9cb7-327fca04acc0",
+        "type": "preset_manager",
+        "children": [
+          {
+            "uuid": "9bc69339-8d13-446f-92ec-9f4545238ef7",
+            "type": "trigger",
+            "meta": {
+              "decl_id": "previous_preset",
+              "short_name": "previousPreset",
+              "label": "Previous Preset"
+            },
+            "data": {
+              "control_modes_enabled": false,
+              "event_behaviour": "Append"
+            }
+          },
+          {
+            "uuid": "732e2f15-b6f9-47a9-bf93-c4ddd3a2989b",
+            "type": "trigger",
+            "meta": {
+              "decl_id": "next_preset",
+              "short_name": "nextPreset",
+              "label": "Next Preset"
+            },
+            "data": {
+              "control_modes_enabled": false,
+              "event_behaviour": "Append"
+            }
+          },
+          {
+            "uuid": "1b345f20-dc28-4f2a-970a-48557b7dc4d9",
+            "type": "trigger",
+            "meta": {
+              "decl_id": "previous_sibling_preset",
+              "short_name": "previousPresetOnSameLevel",
+              "label": "Previous Preset on Same Level"
+            },
+            "data": {
+              "control_modes_enabled": false,
+              "event_behaviour": "Append"
+            }
+          },
+          {
+            "uuid": "e44d3a24-5d0f-48c6-96dd-d35f4f0656d2",
+            "type": "trigger",
+            "meta": {
+              "decl_id": "next_sibling_preset",
+              "short_name": "nextPresetOnSameLevel",
+              "label": "Next Preset on Same Level"
+            },
+            "data": {
+              "control_modes_enabled": false,
+              "event_behaviour": "Append"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

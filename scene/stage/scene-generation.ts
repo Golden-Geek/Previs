@@ -173,11 +173,7 @@ function repairSummary(input: RepairInput, scope: RepairScope | undefined) {
 	};
 }
 
-export function planPreflight(
-	input: Capture,
-	features: Features,
-	fingerprint?: (text: string) => string
-) {
+export function planPreflight(input: Capture, features: Features) {
 	const capture = readScene(input.snapshot);
 	const scene = captureForProviders(input.snapshot, capture);
 	const intent = planningIntent(
@@ -237,8 +233,7 @@ export function planPreflight(
 					input.snapshot.selected ?? [],
 					intent.brief,
 					features,
-					label,
-					fingerprint
+					label
 				)
 			: [];
 	const rebuilds = generators.flatMap(({ pin }) => (pin ? [pin] : []));
