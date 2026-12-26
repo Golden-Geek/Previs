@@ -179,7 +179,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.24',
+	version: '0.30.0-alpha.25',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {

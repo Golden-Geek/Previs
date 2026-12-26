@@ -82,13 +82,16 @@ writeFileSync(
     ctx.services.bind('rebuild-menu', (input, { features, data }) => rebuildMenu(input, features, data?.fingerprint));
     ctx.services.bind('rebuild-preflight', (input, { features, data }) => rebuildPreflight(input, features, data?.fingerprint));
     ctx.services.bind('rebuild', (input, { features, data }) => rebuildRecipe(input, features, data?.fingerprint, data?.checkpoint));
-    ctx.services.bind('scene-preflight', (input, { features }) =>
-      planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features) as unknown as ScenePlan['preflight']['output']);
+    ctx.services.bind('scene-preflight', (input, { features, data }) =>
+      planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features, data?.fingerprint) as unknown as ScenePlan['preflight']['output']);
     ctx.services.bind('scene-prepare', (input) => preparePlan(input as unknown as Parameters<typeof preparePlan>[0]));
     ctx.services.bind('scene-finish', (input) =>
       normalizeModelPlan(input as unknown as Parameters<typeof normalizeModelPlan>[0]) as unknown as ScenePlan['finish']['output']);
-    ctx.services.bind('scene-finish-repair', (input) =>
-      normalizeModelPlan({ ...input, outline: [], inferredCounts: [], checks: [] } as unknown as Parameters<typeof normalizeModelPlan>[0]) as unknown as ScenePlan['finish-repair']['output']);
+    ctx.services.bind('scene-finish-repair', (input) => {
+      const { interpretation, limitations, operations } =
+        normalizeModelPlan({ ...input, outline: [], inferredCounts: [] } as unknown as Parameters<typeof normalizeModelPlan>[0]);
+      return { interpretation, limitations, operations } as unknown as ScenePlan['finish-repair']['output'];
+    });
     ctx.services.bind('scene-compose-generation', async (input, { features, data }) =>
       await composePlan(input as unknown as Parameters<typeof composePlan>[0], features, data?.checkpoint, data?.fingerprint) as unknown as ScenePlan['compose-generation']['output']);
     ctx.services.bind('scene-inspect-generation', (input) =>

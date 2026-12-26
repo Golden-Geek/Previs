@@ -201,7 +201,7 @@ test('a large brief requires an outline and expands only the approved structure 
 	assert.deepEqual(reviewed, { changes: [], outline });
 	const expanded = planPreflight({ ...captured, outline: reviewed.outline }, noProviders);
 	assert.equal(expanded.request.stage, 'expand');
-	assert.deepEqual(expanded.request.scene, proposed.request.scene);
+	assert.deepEqual(expanded.request.source, proposed.request.source);
 	assert.deepEqual(expanded.routes, proposed.routes);
 	const extra = await composePlan(
 		{ request: expanded.request, result: draft(core, { ...core, key: 'other' }) },
@@ -332,6 +332,7 @@ test('rank an admitted eight-entry shortlist and check every recipe alias locall
 	const stale = await composePlan(
 		{ request, result: draft(call) },
 		{
+			...features,
 			invokeApproved: () => {
 				throw { message: 'A recipe in the approved shortlist changed. Start generation again.' };
 			}

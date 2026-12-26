@@ -8,6 +8,7 @@ import {
 	planService,
 	planningModes
 } from '../planning.ts';
+import { revisionFields, shotFramings } from '../revision.ts';
 
 export function generationService(
 	s,
@@ -15,8 +16,9 @@ export function generationService(
 		record,
 		variants,
 		snapshot,
+		retainedSnapshot,
+		recipeRoute,
 		args,
-		catalog,
 		proposal,
 		preflightResult,
 		menuResult,
@@ -37,7 +39,6 @@ export function generationService(
 	const seconds = s.number(0, 3600);
 	const distance = s.number(0, 1e6);
 	const fov = s.number(1, 175);
-	const capturedVector = s.list(s.number(), 3, 3);
 	const optionalLists = (fields) =>
 		Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, s.list(value, 1)]));
 	const requiredRecord = (required, optional = {}) =>
@@ -60,7 +61,7 @@ export function generationService(
 	const subject = s.string(96);
 	const interval = { startS: seconds, endS: seconds };
 	const spatial = { subject, ...interval };
-	const checks = variants('kind', [
+	const checkKinds = [
 		['framing', { subjects: s.list(subject, 16, 1), ...interval, margin: s.number(0, 0.45) }],
 		['pin', { ...spatial, position, toleranceMetres: distance }],
 		['hold', { ...spatial, toleranceMetres: distance, toleranceDegrees: s.number(0, 180) }],
@@ -84,7 +85,14 @@ export function generationService(
 		['timing', { subject, property: pose, intervals: s.list(record(interval), 8, 1) }],
 		['cut', { atS: seconds, eye: position, target: position, fov }],
 		['control', { subject, property: s.enum(['position', 'rotation', 'pivot', 'scale']), label }]
-	]);
+	];
+	const checks = variants('kind', checkKinds);
+	// Finish validates the complete per-kind check. Internal handoffs keep the
+	// same values without repeating the common spatial and temporal fields.
+	const capturedCheck = record(
+		{ kind: s.enum(checkKinds.map(([kind]) => kind)) },
+		Object.assign({}, ...checkKinds.map(([, fields]) => fields))
+	);
 	const scale = s.number(0.001, 100);
 	const control = variants('property', [
 		['scale', { label, min: scale, max: scale }],
@@ -109,6 +117,33 @@ export function generationService(
 				})
 			}
 		);
+	const endpoint = [
+		['vector', { value: position }],
+		['number', { value: s.number(-1e6, 1e6) }]
+	];
+	const revision = (model) => ({
+		key: local,
+		target: local,
+		edit: variants('action', [
+			[
+				'set',
+				{
+					field: model ? s.enum(revisionFields) : local,
+					value: variants('type', [
+						...endpoint,
+						['color', { value: color }],
+						['enabled', { value: s.boolean() }],
+						['framing', { value: s.enum(shotFramings) }]
+					])
+				}
+			],
+			['attach', { parent: local }],
+			['detach', {}],
+			['remove', {}],
+			['track-endpoint', { end: s.enum(['from', 'to']), value: variants('type', endpoint) }],
+			['add-track', { label, property: pose, ...interval, from: position, to: position }]
+		])
+	});
 	const draftShape = (model) => {
 		const shape = model ? requiredRecord : record;
 		const lens = { eye: position, target: position, fov };
@@ -122,34 +157,35 @@ export function generationService(
 			{
 				interpretation: text,
 				limitations: s.list(text, 8),
-				checks: s.list(checks, 24),
 				operations: s.list(
 					variants('kind', [
 						model ? ['assembly', { ...assembly[1], ...optionalLists(assembly[2]) }] : assembly,
 						['use-recipe', { key: local, alias: local, ...frame, args }],
 						['pose', { target: local, property: pose, value: position }],
 						['background', { top: color, bottom: color }],
-						model ? ['camera', { ...lens, ...optionalLists(cuts) }] : ['camera', lens, cuts]
+						model ? ['camera', { ...lens, ...optionalLists(cuts) }] : ['camera', lens, cuts],
+						['revision', revision(model)],
+						['rebuild', { key: local, target: local }]
 					]),
 					32
 				)
 			},
 			{
+				...(model ? {} : { checks: s.list(capturedCheck, 24) }),
 				inferredCounts: s.list(record({ of: s.enum(countKinds), count }), 3),
 				outline: outlineShape(shape)
 			}
 		);
 	};
 	const draft = draftShape(false);
-	const modelDraft = draftShape(true);
-	const modelRepair = s.record(
-		modelDraft.fields.filter(({ name }) =>
-			['interpretation', 'limitations', 'operations'].includes(name)
-		)
-	);
+	const modelDraft = s.record([...draftShape(true).fields, s.field('checks', s.list(checks, 24))]);
+	const repairKeys = ['interpretation', 'limitations', 'operations'];
+	const modelRepair = s.record(modelDraft.fields.filter(({ name }) => repairKeys.includes(name)));
+	const repairDraft = s.record(draft.fields.filter(({ name }) => name !== 'outline'));
+	const finishedRepair = s.record(draft.fields.filter(({ name }) => repairKeys.includes(name)));
 	const id = s.string(64);
 	const context = record({
-		checks: s.list(record({ check: checks, subjects: s.list(id, 64) }), 24),
+		checks: s.list(record({ check: capturedCheck, subjects: s.list(id, 64) }), 24),
 		counts: s.list(record({ of: s.enum(countKinds), count }), 3),
 		subjectGroups: s.list(s.list(id, 64), 32),
 		instances: s.list(id, 4096),
@@ -157,7 +193,7 @@ export function generationService(
 		limited: s.boolean()
 	});
 	const repairContext = record({
-		draft,
+		draft: repairDraft,
 		owners: s.list(record({ key: local, members: s.list(id, 4096) }), 32)
 	});
 	const repair = record(
@@ -194,53 +230,25 @@ export function generationService(
 		exclusions: text,
 		sources: record({ still: source, editable: source, cameraGoal: source, exclusions: source })
 	});
-	const row = record(
-		{
-			key: s.string(129),
-			handle: s.string(64),
-			label: s.string(1024),
-			kind: local,
-			enabled: s.boolean()
-		},
-		{
-			parent: s.string(64),
-			position: capturedVector,
-			rotation: capturedVector,
-			pivot: capturedVector,
-			scale: s.number(),
-			child: s.string(64),
-			axis: capturedVector,
-			minDeg: s.number(),
-			maxDeg: s.number(),
-			target: record({ role: local }, { entity: s.string(64), camera: s.string(64) }),
-			property: s.string(64),
-			interval: record({ startS: seconds, endS: seconds }),
-			blend: s.enum(['add', 'override'])
-		}
-	);
-	const scene = record({
-		settings: s.string(64),
-		atS: seconds,
-		fps: s.number(1, 240),
-		durationS: seconds,
-		seed: s.integer(0, 0xffffffff),
-		metresPerUnit: s.number(),
-		occupied: s.list(s.string(64), 4096),
-		rows: s.list(row, 4096),
-		origins: s.list(record({ invocation: s.string(64) }), 256),
-		selected: s.list(s.string(64), 64)
-	});
 	const request = record(
 		{
-			scene,
+			source: retainedSnapshot,
 			intent,
 			stage: s.enum(['draft', 'outline', 'expand']),
-			choices: s.list(record({ alias: local, recipe: catalog }), 8),
+			choices: s.list(record({ alias: local, recipe: recipeRoute }, { origin: id }), 8),
 			replacement: s.list(s.string(64), 4096),
 			cueTimes: s.list(seconds, 1024),
 			prompt
 		},
-		{ requiredRecipe: local, outline, repair: record({ draft, keys: s.list(id, 32, 1) }) }
+		{
+			requiredRecipe: local,
+			outline,
+			repair: record({ draft: repairDraft, keys: s.list(id, 32, 1) }),
+			trackFormats: s.list(
+				record({ alias: local, channel: s.enum(['vector', 'rotation', 'number']), unit: local }),
+				32
+			)
+		}
 	);
 	const capture = record(
 		{
@@ -318,7 +326,7 @@ export function generationService(
 				)
 			),
 			method('finish', modelDraft, draft),
-			method('finish-repair', modelRepair, draft),
+			method('finish-repair', modelRepair, finishedRepair),
 			method('compose-generation', record({ request, result: draft }), generationProposal),
 			method(
 				'inspect-generation',

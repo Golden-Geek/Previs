@@ -138,6 +138,12 @@ export function reviewedServices(s) {
 		},
 		{ timeline, reviewView: id }
 	);
+	const retainedSnapshot = record({
+		items: rawScene.items,
+		fields: s.list(record({ at: address, value: literal(65536, id, true), readOnly: bool }), 4096),
+		selected: s.list(id, 4096),
+		timeline
+	});
 	const pose = record(
 		{
 			atNs: s.string(32),
@@ -193,50 +199,45 @@ export function reviewedServices(s) {
 		childInputs: s.list(id, 16),
 		descriptor
 	});
+	const recipeRoute = s.record(
+		catalog.fields
+			.map((field) =>
+				field.name === 'descriptor'
+					? s.field(
+							'descriptor',
+							s.record(
+								descriptor.fields.filter(({ name }) =>
+									['inputs', 'estimate', 'requires'].includes(name)
+								)
+							)
+						)
+					: field
+			)
+			.filter(({ name }) => name !== 'childInputs')
+	);
 	const childBindings = s.list(record({ input: id, choice: s.string(64) }), 8);
 	const group = s.enum(['recipes', 'motion', 'checks']);
 	const userEntry = { group, id: s.string(24), option: s.string(256), args, context: args };
 	const selection = record({ entries: s.list(record(userEntry, { target: id }), 16, 1) });
-	const target = variants('role', [
-		['row', { entity: id }],
-		['camera', {}, { camera: id }],
-		['global', {}]
-	]);
-	const captured = variants(
-		'kind',
-		[
-			['entity', { position: vec3, rotation: vec3, pivot: vec3, scale: number }, { parent: id }],
-			[
-				'track',
-				{
-					target,
-					property: id,
-					interval: record({ startS: number, endS: number }),
-					blend: s.enum(['add', 'override'])
-				}
-			],
-			['socket', { position: vec3, rotation: vec3 }],
-			[
-				'joint',
-				{ position: vec3, rotation: vec3, axis: vec3, minDeg: number, maxDeg: number },
-				{ child: id }
-			],
-			...[
-				'geometry',
-				'material',
-				'surface',
-				'light',
-				'group',
-				'control',
-				'camera',
-				'shot',
-				'cue'
-			].map((kind) => [kind, {}])
-		].map(([kind, record, optional]) => [
-			kind,
-			{ key: s.string(129), handle: id, label, enabled: bool, ...record },
-			optional
-		])
+	// This is an internal handoff from the capture reader. Fields are selected by
+	// the qualified row type before providers can observe them.
+	const captured = record(
+		{ key: s.string(129), handle: id, label, enabled: bool, kind: id },
+		{
+			position: vec3,
+			rotation: vec3,
+			pivot: vec3,
+			scale: number,
+			parent: id,
+			axis: vec3,
+			minDeg: number,
+			maxDeg: number,
+			child: id,
+			target: record({ role: s.enum(['row', 'camera', 'global']) }, { entity: id, camera: id }),
+			property: id,
+			interval: record({ startS: number, endS: number }),
+			blend: s.enum(['add', 'override'])
+		}
 	);
 	const context = record(
 		{
@@ -380,8 +381,9 @@ export function reviewedServices(s) {
 			record,
 			variants,
 			snapshot,
+			retainedSnapshot,
+			recipeRoute,
 			args,
-			catalog,
 			proposal,
 			preflightResult,
 			menuResult,

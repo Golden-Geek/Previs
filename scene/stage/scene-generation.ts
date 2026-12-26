@@ -17,13 +17,22 @@ import {
 	shortlistRecipes,
 	type PlanningFields,
 	type PlanningIntent,
-	type Recipe,
-	type RecipeChoice
+	type Recipe
 } from '../planning.ts';
 import { providerKeys } from '../provider-limits.ts';
+import type { TrackFormat } from '../revision.ts';
 import type { SceneCapture } from './capture.ts';
 import { readScene } from './read-scene.ts';
 import { captureForProviders, compositionCapture, compositionLimits } from './reviewed-capture.ts';
+import { describeRevision, revisionReferences } from './revision-capture.ts';
+import {
+	freezeRecipe,
+	reviseGenerator,
+	revisionRebuilds,
+	type RebuildPin,
+	type RecipePin
+} from './revision-rebuild.ts';
+import type { ChildPicker } from './reviewed-child-choices.ts';
 import type { RepairContext, SceneInspection } from './scene-review.ts';
 
 type Key = typeof providerKeys.recipe;
@@ -52,18 +61,19 @@ type RepairInput = {
 };
 type RepairScope = { draft: PlannedScene; keys: readonly string[] };
 type Request = {
-	scene: Scene;
+	source: SceneCapture;
 	intent: PlanningIntent;
-	choices: RecipeChoice[];
+	choices: (RecipePin & { origin?: Handle })[];
 	requiredRecipe?: string;
 	stage: 'draft' | 'outline' | 'expand';
 	outline?: SceneOutline;
 	replacement: readonly Handle[];
 	cueTimes: readonly number[];
 	prompt: string;
+	trackFormats?: (TrackFormat & { alias: string })[];
 	repair?: RepairScope;
 };
-type Features = {
+type Features = ChildPicker & {
 	catalog(contract: Key): readonly Recipe[];
 	invokeApproved(
 		contract: Key,
@@ -227,7 +237,11 @@ function repairSummary(input: RepairInput, scope: RepairScope | undefined) {
 	};
 }
 
-export function planPreflight(input: Capture, features: Features) {
+export function planPreflight(
+	input: Capture,
+	features: Features,
+	fingerprint?: (text: string) => string
+) {
 	const scene = captureForProviders(input.snapshot);
 	const intent = planningIntent(
 		input,
@@ -255,10 +269,28 @@ export function planPreflight(input: Capture, features: Features) {
 		: [];
 	const required = pinnedRecipe ? { requiredRecipe: choices[0]!.alias } : {};
 	const stage = input.outline ? 'expand' : needsOutline(input, intent) ? 'outline' : 'draft';
-	if (input.outline) validateOutline(input.outline, intent, choices, required.requiredRecipe);
 	const review = input.outline ? { outline: input.outline } : {};
 	const repair = scopedRepair(input.repair);
 	const aliases = new Map(refs.map(({ alias, row }) => [row.handle, alias]));
+	const revisionRefs = revisionReferences(scene, intent, refs);
+	const revision = revisionRefs.length
+		? describeRevision(input.snapshot, revisionRefs, scene.metresPerUnit, label)
+		: undefined;
+	const generators =
+		intent.scope === 'edit'
+			? revisionRebuilds(input.snapshot, intent.brief, features, label, fingerprint)
+			: [];
+	const rebuilds = generators.flatMap(({ pin }) => (pin ? [pin] : []));
+	const choicePins = choices.map(({ alias, recipe }) => ({ alias, recipe: freezeRecipe(recipe) }));
+	const approvedChoices = [...choicePins, ...rebuilds];
+	if (input.outline)
+		validateOutline(input.outline, intent, approvedChoices, required.requiredRecipe);
+	const source = {
+		items: input.snapshot.items,
+		fields: input.snapshot.fields.map(({ at, value, readOnly }) => ({ at, value, readOnly })),
+		selected: input.snapshot.selected ?? [],
+		timeline: input.snapshot.timeline!
+	};
 	const prompt = JSON.stringify({
 		stage,
 		...required,
@@ -305,6 +337,8 @@ export function planPreflight(input: Capture, features: Features) {
 				maxDegrees: row.maxDeg
 			})
 		})),
+		...(revision && { revisionTargets: revision.targets }),
+		...(generators.length && { generators: generators.map(({ description }) => description) }),
 		recipes: choices.map(({ alias, recipe: { descriptor } }) => ({
 			alias,
 			label: label(descriptor.label),
@@ -319,19 +353,23 @@ export function planPreflight(input: Capture, features: Features) {
 			...review,
 			...(repair && { repair }),
 			stage,
-			scene: composition,
+			source,
 			intent,
-			choices,
+			choices: approvedChoices,
 			prompt,
+			...(revision?.trackFormats.length ? { trackFormats: revision.trackFormats } : {}),
 			cueTimes: input.cues.map(({ at }) => at),
 			replacement: replacing ? replaceable(input.snapshot) : []
 		},
-		routes: choices.map(({ alias, recipe: { implementation, revision } }) => ({
-			handle: alias,
-			contract: providerKeys.recipe,
-			implementation,
-			revision
-		}))
+		routes: [
+			...choicePins.map(({ alias, recipe: { implementation, revision } }) => ({
+				handle: alias,
+				contract: providerKeys.recipe,
+				implementation,
+				revision
+			})),
+			...generators.flatMap(({ approval }) => (approval ? [approval] : []))
+		]
 	};
 }
 
@@ -346,23 +384,24 @@ function needsOutline(input: Capture, intent: PlanningIntent) {
 function validateOutline(
 	outline: SceneOutline,
 	intent: PlanningIntent,
-	choices: readonly { alias: string }[],
+	choices: Request['choices'],
 	required?: string
 ) {
 	if (!outline.summary.trim() || outline.items.length < 1 || outline.items.length > 32)
 		throw Error('The outline needs a summary and one to 32 proposed operations.');
 	const keys = new Set<string>();
-	const aliases = new Set(choices.map(({ alias }) => alias));
+	const aliases = new Map(choices.map((choice) => [choice.alias, choice]));
 	for (const item of outline.items) {
 		const key = localId(item.key);
 		if (keys.has(key) || !item.label.trim() || !operationsByScope[intent.scope].includes(item.kind))
 			throw Error('Outline operations need distinct keys, readable labels and the captured scope.');
+		const choice = item.option && aliases.get(item.option);
 		if (
-			item.kind === 'use-recipe'
-				? !item.option || !aliases.has(item.option)
-				: item.option !== undefined
+			(item.kind === 'use-recipe' && (!choice || choice.origin)) ||
+			(item.kind === 'rebuild' && (!choice || !choice.origin)) ||
+			(item.kind !== 'use-recipe' && item.kind !== 'rebuild' && item.option !== undefined)
 		)
-			throw Error('The outline references an unavailable recipe.');
+			throw Error('The outline references an unavailable recipe or generator.');
 		keys.add(key);
 	}
 	if (required && !outline.items.some(({ option }) => option === required))
@@ -380,7 +419,8 @@ function checkExpansion(outline: SceneOutline, draft: PlannedScene) {
 			return (
 				!operation ||
 				operation.kind !== item.kind ||
-				(operation.kind === 'use-recipe' && operation.alias !== item.option)
+				(operation.kind === 'use-recipe' && operation.alias !== item.option) ||
+				(operation.kind === 'rebuild' && operation.target !== item.option)
 			);
 		})
 	)
@@ -394,15 +434,19 @@ const instructions = [
 	'Use one assembly per subject and explicit parts with primitives, local parent IDs, positions in metres, Euler degrees and linear RGBA. The root ID of an assembly is root.',
 	'Use repeat for repeated instances. Visible parts are the expanded visible surfaces, while subjects are the assembly and use-recipe operations.',
 	'Choose use-recipe only from the provided aliases with typed arguments. Include the requiredRecipe if one is selected. Choose core geometry for other subjects when an available recipe does not fit.',
-	'Create and replace can build assemblies, use recipes, or set camera and background. Add can only add assemblies or recipes. Edit can set captured poses, camera or background. Revise-shot can only set the camera.',
+	'Create and replace can build assemblies, use recipes, or set camera and background. Add can only add assemblies or recipes. Edit can add core assemblies and use sparse revision operations. Revise-shot can change only shot and camera fields.',
+	'For revisions return one revision operation per requested action, with a unique key. Target "scene" for world or output camera fields. For other changes use an editable revisionTargets alias. Omitted rows and fields are retained.',
+	'Use revision set for a single field, including a single sky color or camera field of view. Use background or camera only when replacing all values shown in those operations. For attach choose an entity alias as parent. Attach and detach keep the local transform.',
+	'Use track-endpoint to change only the requested from or to value on an existing track. Use add-track for new local position or rotation on an entity. Track values are metres, Euler degrees or the captured scalar unit. Use remove only for expressly requested deletion.',
+	'For a named generator rebuild, use rebuild with its available generators alias. Rebuild uses the authored generator controls and retains local edits and retired members.',
 	'Only selected entity aliases may receive pose edits. Follow explicit counts, units, exclusions, camera goals and editable controls. A still scene has no motion and an environment shot may have no geometry.',
 	'Use named controls on a part to expose live scale, position, pivot or rotation controls. Put quantities you infer from the brief in inferredCounts for review.',
 	'Translate explicit framing, motion, timing, attachment, hinge, hold, pin, cut and control requirements into checks. Use an empty list if no check applies. Omit checks for unspecified artistic choices.',
 	'In a check, address a captured alias, an assembly or recipe key, or an assembly key and member ID joined with a slash. A framing check can review several subjects or a whole repeated assembly. Use an unambiguous single member for other checks.',
 	'Check times use seconds from the start of the scene and distances use metres. Screen directions are positive right and up, with depth set to zero. A screen movement of 1 spans half the output.',
 	'To author hard camera cuts, include cuts on the camera operation. Give each cut its own eye, target and lens at a frame-aligned time. Keep cuts out of existing camera clips.',
-	'For outline stage return one outline with a summary and keyed items. Each item has kind, label and description. Include one option alias only for use-recipe. Return no operations in that response.',
-	'For expand stage return precisely one operation per approved outline item. Keep each kind and recipe alias. Use keys camera and background for those operations, or pose-<target>-<property> for a pose. Return no new outline.',
+	'For outline stage return one outline with a summary and keyed items. Each item has kind, label and description. Include one option alias for use-recipe or rebuild. Return no operations in that response.',
+	'For expand stage return precisely one operation per approved outline item. Keep each kind and recipe or generator alias. Use keys camera and background for those operations, or pose-<target>-<property> for a pose. Return no new outline.',
 	'Put uncertain interpretations and approximations in interpretation and limitations. When a distinctive shape is unclear, describe alternative forms or ask for a distinguishing detail before applying an approximation.'
 ].join(' ');
 
@@ -437,6 +481,26 @@ function mergeRepair(previous: RepairScope, patch: PlannedScene): PlannedScene {
 			operation.alias !== existing.alias
 		)
 			throw Error('A repair cannot switch the approved recipe.');
+		if (
+			operation.kind === 'rebuild' &&
+			existing.kind === 'rebuild' &&
+			operation.target !== existing.target
+		)
+			throw Error('A repair must retain the approved generator.');
+		if (operation.kind === 'revision' && existing.kind === 'revision') {
+			const { edit, target } = operation;
+			const before = existing.edit;
+			if (
+				target !== existing.target ||
+				edit.action !== before.action ||
+				(edit.action === 'set' && before.action === 'set'
+					? edit.field !== before.field || edit.field === 'camera-fov' || edit.field === 'rig-fov'
+					: edit.action === 'track-endpoint' && before.action === 'track-endpoint'
+						? edit.end !== before.end
+						: JSON.stringify(edit) !== JSON.stringify(before))
+			)
+				throw Error('A repair must retain the approved revision target and field.');
+		}
 		if (operation.kind === 'camera' && existing.kind === 'camera') {
 			if (operation.fov !== existing.fov)
 				throw Error('The requested lens was retained. Revise the brief to change it.');
@@ -476,8 +540,13 @@ export async function composePlan(
 		if (request.stage === 'outline')
 			throw Error('Review a structural outline before building this brief.');
 		if (request.outline) checkExpansion(request.outline, draft);
-		const { scene } = request;
-		const refs = references(scene);
+		const source = captureForProviders(request.source);
+		const replacing = request.intent.scope === 'replace';
+		const scene = replacing ? { ...source, rows: [], origins: [] } : source;
+		const choices = request.choices.filter(({ origin }) => !origin);
+		const rebuilds = request.choices.filter((pin): pin is RebuildPin => pin.origin !== undefined);
+		const refs = replacing ? [] : references(scene);
+		const revisionRefs = revisionReferences(scene, request.intent, refs);
 		const editable = new Map(
 			refs.filter(({ row }) => row.kind === 'entity').map(({ alias, row }) => [alias, row.handle])
 		);
@@ -497,7 +566,7 @@ export async function composePlan(
 			draft,
 			{
 				intent: request.intent,
-				choices: request.choices,
+				choices,
 				...(request.requiredRecipe ? { requiredRecipe: request.requiredRecipe } : {}),
 				fps: scene.fps,
 				durationS: scene.durationS,
@@ -506,6 +575,8 @@ export async function composePlan(
 				references: captured,
 				sockets,
 				editable,
+				revisionRefs,
+				...(request.trackFormats && { trackFormats: request.trackFormats }),
 				capabilities: new Set(['local-frame', ...refs.map(({ row }) => row.kind)]),
 				replacement: request.replacement,
 				cueTimes: request.cueTimes,
@@ -516,6 +587,15 @@ export async function composePlan(
 					row.kind === 'track' && row.target.role === 'camera' ? [row.interval] : []
 				),
 				invoke: (alias, input) => features.invokeApproved(providerKeys.recipe, alias, input),
+				rebuild: (alias, occupied) =>
+					reviseGenerator(
+						request.source,
+						rebuilds.find((pin) => pin.alias === alias),
+						occupied,
+						features,
+						fingerprint,
+						checkpoint
+					),
 				...(checkpoint ? { checkpoint } : {}),
 				...(fingerprint ? { fingerprint } : {})
 			},

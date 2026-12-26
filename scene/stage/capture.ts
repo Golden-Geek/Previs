@@ -30,7 +30,7 @@ type CaptureBranch = CaptureItem & { readonly branch: 'row' | 'folder'; readonly
 type Item = CaptureRoot | CaptureBranch;
 type Field = {
 	readonly at: Address;
-	readonly label: string;
+	readonly label?: string;
 	readonly value: CaptureValue;
 	readonly readOnly: boolean;
 };

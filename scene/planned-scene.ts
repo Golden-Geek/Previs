@@ -1,7 +1,12 @@
 import type { FeatureContracts } from '@golden/sdk';
 import type { Change, Proposal } from './changes.ts';
 import { compileReviewed, type Checkpoint } from './compile.ts';
-import { composeRecipes, type RecipeInvocation, type RecipeSite } from './compose-providers.ts';
+import {
+	composeRecipes,
+	type ApprovedRecipe,
+	type RecipeInvocation,
+	type RecipeSite
+} from './compose-providers.ts';
 import type { Cost } from './cost.ts';
 import {
 	invocation,
@@ -12,8 +17,14 @@ import {
 	type LocalId,
 	type LogicalKey
 } from './identity.ts';
-import type { CountKind, PlanningIntent, RecipeChoice } from './planning.ts';
+import type { CountKind, PlanningIntent } from './planning.ts';
 import { providerKeys } from './provider-limits.ts';
+import {
+	compileRevisions,
+	type Revision,
+	type RevisionReference,
+	type TrackFormat
+} from './revision.ts';
 import { bakeCamera, cameraMotionTools } from './stage/camera-motion.ts';
 import { clipMeters } from './stage/framing.ts';
 import {
@@ -72,12 +83,13 @@ type Background = { kind: 'background'; top: Color; bottom: Color };
 type CameraPose = { eye: Vec3; target: Vec3; fov: number };
 type CameraCut = CameraPose & { atS: number };
 type Camera = CameraPose & { kind: 'camera'; cuts?: CameraCut[] };
-type Operation = Assembly | UseRecipe | Pose | Background | Camera;
+type Rebuild = { kind: 'rebuild'; key: string; target: string };
+type Operation = Assembly | UseRecipe | Pose | Background | Camera | Revision | Rebuild;
 export const operationsByScope: Record<PlanningIntent['scope'], readonly Operation['kind'][]> = {
 	create: ['assembly', 'use-recipe', 'background', 'camera'],
 	add: ['assembly', 'use-recipe'],
-	edit: ['pose', 'background', 'camera'],
-	'revise-shot': ['camera'],
+	edit: ['assembly', 'pose', 'background', 'camera', 'revision', 'rebuild'],
+	'revise-shot': ['camera', 'revision'],
 	replace: ['assembly', 'use-recipe', 'background', 'camera']
 };
 
@@ -164,17 +176,20 @@ interface Session {
 	durationS: number;
 	seed: number;
 	metresPerUnit: number;
-	choices: readonly RecipeChoice[];
+	choices: readonly { alias: string; recipe: ApprovedRecipe }[];
 	requiredRecipe?: string;
 	references: ReadonlyMap<string, LogicalKey>;
 	sockets: RecipeSite['sockets'];
 	editable: ReadonlyMap<string, Handle>;
+	revisionRefs?: readonly RevisionReference[];
+	trackFormats?: readonly (TrackFormat & { alias: string })[];
 	capabilities: ReadonlySet<string>;
 	replacement: readonly Handle[];
 	cueTimes: readonly number[];
 	motionTimes: readonly number[];
 	cameraIntervals: readonly Interval[];
 	invoke(alias: string, input: RecipeInput): Promise<RecipeOutput>;
+	rebuild?(alias: string, occupied: readonly Handle[]): Promise<Proposal>;
 	checkpoint?: Checkpoint;
 	fingerprint?: (value: string) => string;
 }
@@ -426,6 +441,7 @@ export function operationKey(operation: Operation) {
 function admission(operations: readonly Operation[], session: Session) {
 	const { scope } = session.intent;
 	const seen = new Set<string>();
+	const generators = new Set<string>();
 	const approved = new Map(session.choices.map(({ alias, recipe }) => [alias, recipe]));
 	for (const op of operations) {
 		if (!operationsByScope[scope].includes(op.kind))
@@ -435,6 +451,10 @@ function admission(operations: readonly Operation[], session: Session) {
 		seen.add(key);
 		if (op.kind === 'use-recipe' && !approved.has(op.alias))
 			throw Error('Recipe ' + op.alias + ' is outside the approved shortlist.');
+		if (op.kind === 'rebuild') {
+			if (generators.has(op.target)) throw Error('A plan rebuilds the same generator twice.');
+			generators.add(op.target);
+		}
 	}
 	if (
 		session.requiredRecipe &&
@@ -496,7 +516,7 @@ export async function buildPlannedScene(
 			});
 			calls.push({ invocation: call, recipe: op.alias, detail: 'standard', args: op.args });
 			placementsBySubject.set(op.key, { invocations: [invocation(call)], repeat: false });
-		} else {
+		} else if (op.kind !== 'revision' && op.kind !== 'rebuild') {
 			changes.push(...settingChanges(op, session, capture.settings));
 		}
 	}
@@ -553,7 +573,47 @@ export async function buildPlannedScene(
 		session.intent.scope === 'replace'
 			? session.replacement.map((target) => ({ kind: 'delete', handle: target }))
 			: [];
-	const result = [...deleted, ...proposal.changes, ...changes];
+	const occupied = [...(capture.occupied ?? [])];
+	const reserve = ({ changes, timelineAppend }: Proposal) => {
+		for (const change of changes) if (change.kind === 'create') occupied.push(change.handle);
+		for (const layer of timelineAppend ?? []) {
+			occupied.push(layer.handle, ...layer.clips.map(({ handle }) => handle));
+		}
+	};
+	reserve(proposal);
+	const revision = compileRevisions(
+		draft.operations.filter((op): op is Revision => op.kind === 'revision'),
+		{
+			scope: session.intent.scope,
+			still: session.intent.still,
+			refs: session.revisionRefs ?? [],
+			trackFormats: session.trackFormats ?? [],
+			capture: { ...capture.snapshot, settings: capture.settings },
+			occupied,
+			metresPerUnit: session.metresPerUnit,
+			prefix
+		}
+	);
+	reserve(revision);
+	const rebuilds: Proposal[] = [];
+	for (const operation of draft.operations) {
+		if (operation.kind !== 'rebuild') continue;
+		if (!session.rebuild) throw Error('Choose a generator from the current revision capture.');
+		const rebuilt = await session.rebuild(operation.target, occupied);
+		if (session.intent.still && rebuilt.timelineAppend?.length)
+			throw Error('The brief requires a still scene.');
+		reserve(rebuilt);
+		rebuilds.push(rebuilt);
+	}
+	const authored = [...changes, ...revision.changes, ...rebuilds.flatMap(({ changes }) => changes)];
+	const writes = new Set<string>();
+	for (const change of authored) {
+		if (change.kind !== 'set' && change.kind !== 'reference') continue;
+		const key = [change.at.handle, ...change.at.fields].join('/');
+		if (writes.has(key)) throw Error('A plan assigns the same authored field twice.');
+		writes.add(key);
+	}
+	const result = [...deleted, ...proposal.changes, ...authored];
 	if (!result.length) throw Error('The plan makes no editable scene changes.');
 	const spatialMembers = new Set(
 		proposal.changes.flatMap((change) =>
@@ -588,9 +648,29 @@ export async function buildPlannedScene(
 	const owners = draft.operations.flatMap((operation) =>
 		operation.kind === 'pose'
 			? [{ key: operationKey(operation), members: [session.editable.get(operation.target)!] }]
-			: []
+			: operation.kind === 'revision'
+				? [
+						{
+							key: operationKey(operation),
+							members: [
+								session.revisionRefs?.find(({ alias }) => alias === operation.target)?.row.handle ??
+									capture.settings
+							]
+						}
+					]
+				: []
 	);
-	const motionTimes = [...session.motionTimes];
+	const motionTimes = [
+		...session.motionTimes,
+		...[revision, ...rebuilds]
+			.flatMap(({ timelineAppend }) => timelineAppend ?? [])
+			.flatMap(({ clips }) =>
+				clips.flatMap(({ startFrame, endFrame }) => [
+					startFrame / session.fps,
+					endFrame / session.fps
+				])
+			)
+	];
 	const byInvocation = new Map(
 		recipe.plan.placements.map((placement) => [placement.invocation, placement])
 	);
@@ -622,7 +702,10 @@ export async function buildPlannedScene(
 		if (subject.repeat) repeated.push(...roots);
 	}
 	const resolvePart = (alias: string) => {
-		const captured = session.editable.get(alias);
+		const match = session.revisionRefs?.find(
+			(ref) => ref.alias === alias && ref.row.kind === 'entity'
+		);
+		const captured = session.editable.get(alias) ?? match?.row.handle;
 		const generated = entities.get(alias);
 		if (captured) return generated ? [] : [captured];
 		return generated ?? [];
@@ -639,6 +722,8 @@ export async function buildPlannedScene(
 		motionTimes
 	);
 	const diagnostics = [
+		...(proposal.review?.diagnostics ?? []),
+		...rebuilds.flatMap(({ review }) => review?.diagnostics ?? []),
 		...[...interpretations]
 			.filter(([of]) => !session.intent.counts.some((explicit) => explicit.of === of))
 			.map(([of, count]) => ({
@@ -674,13 +759,28 @@ export async function buildPlannedScene(
 				]
 			: [])
 	];
+	const overrides = rebuilds.flatMap(({ review }) => review?.overrides ?? []);
+	const timelineAppend = [proposal, revision, ...rebuilds].flatMap(
+		({ timelineAppend }) => timelineAppend ?? []
+	);
 	return {
 		...proposal,
+		...(timelineAppend.length ? { timelineAppend } : {}),
 		changes: result,
 		inspection: {
 			...inspection,
 			repairContext: { draft: { ...draft, checks: draft.checks ?? [] }, owners }
 		},
-		...(diagnostics.length ? { review: { ...proposal.review, diagnostics } } : {})
+		...(diagnostics.length || overrides.length
+			? {
+					review: {
+						...proposal.review,
+						...(diagnostics.length ? { diagnostics } : {}),
+						...(overrides.length
+							? { overrides: [...(proposal.review?.overrides ?? []), ...overrides] }
+							: {})
+					}
+				}
+			: {})
 	};
 }

@@ -20,7 +20,15 @@ import { validate, type Capture } from './validate.ts';
 type RecipeKey = typeof providerKeys.recipe;
 type Recipe = FeatureContracts[RecipeKey];
 type Request = Recipe['input'];
-type ApprovedRecipe = CatalogEntry<RecipeKey>;
+export type ApprovedRecipe = Pick<
+	CatalogEntry<RecipeKey>,
+	'contract' | 'implementation' | 'version' | 'minor' | 'revision'
+> & {
+	readonly descriptor: Pick<
+		CatalogEntry<RecipeKey>['descriptor'],
+		'requires' | 'inputs' | 'estimate'
+	>;
+};
 type Reference = Request['references'][number];
 type Remaining = Request['remaining'];
 type MotionKey = typeof providerKeys.motion;

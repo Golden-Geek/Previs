@@ -81,7 +81,11 @@ export function rebuildDiff(
 	membership: OriginMembership,
 	compiled: Proposal,
 	previous: Proposal | undefined,
-	policy: { readonly acceptGenerated: boolean; readonly removeRetired: boolean },
+	policy: {
+		readonly acceptGenerated: boolean;
+		readonly removeRetired: boolean;
+		readonly occupied?: readonly Handle[];
+	},
 	limits: Cost
 ): Proposal {
 	const draft = index(compiled, reader.settings);
@@ -273,7 +277,11 @@ export function rebuildDiff(
 	if (new Set([...tombstones, ...saved]).size > originLimits.outputs)
 		throw Error('Too many deleted recipe members');
 	let n = 0;
-	const used = new Set([...snapshot.items.map(({ handle }) => handle), ...draft.created.keys()]);
+	const used = new Set([
+		...snapshot.items.map(({ handle }) => handle),
+		...draft.created.keys(),
+		...(policy.occupied ?? [])
+	]);
 	for (const key of tombstones) {
 		if (saved.has(key)) continue;
 		let output: Handle;
