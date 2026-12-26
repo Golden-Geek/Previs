@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
+import { action } from '../scene/stage/actions.ts';
 
 const [output, archive, baseline] = process.argv.slice(2);
 assert(
@@ -188,30 +189,53 @@ try {
 	close(worldOff.corner, worldOn.corner);
 	proof.cases.push({ stage, off: worldOff.corner, on: worldOn.corner });
 
-	stage = 'author near and far drawables alongside an empty transform';
+	stage = 'open the 3D and Sequence editors from the Previs media row';
 	const manager = page.locator('section[data-panel-id="media-manager"]');
+	const row = manager.locator(`[data-tree-node-id="${node(media).node_id}"]`).first();
 	const openView = async (label) => {
 		await page.locator('.gc-dv-tab[data-content-panel-id="media-manager"]').click();
-		await manager
-			.locator(`[data-tree-node-id="${node(media).node_id}"]`)
-			.first()
-			.getByRole('button', { name: 'Open ' + label, exact: true })
-			.click();
+		await row.getByRole('button', { name: 'Open ' + label, exact: true }).click();
 	};
+	await openView('Sequence Editor');
+	await page
+		.locator(
+			`[data-panel-id="timeline"][data-editor-sequence="${child(node(media), 'timeline').uuid}"]`
+		)
+		.waitFor();
 	await openView('3D Editor');
-	await openView('Scene tools');
-	const add = async (label) => {
+	await page.locator('[data-panel-id="scene-editor"]').waitFor();
+	for (const label of ['World', 'Scene tools', 'Frame', 'Animate']) {
+		assert.equal(await row.getByRole('button', { name: 'Open ' + label, exact: true }).count(), 0);
+	}
+	proof.cases.push({ stage });
+
+	stage = 'author near and far drawables alongside an empty transform';
+	const review = (request) =>
+		page.evaluate(
+			({ media, request }) =>
+				window.__TAURI_INTERNALS__.invoke('plugin:mapgyver-media-preview|media_proposal', {
+					media,
+					request
+				}),
+			{ media, request }
+		);
+	const add = async (id) => {
 		const ids = new Set(children(entities()).map(({ uuid }) => uuid));
-		await page.getByRole('button', { name: label, exact: true }).click();
-		const dialog = page.getByRole('dialog', { name: label, exact: true });
-		await dialog.getByRole('button', { name: 'Apply changes' }).click();
-		await dialog.waitFor({ state: 'hidden' });
+		const { session, snapshot } = await review({ kind: 'begin' });
+		const { review: draft } = await review({
+			kind: 'preview',
+			session,
+			...action({ id, input: snapshot })
+		});
+		const inspected = await review({ kind: 'inspect', review: draft });
+		assert(inspected.canApply, JSON.stringify(inspected.diff.diagnostics));
+		assert.deepEqual(await review({ kind: 'apply', review: draft }), { applied: true });
 		await refresh();
 		return children(entities()).find(({ uuid }) => !ids.has(uuid));
 	};
-	const anchor = await add('Add transform');
+	const anchor = await add('add-transform');
 	const part = async (position, dimensions, color) => {
-		const part = await add('Add box');
+		const part = await add('add-box');
 		await set(child(part, 'position'), { Vec3: position });
 		const surface = children(child(cfg(), 'surfaces')).find(
 			(row) => child(row, 'entity').data.param.value.Reference.uuid === part.uuid

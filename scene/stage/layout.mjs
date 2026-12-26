@@ -9,15 +9,8 @@ import {
 	settingsType,
 	types
 } from './authored.mjs';
-import { arrangementTools } from './arrange.ts';
-import { detachTool } from './assembly-origins.ts';
-import { motionTools } from './animate.ts';
-import { cameraTools } from './camera.ts';
-import { constructionTools } from './construction.ts';
 import { clipMeters, framingDefaults } from './framing.ts';
 import { reviewedAuthor, reviewedRebuild, reviewedScope } from './reviewed-tool-wire.mjs';
-import { socketTools } from './sockets.ts';
-import { worldTools } from './world.ts';
 
 const camera = {
 	eye: ['camera', 'eye'],
@@ -163,23 +156,10 @@ const output = (role, property, path, mode, scalar = false) => ({
 });
 
 const gpu = { kind: 'gpu', scope: 'triangles' };
-const tool = 'scene-tools';
-const animationView = 'animate';
-const worldView = 'world';
-const cameraView = 'frame';
-const tools = [
-	detachTool,
-	{ id: 'add-transform', label: 'Add transform' },
-	{ id: 'add-box', label: 'Add box' },
-	{ id: 'add-hinge', label: 'Add linked hinge' },
-	...constructionTools,
-	...arrangementTools.map(({ id, label }) => ({ id, label })),
-	...socketTools
-];
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.25',
+	version: '0.30.0-alpha.26',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -197,14 +177,7 @@ export const definition = {
 		{ ...gpu, required: true },
 		{ kind: 'service', scope: reviewedScope, required: false },
 		{ kind: 'service', scope: planPermission, required: false },
-		{ kind: 'aiGeneration', scope: planPermission, required: false },
-		...[tool, animationView, worldView, cameraView].flatMap((scope) =>
-			['projectRead', 'command', 'projectWrite'].map((kind) => ({
-				kind,
-				scope,
-				required: false
-			}))
-		)
+		{ kind: 'aiGeneration', scope: planPermission, required: false }
 	],
 	usesServices: [
 		{
@@ -240,19 +213,9 @@ export const definition = {
 			target: settingsType,
 			module: 'ui/guide.js',
 			category: '3D'
-		},
-		{ id: tool, label: 'Scene tools', target: settingsType, module: 'ui/tools.js' },
-		{ id: animationView, label: 'Animate', target: settingsType, module: 'ui/animate.js' },
-		{ id: worldView, label: 'World', target: settingsType, module: 'ui/world.js' },
-		{ id: cameraView, label: 'Frame', target: settingsType, module: 'ui/camera.js' }
+		}
 	],
-	ui: [
-		{ entry: 'stage/guide.ts', path: 'ui/guide.js' },
-		{ entry: 'stage/actions.ts', path: 'ui/tools.js' },
-		{ entry: 'stage/animate.ts', path: 'ui/animate.js' },
-		{ entry: 'stage/world.ts', path: 'ui/world.js' },
-		{ entry: 'stage/camera.ts', path: 'ui/camera.js' }
-	],
+	ui: [{ entry: 'stage/guide.ts', path: 'ui/guide.js' }],
 	contributes: [
 		{
 			id: 'source',
@@ -367,40 +330,7 @@ export const definition = {
 					roots: ['settings', 'cue', 'layer', 'clip'],
 					operations: ['create', 'set', 'reference', 'move', 'enable', 'delete', 'rename', 'bind'],
 					reviewMetadata: true,
-					timelineAppend: true,
-					tools: [
-						{
-							id: 'choose-generation-recipe',
-							label: 'Choose recipe for generation',
-							view: tool,
-							reviewedService: {
-								key: planRecipePicker,
-								action: 'choose-recipe',
-								menu: 'recipe-menu'
-							}
-						},
-						{
-							id: 'rebuild-generator',
-							label: 'Rebuild generated assembly',
-							view: tool,
-							reviewedService: { key: reviewedRebuild, action: 'rebuild', menu: 'rebuild-menu' }
-						},
-						{
-							id: 'compose-providers',
-							label: 'Compose with providers',
-							view: tool,
-							reviewedService: {
-								key: reviewedAuthor,
-								action: 'compose',
-								menu: 'provider-menu',
-								inspection: { method: 'inspect-draft', poseSamples: { count: 4, spanSeconds: 2 } }
-							}
-						},
-						...tools.map((entry) => ({ ...entry, view: tool })),
-						...motionTools.map(({ id, label }) => ({ id, label, view: animationView })),
-						...worldTools.map((entry) => ({ ...entry, view: worldView })),
-						...cameraTools.map((entry) => ({ ...entry, view: cameraView }))
-					]
+					timelineAppend: true
 				}
 			}
 		},

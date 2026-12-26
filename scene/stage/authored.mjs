@@ -470,7 +470,7 @@ export const types = [
 				text('capabilities', 'Preferred provider capabilities'),
 				{
 					...text('recipe', 'Selected recipe'),
-					help: 'Choose a recipe through Scene tools. An empty value selects automatically.'
+					help: 'An empty value allows generation to select an installed recipe automatically.'
 				}
 			]),
 			'Count fields use -1 when the brief leaves the count unspecified.'
