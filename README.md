@@ -14,13 +14,17 @@ In **Manage Extensions**, activate the Previs revision that matches the project'
 
 ## Previs Scene candidate
 
-The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 17.
+The source 2 scene is an opt-in package with its own authored types. Build it with Node and the portable Golden author tool supplied by a host SDK that exposes media source major 2, minor 22.
 
 ```sh
 node tools/pack-scene.mjs <path-to-extension-tool-cli.mjs> <path-to-sdk.json> <output.golden-extension>
 ```
 
 Install the archive in a test profile and create **Previs Scene**. From the media row, open **Scene tools** to review and apply a transform, box or linked hinge. The hinge review includes a binding from **Hinge scale** under **Exposed controls** to the hinge's uniform scale. Either value can be edited. Use the **3D Editor** for attachments and the **Sequence Editor** for local motion. The renderer uses the media resolution and exposes Depth and Color channels.
+
+Set the brief and any exact counts under **Media Parameters → Generation**, then choose **Generate with AI** on the media row. Describe required subjects, timing, motion limits and framing in the brief. Larger briefs can use an outline that you approve before generation proposes edits.
+
+Review shows findings from the staged scene. It measures the selected output camera and subject bounds at cue boundaries and interior poses, with additional samples near framing and motion limits. Changes between samples can be missed. If a finding blocks Apply, **Request repair** reuses the captured brief and preserves the draft's declared requirements. **Auto-correct** can try up to two text repairs, and the best reviewed draft stays available.
 
 After adding a box, use **Geometry → Shape** to choose a box, sphere, cylinder, cone, capsule, plane, rounded body or ring. Set the full dimensions in metres under **Surfaces**. Cylinders, cones and capsules use local Y as their axis. Planes and rings lie in local XZ. A plane with zero Y dimension is flat. Set **Corner radius** for rounded bodies and **Wall thickness** for rings under **Geometry**. A zero value selects a size-based default. Edit **Materials → Color** for paint. Copies can share the geometry and material while keeping their own dimensions and visibility.
 

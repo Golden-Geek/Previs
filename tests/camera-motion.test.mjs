@@ -6,7 +6,7 @@ import {
 	nextCameraPlacement,
 	shotKeys
 } from '../scene/stage/camera-motion.ts';
-import { FramingError } from '../scene/stage/framing.ts';
+import { FramingError, projectBounds } from '../scene/stage/framing.ts';
 
 const [follow, orbit, cut] = cameraMotionTools;
 const camera = { eye: [0, 0, -10], target: [0, 0, 0], fov: 60, roll: 0 };
@@ -93,5 +93,29 @@ test('a camera path can diagnose the world scale of the entire shot', () => {
 	assert.throws(
 		() => shotKeys(follow, camera, { ...settings, metersPerUnit: 1000 }, samples, 24, 32),
 		(error) => error instanceof FramingError && /Set Metres per scene unit to 10/.test(error.remedy)
+	);
+});
+
+test('the audited carrier fits a 10° follow or reports a precise far-clip conflict before encoding', () => {
+	const carrier = { eye: [0, 40, -900], target: [0, 40, 0], fov: 10, roll: 0 };
+	const output = { aspect: 16 / 9, margin: 0.1, metersPerUnit: 1, offset: [0, 0] };
+	const samples = Array.from({ length: 25 }, (_, frame) => ({
+		frame,
+		bounds: { min: [-75 + frame, 15, -30], max: [75 + frame, 65, 30] }
+	}));
+	const keys = shotKeys(follow, carrier, output, samples, 24, 48);
+	for (const { frame, ...key } of keys) {
+		const result = projectBounds({ ...key, roll: 0 }, output, samples[frame].bounds);
+		assert.deepEqual(result.issues, []);
+		assert(result.maxDepth < 1000);
+		assert.equal(key.fov, 10);
+	}
+	assert.throws(
+		() => shotKeys(follow, carrier, { ...output, aspect: 0.8 }, samples, 24, 48),
+		(error) =>
+			error instanceof FramingError &&
+			error.code === 'infeasible-camera-fit' &&
+			/^Frame 0\. At 10° vertical field of view, the bounds need [0-9.]+ m/.test(error.message) &&
+			/The far clip allows less than 970\.00 m/.test(error.message)
 	);
 });

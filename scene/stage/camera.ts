@@ -142,7 +142,7 @@ export function action({
 			review: {
 				diagnostics: [
 					{
-						code: localId('camera-framing'),
+						code: localId(error.code),
 						severity: 'error',
 						expected: 'A camera composition within the safe area and clipping range',
 						actual: error.message,

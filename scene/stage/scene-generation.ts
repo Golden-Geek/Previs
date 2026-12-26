@@ -24,6 +24,7 @@ import { providerKeys } from '../provider-limits.ts';
 import type { SceneCapture } from './capture.ts';
 import { readScene } from './read-scene.ts';
 import { captureForProviders, compositionCapture, compositionLimits } from './reviewed-capture.ts';
+import type { RepairContext, SceneInspection } from './scene-review.ts';
 
 type Key = typeof providerKeys.recipe;
 type Scene = ReturnType<typeof captureForProviders>;
@@ -32,7 +33,24 @@ type Capture = PlanningFields & {
 	frameSize: { width: number; height: number };
 	cues: { at: number; title?: string }[];
 	outline?: SceneOutline;
+	repair?: RepairInput;
 };
+type RepairIssue = {
+	code: string;
+	severity: 'info' | 'warning' | 'error';
+	constraint: boolean;
+	subjects: Handle[];
+	expected: string;
+	actual: string;
+	remedy?: string;
+	time?: { startNs: string; lengthNs: string };
+};
+type RepairInput = {
+	diagnostics: RepairIssue[];
+	omittedDiagnostics: number;
+	inspectionContext?: RepairContext;
+};
+type RepairScope = { draft: PlannedScene; keys: readonly string[] };
 type Request = {
 	scene: Scene;
 	intent: PlanningIntent;
@@ -41,7 +59,9 @@ type Request = {
 	stage: 'draft' | 'outline' | 'expand';
 	outline?: SceneOutline;
 	replacement: readonly Handle[];
+	cueTimes: readonly number[];
 	prompt: string;
+	repair?: RepairScope;
 };
 type Features = {
 	catalog(contract: Key): readonly Recipe[];
@@ -164,6 +184,49 @@ export function setPlanRecipe(request: { settings: string; recipe: string }) {
 	};
 }
 
+function scopedRepair(input: RepairInput | undefined): RepairScope | undefined {
+	const context = input?.inspectionContext;
+	if (!context || !context.draft.operations.length) return;
+	const findings = input.diagnostics;
+	const errors = findings.filter(({ severity, constraint }) => severity === 'error' || constraint);
+	const actionable = errors.length ? errors : findings;
+	const subjectHandles = new Set(actionable.flatMap(({ subjects }) => subjects));
+	const original = context.draft.operations.map(operationKey);
+	const local = context.owners
+		.filter(({ members }) => members.some((member) => subjectHandles.has(member)))
+		.map(({ key }) => key);
+	const framing = actionable.some(
+		({ code }) =>
+			code.startsWith('bounds-') || code === 'framing-unavailable' || code === 'camera-cut'
+	);
+	const keys = framing && original.includes(localId('camera')) ? ['camera'] : local;
+	return { draft: context.draft, keys: keys.length ? keys : original };
+}
+
+function repairSummary(input: RepairInput, scope: RepairScope | undefined) {
+	const allowed = new Set(scope?.keys);
+	const original = scope?.draft.operations ?? [];
+	return {
+		issues: input.diagnostics.map(
+			({ code, severity, constraint, expected, actual, remedy, time }) => ({
+				code,
+				severity,
+				constraint,
+				expected: outboundText(expected, 320),
+				actual: outboundText(actual, 320),
+				...(remedy && { remedy: outboundText(remedy, 320) }),
+				...(time && { time })
+			})
+		),
+		omittedIssues: input.omittedDiagnostics,
+		...(scope && {
+			operations: original.filter((operation) => allowed.has(operationKey(operation))),
+			keep: original.map(operationKey).filter((key) => !allowed.has(key)),
+			requirements: scope.draft.checks ?? []
+		})
+	};
+}
+
 export function planPreflight(input: Capture, features: Features) {
 	const scene = captureForProviders(input.snapshot);
 	const intent = planningIntent(
@@ -194,10 +257,12 @@ export function planPreflight(input: Capture, features: Features) {
 	const stage = input.outline ? 'expand' : needsOutline(input, intent) ? 'outline' : 'draft';
 	if (input.outline) validateOutline(input.outline, intent, choices, required.requiredRecipe);
 	const review = input.outline ? { outline: input.outline } : {};
+	const repair = scopedRepair(input.repair);
 	const aliases = new Map(refs.map(({ alias, row }) => [row.handle, alias]));
 	const prompt = JSON.stringify({
 		stage,
 		...required,
+		...(input.repair && { repair: repairSummary(input.repair, repair) }),
 		...(input.outline && {
 			outline: {
 				summary: outboundText(input.outline.summary, 512),
@@ -252,11 +317,13 @@ export function planPreflight(input: Capture, features: Features) {
 		request: {
 			...required,
 			...review,
+			...(repair && { repair }),
 			stage,
 			scene: composition,
 			intent,
 			choices,
 			prompt,
+			cueTimes: input.cues.map(({ at }) => at),
 			replacement: replacing ? replaceable(input.snapshot) : []
 		},
 		routes: choices.map(({ alias, recipe: { implementation, revision } }) => ({
@@ -330,13 +397,65 @@ const instructions = [
 	'Create and replace can build assemblies, use recipes, or set camera and background. Add can only add assemblies or recipes. Edit can set captured poses, camera or background. Revise-shot can only set the camera.',
 	'Only selected entity aliases may receive pose edits. Follow explicit counts, units, exclusions, camera goals and editable controls. A still scene has no motion and an environment shot may have no geometry.',
 	'Use named controls on a part to expose live scale, position, pivot or rotation controls. Put quantities you infer from the brief in inferredCounts for review.',
+	'Translate explicit framing, motion, timing, attachment, hinge, hold, pin, cut and control requirements into checks. Use an empty list if no check applies. Omit checks for unspecified artistic choices.',
+	'In a check, address a captured alias, an assembly or recipe key, or an assembly key and member ID joined with a slash. A framing check can review several subjects or a whole repeated assembly. Use an unambiguous single member for other checks.',
+	'Check times use seconds from the start of the scene and distances use metres. Screen directions are positive right and up, with depth set to zero. A screen movement of 1 spans half the output.',
+	'To author hard camera cuts, include cuts on the camera operation. Give each cut its own eye, target and lens at a frame-aligned time. Keep cuts out of existing camera clips.',
 	'For outline stage return one outline with a summary and keyed items. Each item has kind, label and description. Include one option alias only for use-recipe. Return no operations in that response.',
 	'For expand stage return precisely one operation per approved outline item. Keep each kind and recipe alias. Use keys camera and background for those operations, or pose-<target>-<property> for a pose. Return no new outline.',
 	'Put uncertain interpretations and approximations in interpretation and limitations. When a distinctive shape is unclear, describe alternative forms or ask for a distinguishing detail before applying an approximation.'
 ].join(' ');
 
 export function preparePlan(request: Request) {
-	return { input: request.prompt, instructions };
+	return request.repair
+		? {
+				input: request.prompt,
+				finishMethod: 'finish-repair' as const,
+				instructions:
+					'Use the fixed finish schema for this scoped repair. Return only corrected operations from repair.operations. Preserve operation IDs, kinds, recipes and the existing lens. Retained operations and every review requirement stay in force. Leave sound choices alone.'
+			}
+		: { input: request.prompt, instructions };
+}
+
+function mergeRepair(previous: RepairScope, patch: PlannedScene): PlannedScene {
+	const operations = new Map(
+		previous.draft.operations.map((operation) => [operationKey(operation), operation])
+	);
+	const allowed = new Set(previous.keys);
+	const replaced = new Set<string>();
+	for (const operation of patch.operations) {
+		const key = operationKey(operation);
+		const existing = operations.get(key);
+		if (!existing || !allowed.has(key) || replaced.has(key) || existing.kind !== operation.kind)
+			throw Error(
+				'A repair must keep the original operation identities and stay within the requested scope.'
+			);
+		replaced.add(key);
+		if (
+			operation.kind === 'use-recipe' &&
+			existing.kind === 'use-recipe' &&
+			operation.alias !== existing.alias
+		)
+			throw Error('A repair cannot switch the approved recipe.');
+		if (operation.kind === 'camera' && existing.kind === 'camera') {
+			if (operation.fov !== existing.fov)
+				throw Error('The requested lens was retained. Revise the brief to change it.');
+			if (
+				(operation.cuts?.length ?? 0) !== (existing.cuts?.length ?? 0) ||
+				operation.cuts?.some((cut, index) => cut.fov !== existing.cuts?.[index]?.fov)
+			)
+				throw Error(
+					'The requested cuts and lenses were retained. Revise the brief to change them.'
+				);
+		}
+		operations.set(key, operation);
+	}
+	return {
+		...previous.draft,
+		interpretation: patch.interpretation,
+		limitations: patch.limitations,
+		operations: [...operations.values()]
+	};
 }
 
 export async function composePlan(
@@ -344,17 +463,19 @@ export async function composePlan(
 	features: Pick<Features, 'invokeApproved'>,
 	checkpoint?: Checkpoint,
 	fingerprint?: (value: string) => string
-): Promise<Proposal & { outline?: SceneOutline }> {
+): Promise<Proposal & { outline?: SceneOutline; inspection?: SceneInspection }> {
+	let draft = result;
 	try {
-		if (result.outline) {
-			if (request.stage === 'expand' || result.operations.length)
+		if (request.repair) draft = mergeRepair(request.repair, result);
+		if (draft.outline) {
+			if (request.stage === 'expand' || draft.operations.length || draft.checks?.length)
 				throw Error('An outline must precede every proposed edit.');
-			validateOutline(result.outline, request.intent, request.choices, request.requiredRecipe);
-			return { changes: [], outline: result.outline };
+			validateOutline(draft.outline, request.intent, request.choices, request.requiredRecipe);
+			return { changes: [], outline: draft.outline };
 		}
 		if (request.stage === 'outline')
 			throw Error('Review a structural outline before building this brief.');
-		if (request.outline) checkExpansion(request.outline, result);
+		if (request.outline) checkExpansion(request.outline, draft);
 		const { scene } = request;
 		const refs = references(scene);
 		const editable = new Map(
@@ -373,7 +494,7 @@ export async function composePlan(
 				: []
 		);
 		return await buildPlannedScene(
-			result,
+			draft,
 			{
 				intent: request.intent,
 				choices: request.choices,
@@ -387,6 +508,13 @@ export async function composePlan(
 				editable,
 				capabilities: new Set(['local-frame', ...refs.map(({ row }) => row.kind)]),
 				replacement: request.replacement,
+				cueTimes: request.cueTimes,
+				motionTimes: scene.rows.flatMap((row) =>
+					row.kind === 'track' ? [row.interval.startS, row.interval.endS] : []
+				),
+				cameraIntervals: scene.rows.flatMap((row) =>
+					row.kind === 'track' && row.target.role === 'camera' ? [row.interval] : []
+				),
 				invoke: (alias, input) => features.invokeApproved(providerKeys.recipe, alias, input),
 				...(checkpoint ? { checkpoint } : {}),
 				...(fingerprint ? { fingerprint } : {})
@@ -406,6 +534,19 @@ export async function composePlan(
 					: 'Planning failed.';
 		return {
 			changes: [],
+			...(draft.operations.length && {
+				inspection: {
+					context: {
+						checks: [],
+						counts: [],
+						subjectGroups: [],
+						instances: [],
+						surfaces: [],
+						limited: false
+					},
+					repairContext: { draft: { ...draft, checks: draft.checks ?? [] }, owners: [] }
+				}
+			}),
 			review: {
 				diagnostics: [
 					{

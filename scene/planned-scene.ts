@@ -3,9 +3,25 @@ import type { Change, Proposal } from './changes.ts';
 import { compileReviewed, type Checkpoint } from './compile.ts';
 import { composeRecipes, type RecipeInvocation, type RecipeSite } from './compose-providers.ts';
 import type { Cost } from './cost.ts';
-import { invocation, localId, type Handle, type LogicalKey } from './identity.ts';
+import {
+	invocation,
+	localId,
+	logicalKey,
+	type Handle,
+	type Invocation,
+	type LocalId,
+	type LogicalKey
+} from './identity.ts';
 import type { CountKind, PlanningIntent, RecipeChoice } from './planning.ts';
 import { providerKeys } from './provider-limits.ts';
+import { bakeCamera, cameraMotionTools } from './stage/camera-motion.ts';
+import { clipMeters } from './stage/framing.ts';
+import {
+	resolveChecks,
+	sampleInspection,
+	type SceneCheck,
+	type SceneInspection
+} from './stage/scene-review.ts';
 import type { Color, Interval, LocalRow, Placement, Plan, Vec3 } from './types.ts';
 import type { Capture } from './validate.ts';
 
@@ -53,7 +69,9 @@ type UseRecipe = {
 };
 type Pose = { kind: 'pose'; target: string; property: 'position' | 'rotation'; value: Vec3 };
 type Background = { kind: 'background'; top: Color; bottom: Color };
-type Camera = { kind: 'camera'; eye: Vec3; target: Vec3; fov: number };
+type CameraPose = { eye: Vec3; target: Vec3; fov: number };
+type CameraCut = CameraPose & { atS: number };
+type Camera = CameraPose & { kind: 'camera'; cuts?: CameraCut[] };
 type Operation = Assembly | UseRecipe | Pose | Background | Camera;
 export const operationsByScope: Record<PlanningIntent['scope'], readonly Operation['kind'][]> = {
 	create: ['assembly', 'use-recipe', 'background', 'camera'],
@@ -79,6 +97,7 @@ export type PlannedScene = {
 	interpretation: string;
 	limitations: string[];
 	inferredCounts?: { of: CountKind; count: number }[];
+	checks?: SceneCheck[];
 	outline?: SceneOutline;
 };
 
@@ -90,7 +109,9 @@ type ModelOutline = Omit<SceneOutline, 'items'> & {
 };
 type ModelScene = OptionalFields<Omit<PlannedScene, 'outline' | 'operations'>, 'inferredCounts'> & {
 	outline: ModelOutline[];
-	operations: (Exclude<Operation, Assembly> | ModelAssembly)[];
+	operations: (
+		Exclude<Operation, Assembly | Camera> | ModelAssembly | OptionalFields<Camera, 'cuts'>
+	)[];
 };
 
 export function normalizeModelPlan({
@@ -115,6 +136,10 @@ export function normalizeModelPlan({
 			: {}),
 		...(inferredCounts[0] ? { inferredCounts: inferredCounts[0] } : {}),
 		operations: operations.map((operation) => {
+			if (operation.kind === 'camera') {
+				const { cuts, ...base } = operation;
+				return { ...base, ...(cuts[0]?.length ? { cuts: cuts[0] } : {}) };
+			}
 			if (operation.kind !== 'assembly') return operation;
 			const { repeat, parts, ...identity } = operation;
 			return {
@@ -146,6 +171,9 @@ interface Session {
 	editable: ReadonlyMap<string, Handle>;
 	capabilities: ReadonlySet<string>;
 	replacement: readonly Handle[];
+	cueTimes: readonly number[];
+	motionTimes: readonly number[];
+	cameraIntervals: readonly Interval[];
 	invoke(alias: string, input: RecipeInput): Promise<RecipeOutput>;
 	checkpoint?: Checkpoint;
 	fingerprint?: (value: string) => string;
@@ -277,6 +305,16 @@ function assembly(part: Assembly, name: string, count: number, unit: number): Pl
 	});
 }
 
+function verifyCamera(operation: CameraPose) {
+	if (
+		operation.eye.every((component, index) => component === operation.target[index]) ||
+		!(operation.fov >= 1 && operation.fov <= 175)
+	)
+		throw Error(
+			'Use distinct camera and aim positions and a vertical field of view between 1 and 175 degrees.'
+		);
+}
+
 function settingChanges(
 	operation: Pose | Background | Camera,
 	session: Session,
@@ -310,18 +348,73 @@ function settingChanges(
 			put(['world', 'background', 'bottom'], { kind: 'color', value: operation.bottom })
 		];
 	}
-	if (
-		operation.eye.every((component, index) => component === operation.target[index]) ||
-		!(operation.fov > 0 && operation.fov < 180)
-	)
-		throw Error(
-			'Use distinct camera and aim positions and a vertical field of view between 0 and 180 degrees.'
-		);
+	verifyCamera(operation);
 	return [
 		put(['camera', 'eye'], { kind: 'vec3', value: scaled(operation.eye, unit) }),
 		put(['camera', 'target'], { kind: 'vec3', value: scaled(operation.target, unit) }),
 		put(['camera', 'fov'], { kind: 'float', value: operation.fov })
 	];
+}
+
+function addCameraCuts(
+	operation: Camera | undefined,
+	base: Proposal,
+	session: Session,
+	prefix: string,
+	capture: Capture
+): Proposal {
+	if (!operation?.cuts?.length) return base;
+	const { fps, durationS, metresPerUnit, cameraIntervals } = session;
+	const changes = [...base.changes];
+	const timelineAppend = [...(base.timelineAppend ?? [])];
+	const occupied = [...(capture.occupied ?? [])];
+	const usedFrames = new Set<number>();
+	for (const [index, cut] of operation.cuts.entries()) {
+		verifyCamera(cut);
+		const frame = Math.round(cut.atS * fps);
+		const from = frame / fps;
+		const to = (frame + 1) / fps;
+		if (
+			Math.abs(from - cut.atS) > 0.000001 ||
+			frame < 1 ||
+			to > durationS ||
+			usedFrames.has(frame) ||
+			cameraIntervals.some(({ startS, endS }) => startS < to && endS > from)
+		)
+			throw Error('Camera cuts need distinct free frames within the captured timeline.');
+		const focus = Math.hypot(
+			cut.eye[0] - cut.target[0],
+			cut.eye[1] - cut.target[1],
+			cut.eye[2] - cut.target[2]
+		);
+		if (focus <= clipMeters.near || focus >= clipMeters.far)
+			throw Error('The cut camera aim must lie within the clipping planes.');
+		const pose = {
+			eye: scaled(cut.eye, metresPerUnit),
+			target: scaled(cut.target, metresPerUnit),
+			fov: cut.fov,
+			focus
+		};
+		const motion = bakeCamera(
+			cameraMotionTools[2],
+			[
+				{ ...pose, frame },
+				{ ...pose, frame: frame + 1 }
+			],
+			fps,
+			invocation(prefix + 'cut-' + (index + 1)),
+			occupied
+		);
+		usedFrames.add(frame);
+		for (const layer of motion.timelineAppend ?? []) {
+			timelineAppend.push(layer);
+			occupied.push(layer.handle, ...layer.clips.map(({ handle }) => handle));
+		}
+		for (const change of motion.changes) if (change.kind === 'create') occupied.push(change.handle);
+		changes.push(...motion.changes);
+	}
+	if (timelineAppend.length > 16) throw Error('Too many timeline layers in one scene review.');
+	return { changes, timelineAppend };
 }
 
 export function operationKey(operation: Operation) {
@@ -358,7 +451,7 @@ export async function buildPlannedScene(
 	session: Session,
 	capture: Capture,
 	limits: Readonly<Cost>
-): Promise<Proposal> {
+): Promise<Proposal & { inspection: SceneInspection }> {
 	const approved = admission(draft.operations, session);
 	if (!capture.snapshot) throw Error('Capture a scene before compiling a plan.');
 	const used = new Set([
@@ -372,6 +465,10 @@ export async function buildPlannedScene(
 	const calls: RecipeInvocation[] = [];
 	const sites = new Map<string, RecipeSite>();
 	const changes: Change[] = [];
+	const placementsBySubject = new Map<
+		string,
+		{ invocations: readonly Invocation[]; repeat: boolean }
+	>();
 	let instances = 0;
 	for (const op of draft.operations) {
 		if (op.kind === 'assembly') {
@@ -383,7 +480,12 @@ export async function buildPlannedScene(
 			)
 				throw Error('Requested repetitions exceed the scene transform budget.');
 			if (op.repeat) instances += count;
-			placements.push(...assembly(op, prefix + op.key, count, session.metresPerUnit));
+			const placed = assembly(op, prefix + op.key, count, session.metresPerUnit);
+			placements.push(...placed);
+			placementsBySubject.set(op.key, {
+				invocations: placed.map(({ invocation }) => invocation),
+				repeat: !!op.repeat
+			});
 		} else if (op.kind === 'use-recipe') {
 			const call = prefix + op.key;
 			sites.set(call, {
@@ -393,6 +495,7 @@ export async function buildPlannedScene(
 				sockets: session.sockets
 			});
 			calls.push({ invocation: call, recipe: op.alias, detail: 'standard', args: op.args });
+			placementsBySubject.set(op.key, { invocations: [invocation(call)], repeat: false });
 		} else {
 			changes.push(...settingChanges(op, session, capture.settings));
 		}
@@ -433,11 +536,18 @@ export async function buildPlannedScene(
 			throw Error(`The inferred ${of} count does not match the expanded plan.`);
 		interpretations.set(of, count);
 	}
-	const { proposal } = await compileReviewed(
+	const compiled = await compileReviewed(
 		recipe.plan,
 		{ ...capture, approvedOrigins: recipe.origins },
 		limits,
 		session.checkpoint
+	);
+	const proposal = addCameraCuts(
+		draft.operations.find((op): op is Camera => op.kind === 'camera'),
+		compiled.proposal,
+		session,
+		prefix,
+		capture
 	);
 	const deleted: Change[] =
 		session.intent.scope === 'replace'
@@ -445,6 +555,89 @@ export async function buildPlannedScene(
 			: [];
 	const result = [...deleted, ...proposal.changes, ...changes];
 	if (!result.length) throw Error('The plan makes no editable scene changes.');
+	const spatialMembers = new Set(
+		proposal.changes.flatMap((change) =>
+			change.kind === 'create' &&
+			change.parent.handle === capture.settings &&
+			(change.parent.fields[0] === 'entities' || change.parent.fields[0] === 'surfaces')
+				? [change.handle]
+				: []
+		)
+	);
+	const handles = new Map(
+		proposal.changes.flatMap((change) =>
+			change.kind === 'set' &&
+			spatialMembers.has(change.at.handle) &&
+			change.at.fields.length === 1 &&
+			change.at.fields[0] === 'key' &&
+			change.value.kind === 'str'
+				? [[change.value.value, change.at.handle] as const]
+				: []
+		)
+	);
+	const get = (site: Invocation, member: LocalId) => {
+		const key = logicalKey(site, member);
+		const handle = handles.get(key);
+		if (!handle) throw Error('Missing compiled member for staged review.');
+		return handle;
+	};
+	const entities = new Map<string, Handle[]>();
+	const repeated: Handle[] = [];
+	const subjectGroups: Handle[][] = [];
+	const surfaces: Handle[] = [];
+	const owners = draft.operations.flatMap((operation) =>
+		operation.kind === 'pose'
+			? [{ key: operationKey(operation), members: [session.editable.get(operation.target)!] }]
+			: []
+	);
+	const motionTimes = [...session.motionTimes];
+	const byInvocation = new Map(
+		recipe.plan.placements.map((placement) => [placement.invocation, placement])
+	);
+	for (const [alias, subject] of placementsBySubject) {
+		const roots: Handle[] = [];
+		const members: Handle[] = [];
+		for (const site of subject.invocations) {
+			const placed = byInvocation.get(site)!;
+			for (const row of placed.fragment.rows) {
+				if (row.kind === 'entity') {
+					const handle = get(site, row.id);
+					const selector = alias + '/' + row.id;
+					const selected = entities.get(selector) ?? [];
+					selected.push(handle);
+					entities.set(selector, selected);
+					members.push(handle);
+					if (row.parent === undefined) roots.push(handle);
+				} else if (row.kind === 'surface') {
+					surfaces.push(get(site, row.id));
+				} else if (row.kind === 'track' && row.enabled) {
+					motionTimes.push(row.interval.startS, row.interval.endS);
+					for (const key of row.keys) motionTimes.push(key.timeS);
+				}
+			}
+		}
+		entities.set(alias, roots);
+		owners.push({ key: localId(alias), members });
+		subjectGroups.push(roots);
+		if (subject.repeat) repeated.push(...roots);
+	}
+	const resolvePart = (alias: string) => {
+		const captured = session.editable.get(alias);
+		const generated = entities.get(alias);
+		if (captured) return generated ? [] : [captured];
+		return generated ?? [];
+	};
+	const inspection = sampleInspection(
+		{
+			checks: resolveChecks(draft.checks ?? [], resolvePart, session.durationS),
+			counts: session.intent.counts.map(({ of, count }) => ({ of, count })),
+			subjectGroups,
+			instances: repeated,
+			surfaces
+		},
+		session.cueTimes,
+		motionTimes
+	);
 	const diagnostics = [
 		...[...interpretations]
 			.filter(([of]) => !session.intent.counts.some((explicit) => explicit.of === of))
@@ -484,6 +677,10 @@ export async function buildPlannedScene(
 	return {
 		...proposal,
 		changes: result,
+		inspection: {
+			...inspection,
+			repairContext: { draft: { ...draft, checks: draft.checks ?? [] }, owners }
+		},
 		...(diagnostics.length ? { review: { ...proposal.review, diagnostics } } : {})
 	};
 }

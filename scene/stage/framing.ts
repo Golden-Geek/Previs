@@ -24,12 +24,23 @@ export interface FrameSettings {
 	readonly offset: readonly [number, number];
 }
 
+export type FramingCode =
+	| 'camera-framing'
+	| 'bounds-behind-camera'
+	| 'bounds-near-clip'
+	| 'bounds-far-clip'
+	| 'bounds-screen-clip'
+	| 'bounds-screen-margin'
+	| 'infeasible-camera-fit';
+
 export class FramingError extends Error {
 	readonly remedy: string;
+	readonly code: FramingCode;
 
-	constructor(message: string, remedy: string) {
+	constructor(message: string, remedy: string, code: FramingCode = 'camera-framing') {
 		super(message);
 		this.remedy = remedy;
+		this.code = code;
 	}
 }
 
@@ -94,10 +105,15 @@ function lens(camera: FrameCamera, settings: FrameSettings) {
 	const horizontal = cross(Math.abs(forward[1]) > 0.999 ? [0, 0, 1] : [0, 1, 0], forward);
 	const right = scaled(horizontal, 1 / Math.hypot(...horizontal));
 	const up = cross(forward, right);
+	if (!Number.isFinite(camera.roll))
+		throw new FramingError('The camera roll is invalid.', 'Set a finite camera roll.');
+	const roll = (camera.roll * Math.PI) / 180;
+	const c = Math.cos(roll);
+	const s = Math.sin(roll);
 	const vertical = Math.tan((fov * Math.PI) / 360);
 	return {
-		right,
-		up,
+		right: plus(scaled(right, c), scaled(up, s)),
+		up: plus(scaled(up, c), scaled(right, -s)),
 		forward,
 		vertical,
 		horizontal: vertical * settings.aspect,
@@ -109,36 +125,102 @@ function lens(camera: FrameCamera, settings: FrameSettings) {
 
 export type Fit = { readonly eye: Vec3; readonly target: Vec3; readonly focus: number };
 
+type Lens = ReturnType<typeof lens>;
+type ScreenPoint = readonly [number, number];
+
+export interface BoundsProjection {
+	readonly focus: number;
+	readonly minDepth: number;
+	readonly maxDepth: number;
+	readonly screen?: {
+		readonly center: ScreenPoint;
+		readonly min: ScreenPoint;
+		readonly max: ScreenPoint;
+		readonly marginClearance: number;
+	};
+	readonly issues: readonly FramingCode[];
+}
+
+function projectBox(
+	camera: FrameCamera,
+	projection: Lens,
+	metersPerUnit: number,
+	bounds: Bounds
+): BoundsProjection {
+	const relative = (point: Vec3): Vec3 => {
+		const delta = subtract(point, camera.eye);
+		return [
+			dot(delta, projection.right),
+			dot(delta, projection.up),
+			dot(delta, projection.forward)
+		];
+	};
+	const points = corners(bounds).map(relative);
+	const nearest = Math.min(...points.map((point) => point[2]));
+	const farthest = Math.max(...points.map((point) => point[2]));
+	const midpoint = relative(center(bounds));
+	const issues: FramingCode[] = [];
+	if (nearest <= 0) issues.push('bounds-behind-camera');
+	if (nearest <= projection.near && farthest > 0) issues.push('bounds-near-clip');
+	if (farthest >= projection.far) issues.push('bounds-far-clip');
+	const depth = {
+		focus: midpoint[2] * metersPerUnit,
+		minDepth: nearest * metersPerUnit,
+		maxDepth: farthest * metersPerUnit
+	};
+	// A box crossing the eye plane has no finite projected rectangle.
+	if (nearest <= 0) return { ...depth, issues };
+
+	const screen = ([x, y, z]: Vec3): ScreenPoint => [
+		x / (z * projection.horizontal),
+		y / (z * projection.vertical)
+	];
+	const projected = points.map(screen);
+	const min: ScreenPoint = [
+		Math.min(...projected.map(([x]) => x)),
+		Math.min(...projected.map(([, y]) => y))
+	];
+	const max: ScreenPoint = [
+		Math.max(...projected.map(([x]) => x)),
+		Math.max(...projected.map(([, y]) => y))
+	];
+	const extent = Math.max(...min.map(Math.abs), ...max.map(Math.abs));
+	const marginClearance = projection.safe - extent;
+	if (extent > 1) issues.push('bounds-screen-clip');
+	else if (marginClearance < 0) issues.push('bounds-screen-margin');
+	return { ...depth, screen: { center: screen(midpoint), min, max, marginClearance }, issues };
+}
+
+export function projectBounds(
+	camera: FrameCamera,
+	settings: FrameSettings,
+	bounds: Bounds
+): BoundsProjection {
+	return projectBox(camera, lens(camera, settings), settings.metersPerUnit, bounds);
+}
+
 export function projectInside(
 	camera: FrameCamera,
 	settings: FrameSettings,
 	bounds?: Bounds
 ): Fit | undefined {
 	const projection = lens(camera, settings);
-	const focusPoint = bounds ? center(bounds) : camera.target;
-	const focus = dot(subtract(focusPoint, camera.eye), projection.forward) * settings.metersPerUnit;
+	const measured = bounds && projectBox(camera, projection, settings.metersPerUnit, bounds);
+	if (measured?.issues.length) return;
+	const focus =
+		measured?.focus ??
+		dot(subtract(camera.target, camera.eye), projection.forward) * settings.metersPerUnit;
 	if (!(focus >= clipMeters.near && focus <= clipMeters.far)) return;
-	for (const corner of bounds ? corners(bounds) : []) {
-		const delta = subtract(corner, camera.eye);
-		const depth = dot(delta, projection.forward);
-		if (
-			depth <= projection.near ||
-			depth >= projection.far ||
-			Math.abs(dot(delta, projection.right)) > depth * projection.horizontal * projection.safe ||
-			Math.abs(dot(delta, projection.up)) > depth * projection.vertical * projection.safe
-		)
-			return;
-	}
 	return { eye: camera.eye, target: camera.target, focus };
 }
 
-export function fitCamera(
-	camera: FrameCamera,
+function fitRange(
+	projection: Lens,
 	settings: FrameSettings,
 	bounds: Bounds,
-	minimumDistance = 0
-): Fit | undefined {
-	const safe = 1 - 2 * settings.margin;
+	minimumDistance: number
+) {
+	const { safe, near, far } = projection;
 	if (
 		!settings.offset.every((component) => Number.isFinite(component) && Math.abs(component) < safe)
 	)
@@ -146,20 +228,18 @@ export function fitCamera(
 			'Screen offset places the centre outside the safe area.',
 			'Move Screen offset toward zero or reduce Safe margin.'
 		);
-	const projection = lens(camera, settings);
 	const subject = center(bounds);
 	const [x, y] = settings.offset;
-	let distance = Math.max(projection.near, minimumDistance);
+	let distance = Math.max(near, minimumDistance);
 	let farthest = -Infinity;
 	for (const point of corners(bounds)) {
 		const delta = subtract(point, subject);
 		const z = dot(delta, projection.forward);
 		const u = dot(delta, projection.right) / projection.horizontal;
 		const v = dot(delta, projection.up) / projection.vertical;
-		const safe = projection.safe;
 		distance = Math.max(
 			distance,
-			projection.near - z,
+			near - z,
 			(u - safe * z) / (safe - x),
 			(-u - safe * z) / (safe + x),
 			(v - safe * z) / (safe - y),
@@ -168,7 +248,34 @@ export function fitCamera(
 		farthest = Math.max(farthest, z);
 	}
 	distance += Math.max(0.00001, distance * 0.00001);
-	if (!Number.isFinite(distance) || distance + farthest >= projection.far) return;
+	return { subject, distance, limit: far - farthest };
+}
+
+export function fitConflict(
+	camera: FrameCamera,
+	settings: FrameSettings,
+	bounds: Bounds
+): string | undefined {
+	const projection = lens(camera, settings);
+	const { distance, limit } = fitRange(projection, settings, bounds, 0);
+	if (distance < limit) return;
+	const metres = (value: number) => (value * settings.metersPerUnit).toFixed(2);
+	return (
+		`At ${camera.fov}° vertical field of view, the bounds need ${metres(distance)} m of camera distance ` +
+		`at the requested margin. The far clip allows less than ${metres(limit)} m.`
+	);
+}
+
+export function fitCamera(
+	camera: FrameCamera,
+	settings: FrameSettings,
+	bounds: Bounds,
+	minimumDistance = 0
+): Fit | undefined {
+	const projection = lens(camera, settings);
+	const { subject, distance, limit } = fitRange(projection, settings, bounds, minimumDistance);
+	if (!Number.isFinite(distance) || distance >= limit) return;
+	const [x, y] = settings.offset;
 	const shift = plus(
 		scaled(projection.right, -x * projection.horizontal),
 		scaled(projection.up, -y * projection.vertical)
@@ -196,8 +303,10 @@ export function focusCamera(camera: FrameCamera, settings: FrameSettings, bounds
 			? `Set Metres per scene unit to ${smaller.metersPerUnit} or frame a smaller selection.`
 			: 'Frame a smaller selection or change the viewing direction to reduce the required depth.';
 	throw new FramingError(
-		'The selection cannot fit inside the safe area and camera clipping range.',
-		remedy
+		fitConflict(camera, settings, bounds) ??
+			'The selection cannot fit inside the safe area and camera clipping range.',
+		remedy,
+		'infeasible-camera-fit'
 	);
 }
 

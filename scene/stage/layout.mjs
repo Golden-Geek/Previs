@@ -179,7 +179,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.23',
+	version: '0.30.0-alpha.24',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -190,7 +190,7 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json', 'sdk/arguments.ts', 'sdk/README.md'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 21 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 22 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
@@ -216,7 +216,15 @@ export const definition = {
 		{
 			owner: namespace,
 			key: planService,
-			methods: ['preflight', 'prepare', 'finish', 'compose-generation']
+			methods: [
+				'preflight',
+				'prepare',
+				'finish',
+				'finish-repair',
+				'compose-generation',
+				'inspect-generation',
+				'refine-generation'
+			]
 		},
 		{
 			owner: namespace,
@@ -285,7 +293,9 @@ export const definition = {
 					cueFields: [],
 					cueTitles: true,
 					frameSize: true,
-					outlines: true
+					outlines: true,
+					inspection: true,
+					repairs: true
 				},
 				geometry: {
 					views,

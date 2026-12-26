@@ -102,22 +102,24 @@ export function reviewedServices(s) {
 			)
 		}
 	);
+	const itemFields = {
+		handle: id,
+		label,
+		enabled: bool,
+		branch: s.enum(['root', 'row', 'folder'])
+	};
+	const itemDetails = {
+		parent: address,
+		root,
+		schema: text,
+		ownerLabel: label,
+		timeNs: s.string(32),
+		startNs: s.string(32),
+		lengthNs: s.string(32)
+	};
 	const rawScene = {
 		items: s.list(
-			record(
-				{ handle: id, label, enabled: bool, branch: s.enum(['root', 'row', 'folder']) },
-				{
-					parent: address,
-					root,
-					schema: text,
-					ownerLabel: label,
-					layerLabel: label,
-					effectiveEnabled: bool,
-					timeNs: s.string(32),
-					startNs: s.string(32),
-					lengthNs: s.string(32)
-				}
-			),
+			record(itemFields, { ...itemDetails, layerLabel: label, effectiveEnabled: bool }),
 			4096
 		),
 		fields: s.list(
@@ -149,6 +151,35 @@ export function reviewedServices(s) {
 	const observations = record(
 		{ snapshot: record(rawScene), extent },
 		{ timeline, poseSamples: s.list(pose, 33) }
+	);
+	const stagedItem = s.record([
+		...fields(itemFields, itemDetails),
+		s.field('effectiveEnabled', bool),
+		s.field('layerLabel', label, false)
+	]);
+	const stagedSelection = record(
+		{ handle: id, active: bool, origin: vec3, pin: vec3, rotation: vec(4), scale: number },
+		{ localAngles: vec3, bounds: record({ min: vec3, max: vec3 }) }
+	);
+	const staged = record(
+		{ snapshot: record({ items: s.list(stagedItem, 4096), fields: rawScene.fields }), extent },
+		{
+			reviewView: id,
+			timeline,
+			poseSamples: s.list(
+				record(
+					{ atNs: s.string(20), selection: s.list(stagedSelection, 64) },
+					{
+						camera: record(
+							{ eye: vec3, target: vec3, roll: number },
+							{ fov: number, focus: number }
+						)
+					}
+				),
+				256,
+				1
+			)
+		}
 	);
 	const recipe = providerContracts(s)[0];
 	const descriptor = recipe.contribution.root;
@@ -353,7 +384,9 @@ export function reviewedServices(s) {
 			catalog,
 			proposal,
 			preflightResult,
-			menuResult
+			menuResult,
+			staged,
+			reports
 		})
 	];
 }

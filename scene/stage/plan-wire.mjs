@@ -11,7 +11,18 @@ import {
 
 export function generationService(
 	s,
-	{ record, variants, snapshot, args, catalog, proposal, preflightResult, menuResult }
+	{
+		record,
+		variants,
+		snapshot,
+		args,
+		catalog,
+		proposal,
+		preflightResult,
+		menuResult,
+		staged,
+		reports
+	}
 ) {
 	const local = s.string(32);
 	const label = s.string(96);
@@ -24,6 +35,8 @@ export function generationService(
 	const count = s.integer(0, maxRequestedCount);
 	const requestedCount = s.integer(-1, maxRequestedCount);
 	const seconds = s.number(0, 3600);
+	const distance = s.number(0, 1e6);
+	const fov = s.number(1, 175);
 	const capturedVector = s.list(s.number(), 3, 3);
 	const optionalLists = (fields) =>
 		Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, s.list(value, 1)]));
@@ -44,6 +57,34 @@ export function generationService(
 	const outline = outlineShape(record);
 	const frame = { position, rotation };
 	const pose = s.enum(['position', 'rotation']);
+	const subject = s.string(96);
+	const interval = { startS: seconds, endS: seconds };
+	const spatial = { subject, ...interval };
+	const checks = variants('kind', [
+		['framing', { subjects: s.list(subject, 16, 1), ...interval, margin: s.number(0, 0.45) }],
+		['pin', { ...spatial, position, toleranceMetres: distance }],
+		['hold', { ...spatial, toleranceMetres: distance, toleranceDegrees: s.number(0, 180) }],
+		[
+			'attachment',
+			{ ...spatial, relativeTo: subject, offset: position, toleranceMetres: distance }
+		],
+		[
+			'movement',
+			{ ...spatial, space: s.enum(['world', 'screen']), direction: position, minimum: distance }
+		],
+		[
+			'hinge',
+			{
+				...spatial,
+				axis: s.enum(['x', 'y', 'z']),
+				minDegrees: s.number(-360, 360),
+				maxDegrees: s.number(-360, 360)
+			}
+		],
+		['timing', { subject, property: pose, intervals: s.list(record(interval), 8, 1) }],
+		['cut', { atS: seconds, eye: position, target: position, fov }],
+		['control', { subject, property: s.enum(['position', 'rotation', 'pivot', 'scale']), label }]
+	]);
 	const scale = s.number(0.001, 100);
 	const control = variants('property', [
 		['scale', { label, min: scale, max: scale }],
@@ -70,6 +111,8 @@ export function generationService(
 		);
 	const draftShape = (model) => {
 		const shape = model ? requiredRecord : record;
+		const lens = { eye: position, target: position, fov };
+		const cuts = { cuts: s.list(record({ atS: seconds, ...lens }), 8, 1) };
 		const assembly = [
 			'assembly',
 			{ key: local, label, ...frame, parts: s.list(part(shape), 32, 1) },
@@ -79,13 +122,14 @@ export function generationService(
 			{
 				interpretation: text,
 				limitations: s.list(text, 8),
+				checks: s.list(checks, 24),
 				operations: s.list(
 					variants('kind', [
 						model ? ['assembly', { ...assembly[1], ...optionalLists(assembly[2]) }] : assembly,
 						['use-recipe', { key: local, alias: local, ...frame, args }],
 						['pose', { target: local, property: pose, value: position }],
 						['background', { top: color, bottom: color }],
-						['camera', { eye: position, target: position, fov: s.number(1, 179) }]
+						model ? ['camera', { ...lens, ...optionalLists(cuts) }] : ['camera', lens, cuts]
 					]),
 					32
 				)
@@ -98,6 +142,46 @@ export function generationService(
 	};
 	const draft = draftShape(false);
 	const modelDraft = draftShape(true);
+	const modelRepair = s.record(
+		modelDraft.fields.filter(({ name }) =>
+			['interpretation', 'limitations', 'operations'].includes(name)
+		)
+	);
+	const id = s.string(64);
+	const context = record({
+		checks: s.list(record({ check: checks, subjects: s.list(id, 64) }), 24),
+		counts: s.list(record({ of: s.enum(countKinds), count }), 3),
+		subjectGroups: s.list(s.list(id, 64), 32),
+		instances: s.list(id, 4096),
+		surfaces: s.list(id, 4096),
+		limited: s.boolean()
+	});
+	const repairContext = record({
+		draft,
+		owners: s.list(record({ key: local, members: s.list(id, 4096) }), 32)
+	});
+	const repair = record(
+		{
+			changes: proposal.fields.find(({ name }) => name === 'changes').schema,
+			diagnostics: s.list(
+				s.record([
+					s.field('code', id),
+					s.field('severity', s.enum(['info', 'warning', 'error'])),
+					s.field('constraint', s.boolean()),
+					s.field('source', s.string(256)),
+					s.field('subjects', s.list(id, 16)),
+					s.field('time', record({ startNs: s.string(20), lengthNs: s.string(20) }), false),
+					s.field('expected', s.string(2048)),
+					s.field('actual', s.string(2048)),
+					s.field('remedy', s.string(2048), false)
+				]),
+				64,
+				1
+			),
+			omittedDiagnostics: s.integer(0, 0xffffffff)
+		},
+		{ inspectionContext: repairContext }
+	);
 	const source = s.enum(['user', 'default']);
 	const intent = record({
 		brief: s.string(4000),
@@ -153,9 +237,10 @@ export function generationService(
 			stage: s.enum(['draft', 'outline', 'expand']),
 			choices: s.list(record({ alias: local, recipe: catalog }), 8),
 			replacement: s.list(s.string(64), 4096),
+			cueTimes: s.list(seconds, 1024),
 			prompt
 		},
-		{ requiredRecipe: local, outline }
+		{ requiredRecipe: local, outline, repair: record({ draft, keys: s.list(id, 32, 1) }) }
 	);
 	const capture = record(
 		{
@@ -176,7 +261,7 @@ export function generationService(
 			frameSize: record({ width: s.number(), height: s.number() }),
 			snapshot
 		},
-		{ outline }
+		{ outline, repair }
 	);
 	const method = (id, input, output, handler = 'scene-' + id) => ({
 		id,
@@ -195,7 +280,19 @@ export function generationService(
 		methods
 	});
 	const pickerRequest = record({ settings: s.string(64), recipe: s.string(256) });
-	const generationProposal = s.record([...proposal.fields, s.field('outline', outline, false)]);
+	const observationInput = record({ context, observations: staged });
+	const inspection = record(
+		{ context },
+		{
+			sampling: record({ subjects: s.list(id, 64), timesNs: s.list(s.string(20), 256, 1) }),
+			repairContext
+		}
+	);
+	const generationProposal = s.record([
+		...proposal.fields,
+		s.field('outline', outline, false),
+		s.field('inspection', inspection, false)
+	]);
 	const selection = record({
 		entries: s.list(
 			record({
@@ -212,9 +309,23 @@ export function generationService(
 	return [
 		service(planService, [
 			method('preflight', capture, preflightResult(request)),
-			method('prepare', request, record({ input: prompt, instructions: s.string(8192) })),
+			method(
+				'prepare',
+				request,
+				record(
+					{ input: prompt, instructions: s.string(8192) },
+					{ finishMethod: s.enum(['finish-repair']) }
+				)
+			),
 			method('finish', modelDraft, draft),
-			method('compose-generation', record({ request, result: draft }), generationProposal)
+			method('finish-repair', modelRepair, draft),
+			method('compose-generation', record({ request, result: draft }), generationProposal),
+			method(
+				'inspect-generation',
+				observationInput,
+				record({ diagnostics: s.list(reports(['info', 'warning', 'error'], true), 256) })
+			),
+			method('refine-generation', observationInput, record({ timesNs: s.list(s.string(20), 256) }))
 		]),
 		service(planRecipePicker, [
 			method('recipe-menu', snapshot, menuResult),

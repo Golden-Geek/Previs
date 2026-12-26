@@ -117,6 +117,54 @@ test('an unfamiliar subject compiles as labelled local geometry and preserves al
 	);
 });
 
+test('repair isolates a framing failure to the original camera and retains the scene and checks', async () => {
+	const source = planPreflight(input, noProviders).request;
+	const camera = { kind: 'camera', eye: [0, 0, -2], target: zero, fov: 10 };
+	const plan = draft(core, camera);
+	plan.checks = [{ kind: 'framing', subjects: ['selenocarp'], startS: 0, endS: 1, margin: 0.1 }];
+	const first = await composePlan({ request: source, result: plan }, noProviders);
+	const context = first.inspection.context;
+	const diagnostic = {
+		code: 'bounds-screen-clip',
+		severity: 'error',
+		constraint: true,
+		subjects: context.checks[0].subjects,
+		expected: 'The subject fits with its required margin.',
+		actual: 'The staged view clips the subjects.'
+	};
+	const { request } = planPreflight(
+		{
+			...input,
+			repair: {
+				diagnostics: [diagnostic],
+				omittedDiagnostics: 0,
+				inspectionContext: first.inspection.repairContext
+			}
+		},
+		noProviders
+	);
+	const prepared = preparePlan(request);
+	assert.equal(prepared.finishMethod, 'finish-repair');
+	const { repair } = JSON.parse(prepared.input);
+	assert.deepEqual(repair.operations, [camera]);
+	assert.deepEqual(repair.keep, [core.key]);
+	assert.deepEqual(repair.requirements, plan.checks);
+	assert.equal(prepared.input.includes(context.checks[0].subjects[0]), false);
+	const adjusted = await composePlan(
+		{ request, result: draft({ ...camera, eye: [0, 0, -100] }) },
+		noProviders
+	);
+	assert.deepEqual(adjusted.inspection.repairContext.draft.operations[0], core);
+	assert.deepEqual(adjusted.inspection.repairContext.draft.checks, plan.checks);
+	assert.equal(creations(adjusted, 'surfaces').length, 4);
+	const widened = await composePlan(
+		{ request, result: draft({ ...camera, fov: 40 }) },
+		noProviders
+	);
+	assert.deepEqual(widened.changes, []);
+	assert.match(widened.review.diagnostics[0].actual, /requested lens was retained/);
+});
+
 test('a large brief requires an outline and expands only the approved structure in the captured budget', async () => {
 	const large = { ...input, parts: 24 };
 	const initial = planPreflight(large, noProviders);

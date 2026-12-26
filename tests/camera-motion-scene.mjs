@@ -43,7 +43,7 @@ async function until(test) {
 
 try {
 	await session();
-	const { reference } = await edit('edit', {
+	let { reference } = await edit('edit', {
 		kind: 'CreateMediaByType',
 		media_type: 'blueprint::extensions::studio.previs:source',
 		label: 'Moving camera'
@@ -288,6 +288,60 @@ try {
 	assert(similar((await at(114)).guides.eye, cutPose.eye));
 	assert.equal(tracks(local).length, 1);
 	proof.cases.push({ stage, endFrame: start + length });
+
+	stage = 'review the audited carrier at the requested 10° vertical field of view';
+	await post('project-new', {});
+	await until(() => !media());
+	({ reference } = await edit('edit', {
+		kind: 'CreateMediaByType',
+		media_type: 'blueprint::extensions::studio.previs:source',
+		label: 'Carrier framing audit'
+	}));
+	await until(media);
+	await set(child(timeline(), 'fps'), { Int: fps });
+	await set(child(timeline(), 'duration_ms'), { Float: 2000 });
+	await set(child(camera(), 'eye'), { Vec3: [0, 40, -900] });
+	await set(child(camera(), 'target'), { Vec3: [0, 40, 0] });
+	await set(child(camera(), 'fov'), { Float: 10 });
+	await set(child(camera(), 'safe_margin'), { Float: 0.1 });
+	await set(child(camera(), 'screen_offset'), { Vec2: [0, 0] });
+	await set(child(world(), 'meters_per_unit'), { Float: 1 });
+	const resolution = (width, height) =>
+		edit('edit', {
+			kind: 'ConfigureMediaResolution',
+			media: reference.media,
+			size: { kind: 'Fixed', extent: { width, height } }
+		});
+	await resolution(384, 480);
+	await open('Scene tools');
+	await apply('Add box');
+	const carrier = await until(() => collection('entities')[0]);
+	const carrierSurface = await until(() => collection('surfaces')[0]);
+	await set(child(node(carrier.uuid), 'position'), { Vec3: [0, 40, 0] });
+	await set(child(node(carrierSurface.uuid), 'dimensions'), { Vec3: [150, 50, 60] });
+	await open('3D Editor');
+	await open('Frame');
+	await select(carrier);
+	dialog = await review('Follow with camera');
+	const conflict = dialog.getByText(/The far clip allows less than 970\.00 m/).first();
+	await conflict.waitFor();
+	assert(await dialog.getByRole('button', { name: 'Apply changes' }).isDisabled());
+	const message = await conflict.innerText();
+	await close(dialog, 'Discard');
+	assert.equal(cameraClips().length, 0);
+	await resolution(480, 270);
+	await select(carrier);
+	await apply('Follow with camera');
+	assert.equal(
+		(await until(() => layersNamed('Follow with camera')[0])).meta.label,
+		'Follow with camera'
+	);
+	const { guides: carrierPose } = await at(12);
+	assert.equal(carrierPose.fov, 10);
+	assert(carrierPose.focus >= 30 && carrierPose.focus + 30 < 1000);
+	assert(similar(carrierPose.target, [0, 40, 0]));
+	proof.cases.push({ stage, message, eye: carrierPose.eye, focus: carrierPose.focus });
+
 	await verifyHost();
 	assert.deepEqual(errors, []);
 	await writeFile(join(root, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');

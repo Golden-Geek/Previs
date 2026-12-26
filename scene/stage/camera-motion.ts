@@ -3,6 +3,7 @@ import { invocation, localId, logicalKey, type Handle, type Invocation } from '.
 import type { Vec3 } from '../types.ts';
 import {
 	fitCamera,
+	fitConflict,
 	focusCamera,
 	FramingError,
 	projectInside,
@@ -83,13 +84,13 @@ function knots(samples: readonly TimedBounds[], fps: number, orbit: boolean) {
 	return indices;
 }
 
-function between(a: CameraKey, b: CameraKey, frame: number): FrameCamera {
+function between(a: CameraKey, b: CameraKey, frame: number, roll: number): FrameCamera {
 	const t = (frame - a.frame) / (b.frame - a.frame);
 	return {
 		eye: interpolate(a.eye, b.eye, t),
 		target: interpolate(a.target, b.target, t),
 		fov: a.fov,
-		roll: 0
+		roll
 	};
 }
 
@@ -124,15 +125,16 @@ function checkedPath(
 		if (keys.length !== indices.length) continue;
 		const within = keys.slice(0, -1).every((a, leg) => {
 			const b = keys[leg + 1]!;
+			const roll = cameras[indices[leg]!]!.roll;
 			for (let i = indices[leg]!; i < indices[leg + 1]!; i++) {
 				const p = samples[i]!;
 				const q = samples[i + 1]!;
-				if (!projectInside(between(a, b, p.frame), settings, p.bounds)) return false;
+				if (!projectInside(between(a, b, p.frame, roll), settings, p.bounds)) return false;
 				const middle = {
 					min: interpolate(p.bounds.min, q.bounds.min, 0.5),
 					max: interpolate(p.bounds.max, q.bounds.max, 0.5)
 				};
-				if (!projectInside(between(a, b, (p.frame + q.frame) * 0.5), settings, middle))
+				if (!projectInside(between(a, b, (p.frame + q.frame) * 0.5, roll), settings, middle))
 					return false;
 			}
 			return true;
@@ -181,13 +183,21 @@ export function shotKeys(
 	const smallerFits =
 		scale < settings.metersPerUnit &&
 		checkedPath(directions, samples, indices, { ...settings, metersPerUnit: scale }, fov);
+	let conflict: string | undefined;
+	for (const [index, sample] of samples.entries()) {
+		const reason = fitConflict(directions[index]!, settings, sample.bounds);
+		if (!reason) continue;
+		conflict = `Frame ${sample.frame}. ${reason}`;
+		break;
+	}
 	throw new FramingError(
-		'The sampled move cannot fit inside the safe area and camera clipping range.',
+		conflict ?? 'The sampled move cannot fit inside the safe area and camera clipping range.',
 		wider
 			? `Set Vertical field of view to ${wider}° for this move.`
 			: smallerFits
 				? `Set Metres per scene unit to ${scale} for this move.`
-				: 'Frame a smaller selection or change the initial viewing direction.'
+				: 'Frame a smaller selection or change the initial viewing direction.',
+		'infeasible-camera-fit'
 	);
 }
 
