@@ -287,7 +287,11 @@ function beginComposition<T extends { invocation: string }>(
 		const budget = new Budget(limits);
 		const plan = readPlan(value, budget);
 		if (checkpoint) await checkpoint();
-		const graph = validate(plan, { ...capture, approvedMotionTargets: targets }, budget);
+		const graph = validate(
+			plan,
+			targets ? { ...capture, approvedMotionTargets: targets } : capture,
+			budget
+		);
 		prepareOrigins(origins, graph, capture.snapshot, budget);
 		return { plan, graph, cost: budget.cost };
 	}

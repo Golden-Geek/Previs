@@ -1,4 +1,5 @@
 import { originLimits } from '../origins.ts';
+import { maxRequestedCount, planScopes, planningModes } from '../planning.ts';
 import { sceneCapacity } from '../provider-limits.ts';
 import { clipMeters, framingDefaults } from './framing.ts';
 
@@ -36,6 +37,15 @@ const compatible = (entry, help = entry.help) => ({
 	compatibleAddition: true
 });
 const integer = (id, label, value = 0) => parameter(id, label, { Int: value });
+const requestedCount = (id, label) => ({
+	...parameter(
+		id,
+		label,
+		{ Int: -1 },
+		{ policy: 'Reject', range: { kind: 'uniform', min: -1, max: maxRequestedCount } }
+	),
+	help: 'Use -1 when the brief leaves this count unspecified.'
+});
 const point = (id, label, value = zero) => parameter(id, label, { Vec3: value });
 const paint = (id, label, value) => parameter(id, label, { Color: value });
 const reference = (id, label) => parameter(id, label, emptyReference);
@@ -444,7 +454,27 @@ export const types = [
 		]),
 		entities(),
 		origins(),
-		...sceneRecords()
+		...sceneRecords(),
+		compatible(
+			folder('generation', 'Generate scene', [
+				text('brief', 'Brief'),
+				choice('scope', 'Scope', 'auto', planScopes),
+				choice('planning', 'Planning mode', 'auto', planningModes),
+				requestedCount('subjects', 'Subject count'),
+				requestedCount('parts', 'Visible part count'),
+				requestedCount('instances', 'Repeated instance count'),
+				flag('still', 'Keep scene still'),
+				text('editable', 'Controls to expose'),
+				text('camera_goal', 'Camera goal'),
+				text('exclusions', 'Exclusions'),
+				text('capabilities', 'Preferred provider capabilities'),
+				{
+					...text('recipe', 'Selected recipe'),
+					help: 'Choose a recipe through Scene tools. An empty value selects automatically.'
+				}
+			]),
+			'Count fields use -1 when the brief leaves the count unspecified.'
+		)
 	]),
 	authored('scene-cue', 'Scene cue', [
 		key(),

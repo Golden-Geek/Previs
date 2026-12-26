@@ -1,5 +1,6 @@
 import { originLimits } from '../origins.ts';
 import { providerContracts } from '../provider-contracts.mjs';
+import { generationService } from './plan-wire.mjs';
 
 export const reviewedAuthor = 'studio.previs.author@1';
 export const reviewedRebuild = 'studio.previs.rebuild@1';
@@ -343,6 +344,16 @@ export function reviewedServices(s) {
 				),
 				method('rebuild', rebuildRequest, proposal)
 			]
-		}
+		},
+		...generationService(s, {
+			record,
+			variants,
+			snapshot,
+			args,
+			catalog,
+			proposal,
+			preflightResult,
+			menuResult
+		})
 	];
 }

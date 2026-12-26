@@ -1,3 +1,4 @@
+import { planPermission, planRecipePicker, planService } from '../planning.ts';
 import {
 	backgroundKinds,
 	capacity,
@@ -178,7 +179,7 @@ const tools = [
 export const definition = {
 	id: namespace,
 	name: 'Previs Scene',
-	version: '0.30.0-alpha.22',
+	version: '0.30.0-alpha.23',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
@@ -189,12 +190,14 @@ export const definition = {
 	},
 	assets: ['assets/icon.png', 'scene.wgsl', 'scene.json', 'sdk/arguments.ts', 'sdk/README.md'],
 	requires: [
-		{ id: 'mapgyver.media.source', major: 2, minMinor: 19 },
+		{ id: 'mapgyver.media.source', major: 2, minMinor: 21 },
 		{ id: 'golden.video.triangles', major: 1, minMinor: 2 }
 	],
 	permissions: [
 		{ ...gpu, required: true },
 		{ kind: 'service', scope: reviewedScope, required: false },
+		{ kind: 'service', scope: planPermission, required: false },
+		{ kind: 'aiGeneration', scope: planPermission, required: false },
 		...[tool, animationView, worldView, cameraView].flatMap((scope) =>
 			['projectRead', 'command', 'projectWrite'].map((kind) => ({
 				kind,
@@ -209,7 +212,17 @@ export const definition = {
 			key: reviewedAuthor,
 			methods: ['provider-menu', 'preflight', 'compose', 'inspect-draft']
 		},
-		{ owner: namespace, key: reviewedRebuild, methods: ['rebuild-menu', 'preflight', 'rebuild'] }
+		{ owner: namespace, key: reviewedRebuild, methods: ['rebuild-menu', 'preflight', 'rebuild'] },
+		{
+			owner: namespace,
+			key: planService,
+			methods: ['preflight', 'prepare', 'finish', 'compose-generation']
+		},
+		{
+			owner: namespace,
+			key: planRecipePicker,
+			methods: ['recipe-menu', 'preflight', 'choose-recipe']
+		}
 	],
 	authoredTypes: types,
 	views: [
@@ -251,6 +264,28 @@ export const definition = {
 					layer: namespace + ':scene-layer',
 					clip: namespace + ':scene-clip',
 					tracks: 'tracks'
+				},
+				generation: {
+					service: planService,
+					settings: [
+						...[
+							'brief',
+							'scope',
+							'planning',
+							'subjects',
+							'parts',
+							'instances',
+							'still',
+							'editable',
+							'exclusions',
+							'capabilities'
+						].map((alias) => ({ alias, path: ['generation', alias] })),
+						{ alias: 'cameraGoal', path: ['generation', 'camera_goal'] }
+					],
+					cueFields: [],
+					cueTitles: true,
+					frameSize: true,
+					outlines: true
 				},
 				geometry: {
 					views,
@@ -324,6 +359,16 @@ export const definition = {
 					reviewMetadata: true,
 					timelineAppend: true,
 					tools: [
+						{
+							id: 'choose-generation-recipe',
+							label: 'Choose recipe for generation',
+							view: tool,
+							reviewedService: {
+								key: planRecipePicker,
+								action: 'choose-recipe',
+								menu: 'recipe-menu'
+							}
+						},
 						{
 							id: 'rebuild-generator',
 							label: 'Rebuild generated assembly',

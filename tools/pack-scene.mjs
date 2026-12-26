@@ -44,17 +44,27 @@ function declaration(value) {
 		.join(',\n')}}`;
 }
 
+function portableText(path) {
+	return readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+}
+
 using project = mkdtempDisposableSync(join(tmpdir(), 'previs-scene-author-'));
 const root = join(import.meta.dirname, '..');
 cpSync(join(root, 'scene'), join(project.path, 'scene'), { recursive: true });
-cpSync(join(root, 'sdk'), join(project.path, 'sdk'), { recursive: true });
+mkdirSync(join(project.path, 'sdk'));
+for (const file of definition.assets.filter((asset) => asset.startsWith('sdk/'))) {
+	writeFileSync(join(project.path, file), portableText(join(root, file)));
+}
 mkdirSync(join(project.path, 'assets'));
 cpSync(join(root, 'assets', 'icon.png'), join(project.path, 'assets', 'icon.png'));
 writeFileSync(
 	join(project.path, 'extension.ts'),
-	"import { defineExtension, schema } from '@golden/sdk';\n" +
+	"import { defineExtension, schema, type ServiceContracts } from '@golden/sdk';\n" +
 		"import { providerMenu, providerPreflight, composeProviders, inspectProviders } from './scene/stage/reviewed-author.ts';\n\n" +
 		"import { rebuildMenu, rebuildPreflight, rebuildRecipe } from './scene/stage/reviewed-rebuild.ts';\n\n" +
+		"import { normalizeModelPlan } from './scene/planned-scene.ts';\n" +
+		"import { planPreflight, preparePlan, composePlan, planRecipeMenu, planRecipePreflight, setPlanRecipe } from './scene/stage/scene-generation.ts';\n" +
+		"type ScenePlan = ServiceContracts['studio.previs.scene-plan@1'];\n" +
 		'export default defineExtension({\n' +
 		declaration({
 			...definition,
@@ -71,12 +81,22 @@ writeFileSync(
     ctx.services.bind('rebuild-menu', (input, { features, data }) => rebuildMenu(input, features, data?.fingerprint));
     ctx.services.bind('rebuild-preflight', (input, { features, data }) => rebuildPreflight(input, features, data?.fingerprint));
     ctx.services.bind('rebuild', (input, { features, data }) => rebuildRecipe(input, features, data?.fingerprint, data?.checkpoint));
+    ctx.services.bind('scene-preflight', (input, { features }) =>
+      planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features) as unknown as ScenePlan['preflight']['output']);
+    ctx.services.bind('scene-prepare', (input) => preparePlan(input as unknown as Parameters<typeof preparePlan>[0]));
+    ctx.services.bind('scene-finish', (input) =>
+      normalizeModelPlan(input as unknown as Parameters<typeof normalizeModelPlan>[0]) as unknown as ScenePlan['finish']['output']);
+    ctx.services.bind('scene-compose-generation', async (input, { features, data }) =>
+      await composePlan(input as unknown as Parameters<typeof composePlan>[0], features, data?.checkpoint, data?.fingerprint) as unknown as ScenePlan['compose-generation']['output']);
+    ctx.services.bind('scene-recipe-menu', (input, { features }) => planRecipeMenu(input as unknown as Parameters<typeof planRecipeMenu>[0], features));
+    ctx.services.bind('scene-recipe-preflight', (input, { features }) => planRecipePreflight(input as unknown as Parameters<typeof planRecipePreflight>[0], features));
+    ctx.services.bind('scene-choose-recipe', (input) => setPlanRecipe(input));
   }
 });\n`
 );
 writeFileSync(join(project.path, 'scene.json'), JSON.stringify(triangleProgram, null, 2) + '\n');
-const source = readFileSync(join(project.path, 'scene', 'stage', 'scene.wgsl'), 'utf8');
-const optics = readFileSync(join(project.path, 'scene', 'stage', 'optics.wgsl'), 'utf8');
+const source = portableText(join(project.path, 'scene', 'stage', 'scene.wgsl'));
+const optics = portableText(join(project.path, 'scene', 'stage', 'optics.wgsl'));
 writeFileSync(join(project.path, 'scene.wgsl'), shaderLayout(source + '\n' + optics));
 
 execFileSync(
