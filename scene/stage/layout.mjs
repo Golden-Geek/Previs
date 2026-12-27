@@ -197,10 +197,11 @@ export const definition = {
 	views: [
 		{
 			id: 'scene',
-			label: '3D Editor',
+			label: 'Previs Editor',
 			target: settingsType,
 			module: 'ui/guide.js',
-			category: '3D'
+			category: 'Media Editors',
+			hostPanel: 'mapgyver:spatial-editor'
 		}
 	],
 	ui: [{ entry: 'stage/guide.ts', path: 'ui/guide.js' }],

@@ -189,7 +189,7 @@ try {
 	close(worldOff.corner, worldOn.corner);
 	proof.cases.push({ stage, off: worldOff.corner, on: worldOn.corner });
 
-	stage = 'open the 3D and Sequence editors from the Previs media row';
+	stage = 'open the Previs and Sequence editors from the media row';
 	const manager = page.locator('section[data-panel-id="media-manager"]');
 	const row = manager.locator(`[data-tree-node-id="${node(media).node_id}"]`).first();
 	const openView = async (label) => {
@@ -202,8 +202,20 @@ try {
 			`[data-panel-id="timeline"][data-editor-sequence="${child(node(media), 'timeline').uuid}"]`
 		)
 		.waitFor();
-	await openView('3D Editor');
-	await page.locator('[data-panel-id="scene-editor"]').waitFor();
+	await page.getByRole('button', { name: 'Add panel in this group' }).first().click();
+	await page.getByRole('menuitem', { name: 'Media Editors', exact: true }).hover();
+	assert.equal(await page.getByRole('menuitem', { name: '3D', exact: true }).count(), 0);
+	const previsEditor = page.getByRole('menuitem', { name: 'Previs Editor', exact: true });
+	const icon = await previsEditor.locator('img').getAttribute('src');
+	assert.match(icon, /^data:image\/png;base64,/);
+	assert.equal(await page.getByRole('menuitem', { name: '3D Editor', exact: true }).count(), 0);
+	await previsEditor.click();
+	const panelId = 'scene-editor:studio.previs:scene';
+	await page.locator(`[data-panel-id="${panelId}"]`).waitFor();
+	const tab = page.locator(`.gc-dv-tab[data-content-panel-id="${panelId}"]`);
+	assert.equal(await tab.locator('img').getAttribute('src'), icon);
+	await openView('Previs Editor');
+	await page.locator(`[data-panel-id="${panelId}"]`).waitFor();
 	for (const label of ['World', 'Scene tools', 'Frame', 'Animate']) {
 		assert.equal(await row.getByRole('button', { name: 'Open ' + label, exact: true }).count(), 0);
 	}
