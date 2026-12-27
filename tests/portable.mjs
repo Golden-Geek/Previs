@@ -91,9 +91,10 @@ await runColorHost(
 		const poseAt = async (ms) => {
 			const item = find('Hinged panel');
 			await set(child(child(item, 'timeline'), 'position_ms'), { Float: ms });
-			const rows = children(child(settings(item), 'entities'));
-			const panel = rows.find((row) => row.meta.label === 'Panel');
-			const hinge = rows.find((row) => row.meta.label === 'Hinge');
+			const [root] = children(child(settings(item), 'entities'));
+			const base = children(root).find((row) => row.meta.label === 'Base');
+			const hinge = children(base).find((row) => row.meta.label === 'Hinge');
+			const panel = children(hinge).find((row) => row.meta.label === 'Panel');
 			const { graph } = await intent({
 				kind: 'invokeAppOperation',
 				namespace: 'mapgyver.media',

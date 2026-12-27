@@ -61,15 +61,17 @@ test('scoped aliases admit a selected entity, its track and read-only attachment
 	const attachment = op('attach-left', 'e1', { action: 'attach', parent: alias(right.handle) });
 	assert.deepEqual(review([attachment]).changes, [
 		{
-			kind: 'reference',
-			at: { handle: left.handle, fields: ['parent'] },
-			target: { handle: right.handle, fields: [] }
+			kind: 'move',
+			handle: left.handle,
+			parent: { handle: right.handle, fields: [] }
 		}
 	]);
 	assert.deepEqual(review([op('detach', 'e1', { action: 'detach' })]).changes, [
 		{
-			kind: 'reference',
-			at: { handle: left.handle, fields: ['parent'] }
+			kind: 'move',
+			handle: left.handle,
+			parent: { handle: capture.settings, fields: ['entities'] },
+			after: flight.handle
 		}
 	]);
 	const changePosition = {

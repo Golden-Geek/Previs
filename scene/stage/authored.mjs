@@ -1,6 +1,6 @@
 import { originLimits } from '../origins.ts';
 import { maxRequestedCount, planScopes, planningModes } from '../planning.ts';
-import { sceneCapacity } from '../provider-limits.ts';
+import { entityParentDepth, sceneCapacity } from '../provider-limits.ts';
 import { clipMeters, framingDefaults } from './framing.ts';
 
 const emptyReference = { Reference: { uuid: '00000000-0000-0000-0000-000000000000' } };
@@ -65,18 +65,18 @@ const choice = (id, label, value, values) =>
 	);
 const folder = (id, label, fields) =>
 	field(id, label, { kind: 'folder', fields, canBeDisabled: false });
-const collection = (id, label, fields, maxRows, rowCanBeDisabled = false, folderDepth) =>
+const collection = (id, label, fields, maxRows, rowCanBeDisabled = false, rowDepth) =>
 	field(id, label, {
 		kind: 'collection',
 		fields,
 		minRows: 0,
 		maxRows,
 		rowCanBeDisabled,
-		folderDepth
+		rowDepth
 	});
 const authored = (id, label, fields) => ({
 	id: namespace + ':' + id,
-	schema: 1,
+	schema: id === 'scene-settings' ? 2 : 1,
 	label,
 	help: '',
 	fields
@@ -177,7 +177,6 @@ function entities() {
 		'Entities',
 		[
 			key(),
-			reference('parent', 'Parent'),
 			...frame(),
 			point('pivot', 'Pivot'),
 			number('scale', 'Uniform scale', 1),
@@ -193,7 +192,7 @@ function entities() {
 		],
 		capacity,
 		true,
-		6
+		entityParentDepth
 	);
 }
 

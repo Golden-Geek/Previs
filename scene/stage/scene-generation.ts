@@ -228,13 +228,7 @@ export function planPreflight(input: Capture, features: Features) {
 		: undefined;
 	const generators =
 		intent.scope === 'edit'
-			? revisionRebuilds(
-					capture,
-					input.snapshot.selected ?? [],
-					intent.brief,
-					features,
-					label
-				)
+			? revisionRebuilds(capture, input.snapshot.selected ?? [], intent.brief, features, label)
 			: [];
 	const rebuilds = generators.flatMap(({ pin }) => (pin ? [pin] : []));
 	const choicePins = choices.map(({ alias, recipe }) => ({ alias, recipe: freezeRecipe(recipe) }));
@@ -722,7 +716,7 @@ export async function composePlan(
 					return format ? [{ alias, ...format }] : [];
 				}),
 				capabilities: new Set(['local-frame', ...refs.map(({ row }) => row.kind)]),
-				replacement: replacing ? replaceable(capture) : [],
+				replacement: replacing ? replaceable(capture) : { roots: [], total: 0 },
 				cueTimes: request.cueTimes,
 				motionTimes: scene.rows.flatMap((row) =>
 					row.kind === 'track' ? [row.interval.startS, row.interval.endS] : []
@@ -780,6 +774,7 @@ export async function composePlan(
 	}
 }
 
-function replaceable({ records }: ReturnType<typeof readScene>) {
-	return [...records].filter(([kind]) => kind !== 'cue').flatMap(([, handles]) => handles);
+function replaceable({ reader, records }: ReturnType<typeof readScene>) {
+	const members = [...records].filter(([kind]) => kind !== 'cue').flatMap(([, handles]) => handles);
+	return { roots: members.filter((handle) => !reader.parentRow(handle)), total: members.length };
 }

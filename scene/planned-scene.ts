@@ -413,7 +413,7 @@ interface Session {
 	revisionRefs?: readonly RevisionReference[];
 	trackFormats?: readonly (TrackFormat & { alias: string })[];
 	capabilities: ReadonlySet<string>;
-	replacement: readonly Handle[];
+	replacement: { roots: readonly Handle[]; total: number };
 	cueTimes: readonly number[];
 	motionTimes: readonly number[];
 	cameraIntervals: readonly Interval[];
@@ -881,7 +881,7 @@ export async function buildPlannedScene(
 	const proposal = addCameraCuts(camera, compiled.proposal, session, prefix, capture);
 	const deleted: Change[] =
 		session.intent.scope === 'replace'
-			? session.replacement.map((target) => ({ kind: 'delete', handle: target }))
+			? session.replacement.roots.map((target) => ({ kind: 'delete', handle: target }))
 			: [];
 	const occupied = [...(capture.occupied ?? [])];
 	const reserve = ({ changes, timelineAppend }: Proposal) => {
@@ -934,15 +934,18 @@ export async function buildPlannedScene(
 		}
 		edits.push(change);
 	}
-	const spatialMembers = new Set(
-		proposal.changes.flatMap((change) =>
-			change.kind === 'create' &&
-			change.parent.handle === capture.settings &&
-			(change.parent.fields[0] === 'entities' || change.parent.fields[0] === 'surfaces')
-				? [change.handle]
-				: []
-		)
+	const spatialMembers = new Set<Handle>(
+		capture.snapshot.rows.filter((row) => row.kind === 'entity').map(({ handle }) => handle)
 	);
+	for (const change of proposal.changes) {
+		if (change.kind !== 'create') continue;
+		const { handle: owner, fields } = change.parent;
+		if (
+			(owner === capture.settings && (fields[0] === 'entities' || fields[0] === 'surfaces')) ||
+			(!fields.length && spatialMembers.has(owner))
+		)
+			spatialMembers.add(change.handle);
+	}
 	const handles = new Map(
 		proposal.changes.flatMap((change) =>
 			change.kind === 'set' &&
@@ -1136,7 +1139,10 @@ export async function buildPlannedScene(
 						code: localId('replace-scene'),
 						severity: 'warning' as const,
 						expected: 'Review the explicit scene replacement',
-						actual: 'Removes ' + deleted.length + ' authored items before building the replacement.'
+						actual:
+							'Removes ' +
+							session.replacement.total +
+							' authored items before building the replacement.'
 					}
 				]
 			: [])

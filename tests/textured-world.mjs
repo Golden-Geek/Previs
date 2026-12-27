@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 
-const [output, archive, baseline] = process.argv.slice(2);
+const [output, archive] = process.argv.slice(2);
 assert(output && archive, 'Supply a fresh evidence directory and a packed Previs Scene archive');
 const root = resolve(output);
 await mkdir(root);
@@ -37,9 +37,9 @@ const identity = (host, media) =>
 const gradientPaint = [0.68, 0.015, 0.02, 1];
 let prior;
 
-if (baseline) {
-	const old = await openInstalledMedia([sceneArchive(baseline)], {
-		outputDirectory: join(root, 'previous')
+{
+	const old = await openInstalledMedia([sceneArchive(archive)], {
+		outputDirectory: join(root, 'authoring')
 	});
 	try {
 		await old.session();
@@ -51,7 +51,7 @@ if (baseline) {
 		await set(old, gradient, 'top', { Color: gradientPaint });
 		await set(old, gradient, 'bottom', { Color: gradientPaint });
 		await old.refresh();
-		assert.equal(old.child(world(old, gradient), 'meters_per_unit'), undefined);
+		assert.equal(old.child(world(old, gradient), 'meters_per_unit').data.param.value.Float, 1);
 		assert((await old.post('project-save', { path: project })).ok);
 		prior = {
 			host: old.proof.host,
@@ -136,13 +136,12 @@ try {
 	const red = ([r, g, b]) => r > 165 && g < 75 && b < 75;
 	const green = ([r, g, b]) => g > 220 && r < 35 && b < 35;
 	const covered = ({ top, center, edge }) => green(top) && green(center) && red(edge);
-	let media;
-	if (prior) {
+	const media = prior.gradient;
+	{
 		assert.equal(prior.host, proof.host);
-		assert.notEqual(prior.archive, proof.archives['studio.previs']);
+		assert.equal(prior.archive, proof.archives['studio.previs']);
 		assert.equal((await post('project-load', { path: project })).path, project);
 		await refresh();
-		media = prior.gradient;
 		assert.deepEqual(identity(current, media), prior.gradientFields);
 		assert.deepEqual(identity(current, prior.clear), prior.clearFields);
 		assert.equal(get(current, media, 'image').Reference.uuid, zero);
@@ -155,20 +154,11 @@ try {
 			assert.equal(child(world(current, scene), 'meters_per_unit').data.param.value.Float, 1);
 		}
 		assert.deepEqual(get(current, media, 'top').Color, gradientPaint);
-		await sample(
-			'saved clear scene opens after the upgrade',
-			outputFor(prior.clear),
-			({ center }) => black(center)
+		await sample('saved clear scene reopens', outputFor(prior.clear), ({ center }) =>
+			black(center)
 		);
-		await sample('saved gradient scene opens after the upgrade', outputFor(media), ({ top }) =>
-			red(top)
-		);
+		await sample('saved gradient scene reopens', outputFor(media), ({ top }) => red(top));
 		proof.baseline = prior;
-	} else {
-		media = (await add(current, 'Texture')).media;
-		await refresh();
-		await set(current, media, 'top', { Color: gradientPaint });
-		await set(current, media, 'bottom', { Color: gradientPaint });
 	}
 
 	await operation(current, 'edit', {

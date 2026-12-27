@@ -58,6 +58,14 @@ function capturedKey(reader: CaptureReader, row: Handle, name = 'key') {
 	return field?.value.kind === 'str' ? field.value.value : undefined;
 }
 
+function sameAddress(a: Address, b: Address) {
+	return a.handle === b.handle && a.fields.join('/') === b.fields.join('/');
+}
+
+function entityPlacement(place: Address) {
+	return !place.fields.length || place.fields.join('/') === 'entities';
+}
+
 function sameValue(a: CaptureValue | undefined, b: CaptureValue | undefined) {
 	if (a === undefined || b === undefined || a.kind !== b.kind) return false;
 	if (a.kind === 'reference' && b.kind === 'reference')
@@ -129,7 +137,8 @@ export function rebuildDiff(
 			prior.set(row, old);
 		}
 		for (const [path, rows] of draft.children.get(row) ?? []) {
-			if (row === draft.origin && path === 'outputs') continue;
+			// Spatial descendants are paired independently by their output keys.
+			if (!path || (row === draft.origin && path === 'outputs')) continue;
 			const candidates = reader.rows(current, ...path.split('/'));
 			const before = old ? (baseline?.children.get(old)?.get(path) ?? []) : [];
 			const byKey = new Map(candidates.map((item) => [capturedKey(reader, item), item]));
@@ -173,7 +182,9 @@ export function rebuildDiff(
 		const item = reader.item(current.member);
 		if (
 			item.branch === 'root' ||
-			(item.parent.fields.length && item.parent.fields.join('/') !== place.fields.join('/'))
+			(entityPlacement(place)
+				? !entityPlacement(item.parent)
+				: item.parent.fields.join('/') !== place.fields.join('/'))
 		)
 			throw Error('The recipe changed the kind of retained member ' + next.key);
 		pair(next.member, current.member, old?.member);
@@ -228,7 +239,36 @@ export function rebuildDiff(
 	const activeClips = new Set<Handle>();
 	for (const change of compiled.changes) {
 		if (change.kind === 'create') {
-			if (remap.has(change.handle) || suppressed.has(change.handle)) continue;
+			if (suppressed.has(change.handle)) continue;
+			const current = remap.get(change.handle);
+			if (current) {
+				if (!entityPlacement(change.parent)) continue;
+				const item = reader.item(current);
+				if (item.branch !== 'row') continue;
+				const parent = remapAddress(change.parent);
+				if (sameAddress(item.parent, parent)) continue;
+				const old = prior.get(change.handle);
+				const original = old ? baseline?.created.get(old)?.parent : undefined;
+				const local = !original || !sameAddress(item.parent, remapAddress(original, oldRemap));
+				if (local) {
+					diagnostics.push({
+						code: localId('attachment-override'),
+						severity: 'info',
+						expected: 'Generated attachment',
+						actual: policy.acceptGenerated
+							? 'Replaced the local attachment.'
+							: 'Kept the local attachment.',
+						subjects: [current]
+					});
+					if (!policy.acceptGenerated) continue;
+				}
+				if (suppressed.has(change.parent.handle))
+					throw Error('A generated member needs a parent that was removed locally');
+				emit({ kind: 'move', handle: current, parent });
+				continue;
+			}
+			if (suppressed.has(change.parent.handle))
+				throw Error('A generated member needs a parent that was removed locally');
 			if (change.parent.fields[0] === 'tracks') activeClips.add(change.parent.handle);
 			emit({ ...change, parent: remapAddress(change.parent) });
 		} else if (change.kind === 'set' || change.kind === 'reference') {
@@ -258,9 +298,22 @@ export function rebuildDiff(
 	}
 	const retired = [...live].filter(([slot]) => !draft.outputs.has(slot));
 	if (policy.removeRetired) {
+		const removed = new Set(retired.map(([, { member }]) => member));
+		const moved = new Map(
+			changes.flatMap((change) =>
+				change.kind === 'move' ? [[change.handle, change.parent] as const] : []
+			)
+		);
+		for (const item of snapshot.items) {
+			if (item.branch !== 'row' || removed.has(item.handle)) continue;
+			const parent = moved.get(item.handle) ?? item.parent;
+			if (!parent.fields.length && removed.has(parent.handle))
+				throw Error('Move the remaining children before removing their retired recipe parent.');
+		}
 		for (const [, { receipt, member }] of retired) {
 			emit({ kind: 'delete', handle: receipt });
-			emit({ kind: 'delete', handle: member });
+			const parent = reader.parentRow(member);
+			if (!parent || !removed.has(parent)) emit({ kind: 'delete', handle: member });
 		}
 	} else if (retired.length) {
 		diagnostics.push({

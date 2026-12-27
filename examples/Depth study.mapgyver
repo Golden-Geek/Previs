@@ -2,7 +2,7 @@
   "application_id": "mapgyver",
   "version": "1.0",
   "root": {
-    "uuid": "c88dcb28-3de7-4fa8-a7e1-188dae758328",
+    "uuid": "09c86542-b3b6-4c22-a21c-8dbd240f428d",
     "type": "folder",
     "meta": {
       "decl_id": "root",
@@ -17,7 +17,7 @@
     },
     "children": [
       {
-        "uuid": "60e3d716-71f2-45ed-9a5b-4936792c8f71",
+        "uuid": "2c2854d4-d3f6-4d9b-ae58-9f8bcaf50b67",
         "type": "dashboard",
         "meta": {
           "user_permissions": {
@@ -30,11 +30,11 @@
         }
       },
       {
-        "uuid": "12e24ef1-071f-4bee-8edd-561d4c4cd471",
+        "uuid": "bf485d2b-487f-4d2d-b615-ee23f0b68ed4",
         "type": "mapgyver.media.manager",
         "children": [
           {
-            "uuid": "1c213a12-b03b-400a-a39c-82a38f53d1fb",
+            "uuid": "b264de9b-30e0-4f96-98a5-87888f77e9cf",
             "type": "mapgyver.media",
             "user_role": "itemRoot",
             "meta": {
@@ -44,14 +44,14 @@
             },
             "children": [
               {
-                "uuid": "5dd1dd51-cb04-4005-9b7a-b0669cc9502f",
+                "uuid": "432c663c-2984-473a-9c1e-76e4ec8b0dac",
                 "type": "mapgyver.media.channels",
                 "meta": {
                   "decl_id": "channels"
                 },
                 "children": [
                   {
-                    "uuid": "dccf4b6f-dc08-40ad-9e47-714680d09807",
+                    "uuid": "c40e2abf-074b-452c-9a9c-a2f816f0cae3",
                     "type": "mapgyver.media.channel",
                     "meta": {
                       "decl_id": "view/depth",
@@ -60,14 +60,14 @@
                     },
                     "children": [
                       {
-                        "uuid": "0fd4439d-451f-499a-a0a9-f86318c32a86",
+                        "uuid": "38741c0b-42a7-4867-bfea-09fb1779a107",
                         "type": "folder",
                         "meta": {
                           "decl_id": "parameters"
                         },
                         "children": [
                           {
-                            "uuid": "ea969316-b899-40a3-8712-a344990cfc52",
+                            "uuid": "dce47c52-05e9-4e98-a909-c7aa2f104ecc",
                             "type": "enum",
                             "meta": {
                               "decl_id": "parameters/source_kind"
@@ -86,7 +86,7 @@
                     ]
                   },
                   {
-                    "uuid": "e32a8ad4-07d8-4df5-8932-8b00846cd982",
+                    "uuid": "7523eee2-2146-4ff2-9327-4bd4536da25e",
                     "type": "mapgyver.media.channel",
                     "meta": {
                       "decl_id": "view/color",
@@ -95,14 +95,14 @@
                     },
                     "children": [
                       {
-                        "uuid": "322cbfb0-fdb6-43fe-81a7-ade2cc15f48b",
+                        "uuid": "aec740c9-f1bb-4237-970d-35d81260d9f7",
                         "type": "folder",
                         "meta": {
                           "decl_id": "parameters"
                         },
                         "children": [
                           {
-                            "uuid": "db3745b2-7e1a-4dac-96c5-68eba29035a3",
+                            "uuid": "b68aa373-f19b-42bf-a955-59e0a6281e59",
                             "type": "enum",
                             "meta": {
                               "decl_id": "parameters/source_kind"
@@ -123,7 +123,7 @@
                 ]
               },
               {
-                "uuid": "89c210a7-1608-4b12-8e13-29ce9397b45b",
+                "uuid": "c5195539-5c78-4c0b-a4b4-19a86931847e",
                 "type": "golden.timeline.sequence",
                 "user_role": "itemRoot",
                 "meta": {
@@ -142,7 +142,7 @@
                 "data": {
                   "binding": {
                     "clip": {
-                      "fingerprint": "d081df6359e345b28d083f6a5d5e7aadb204bc157175dc4f2f963b68ce19749e",
+                      "fingerprint": "59cda50e8f2dbac1a87fb680ef07e364fd7115ec167a2eb537054466c77d71e4",
                       "id": "studio.previs:scene-clip",
                       "schema": 1
                     },
@@ -162,7 +162,7 @@
                 },
                 "children": [
                   {
-                    "uuid": "0dadcc40-88fd-4f5c-ae6c-cc02e358022b",
+                    "uuid": "a867ffe9-8e97-4ef8-b14a-5d2bbb93e3ce",
                     "type": "float",
                     "meta": {
                       "decl_id": "duration_ms"
@@ -176,14 +176,14 @@
                 ]
               },
               {
-                "uuid": "e213d6db-6e53-413a-a5be-3222f4af7f3c",
+                "uuid": "d5f257a9-84a1-48db-a207-3000cbffa7ff",
                 "type": "folder",
                 "meta": {
                   "decl_id": "parameters"
                 },
                 "children": [
                   {
-                    "uuid": "ce30f734-0097-43d4-9973-718ed054777d",
+                    "uuid": "876b84cb-ef07-4ff1-ac93-503b9eab2284",
                     "type": "vec2",
                     "meta": {
                       "decl_id": "parameters/resolution",
@@ -199,7 +199,7 @@
                     }
                   },
                   {
-                    "uuid": "4b1f088f-9e2a-49de-b588-f1bcad2274e2",
+                    "uuid": "c5b49d50-3c9c-4d42-b7e1-0db4ad7f3238",
                     "type": "folder",
                     "meta": {
                       "decl_id": "extension_settings",
@@ -208,15 +208,15 @@
                     },
                     "data": {
                       "authored_type": {
-                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                        "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                         "id": "studio.previs:scene-settings",
-                        "schema": 1
+                        "schema": 2
                       },
                       "schema_owned": true
                     },
                     "children": [
                       {
-                        "uuid": "2d903567-1dc0-4272-b019-a7a3dd5359d6",
+                        "uuid": "783f6753-2204-41aa-8ab2-2af4f3d92a60",
                         "type": "int",
                         "meta": {
                           "decl_id": "seed",
@@ -225,7 +225,7 @@
                         }
                       },
                       {
-                        "uuid": "320285c5-c607-48cd-989c-347cb0253d53",
+                        "uuid": "ee3ba7d1-61e9-4e76-aa1d-cb9cdfb65c36",
                         "type": "float",
                         "meta": {
                           "decl_id": "duration_s",
@@ -242,7 +242,7 @@
                         }
                       },
                       {
-                        "uuid": "0e1bc657-b586-4868-9828-76f4bb4ed1f9",
+                        "uuid": "6cb5ad50-5d32-4679-922b-00ab067bbca9",
                         "type": "float",
                         "meta": {
                           "decl_id": "fps",
@@ -259,7 +259,7 @@
                         }
                       },
                       {
-                        "uuid": "d2396b94-3c6e-4098-8bbe-17844bb4af64",
+                        "uuid": "9de4267e-47fb-4107-a401-b577e3575454",
                         "type": "folder",
                         "meta": {
                           "decl_id": "world",
@@ -271,7 +271,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "c8e69baa-f571-47de-bf63-8291c4f41cb8",
+                            "uuid": "0cca01df-17f1-4532-9c92-3be0c0e7dbef",
                             "type": "folder",
                             "meta": {
                               "decl_id": "ground",
@@ -283,7 +283,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "bcbfd677-9134-43ad-af07-f11a1fd2fd47",
+                                "uuid": "92dc0d0c-6e23-48d5-b4a8-251661ff7a9f",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "enabled",
@@ -292,7 +292,7 @@
                                 }
                               },
                               {
-                                "uuid": "aa63f97e-6f2a-4e0c-b220-9cbe6091bebd",
+                                "uuid": "2a5cf265-8608-43ff-a93a-d01a60b45c54",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "height",
@@ -301,7 +301,7 @@
                                 }
                               },
                               {
-                                "uuid": "b7310058-38d9-4ba0-b792-d22f013ffedb",
+                                "uuid": "f7783038-cfdf-471c-a956-95226fe1a798",
                                 "type": "color",
                                 "meta": {
                                   "short_name": "groundColor",
@@ -329,7 +329,7 @@
                             ]
                           },
                           {
-                            "uuid": "6a5a5550-5631-4fa3-a6a1-a618016145e9",
+                            "uuid": "e9d9b7e6-3fe4-4446-8e38-9ec067ffd986",
                             "type": "folder",
                             "meta": {
                               "decl_id": "grid",
@@ -341,7 +341,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "3eba2096-a0d0-40cb-a117-b3b93a9afb66",
+                                "uuid": "28bcf3ee-f277-4ccf-be27-0089b428c538",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "enabled",
@@ -350,7 +350,7 @@
                                 }
                               },
                               {
-                                "uuid": "d367588b-397e-43e8-933e-471ef1159312",
+                                "uuid": "52198e2c-f286-4b20-a4ef-0504de1b7a8b",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "spacing",
@@ -369,7 +369,7 @@
                             ]
                           },
                           {
-                            "uuid": "c3803bb4-91a9-40ec-a8fd-e20e172f4bea",
+                            "uuid": "5ce65d89-892d-46f4-9682-2895340f9a55",
                             "type": "folder",
                             "meta": {
                               "decl_id": "background",
@@ -381,7 +381,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "0375426c-324c-4468-8c66-1d5e4c0b09cf",
+                                "uuid": "ccfba550-9274-4dcf-b736-2ceeb7a08455",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "enabled",
@@ -398,7 +398,7 @@
                                 }
                               },
                               {
-                                "uuid": "eab7dac9-5add-465d-8cb2-5ce21471ce0b",
+                                "uuid": "7db591f1-0380-401c-a5af-d4c1ce07a3d8",
                                 "type": "enum",
                                 "meta": {
                                   "decl_id": "kind",
@@ -441,7 +441,7 @@
                                 }
                               },
                               {
-                                "uuid": "48e058c5-8acb-4773-9c30-504ddd5d79de",
+                                "uuid": "d11e1d04-db4a-4275-921f-34af9f2e8096",
                                 "type": "color",
                                 "meta": {
                                   "decl_id": "top",
@@ -468,7 +468,7 @@
                                 }
                               },
                               {
-                                "uuid": "a50fcf1e-8ef9-4f0a-b05b-05a8bf30feb6",
+                                "uuid": "ecc6c022-4650-463b-aae2-a2d46c466da5",
                                 "type": "color",
                                 "meta": {
                                   "decl_id": "bottom",
@@ -495,7 +495,7 @@
                                 }
                               },
                               {
-                                "uuid": "6e0030ce-5d16-416f-beda-a1a53b45b683",
+                                "uuid": "eb5c2941-1806-4152-be2f-3a36b025eb58",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "resource",
@@ -504,7 +504,7 @@
                                 }
                               },
                               {
-                                "uuid": "6a401752-d8cd-4853-b5d0-9f3c93501369",
+                                "uuid": "23d040b1-4307-4afa-ab0e-188e8454c2aa",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "image",
@@ -529,7 +529,7 @@
                             ]
                           },
                           {
-                            "uuid": "5a576b15-a9b9-4c21-be33-f59dfbfa3aed",
+                            "uuid": "760d5825-381f-41bf-8c03-3df82bbe2ef5",
                             "type": "folder",
                             "meta": {
                               "decl_id": "fog",
@@ -541,7 +541,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "978f2b40-1ed8-4c9c-b78e-c8767259cb1e",
+                                "uuid": "807c3eb9-3a66-4c75-acd3-007f83de1f5d",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "enabled",
@@ -550,7 +550,7 @@
                                 }
                               },
                               {
-                                "uuid": "c49e3b03-cdd0-41fb-a624-11b0e8eb7c2b",
+                                "uuid": "5cb70d83-7a88-4267-8f54-fe4129e7fed7",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "density",
@@ -559,7 +559,7 @@
                                 }
                               },
                               {
-                                "uuid": "92e6903e-2dfd-4ffa-830d-6bde731c149d",
+                                "uuid": "f4ba73c2-6e8f-491a-a2b5-b7b30980192d",
                                 "type": "color",
                                 "meta": {
                                   "short_name": "fogColor",
@@ -587,7 +587,7 @@
                             ]
                           },
                           {
-                            "uuid": "e64b690c-147a-444b-a1e7-f170e294e03e",
+                            "uuid": "b49d6e96-38e8-4c6c-b7b6-887143894103",
                             "type": "folder",
                             "meta": {
                               "decl_id": "lighting",
@@ -599,7 +599,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "4bc40aaf-ab73-4ea0-ac55-16cf5490d648",
+                                "uuid": "49ea38b6-c3e6-4826-adeb-83d12fa1e2ff",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "enabled",
@@ -616,7 +616,7 @@
                                 }
                               },
                               {
-                                "uuid": "fc3240a2-19d1-410b-832f-9837f1005792",
+                                "uuid": "502c91ce-3936-4b6a-9720-94aa07b49884",
                                 "type": "color",
                                 "meta": {
                                   "decl_id": "ambient",
@@ -625,7 +625,7 @@
                                 }
                               },
                               {
-                                "uuid": "e3c0002c-7c3d-4915-8a6a-69e406b85d90",
+                                "uuid": "fb9fa71b-f265-4e69-b5cc-b59281952c71",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "intensity",
@@ -644,7 +644,7 @@
                             ]
                           },
                           {
-                            "uuid": "f5d669e8-c0a3-4423-b65b-f724a2800f9b",
+                            "uuid": "0ab8cc2f-7673-4a56-947c-c7461bbb9627",
                             "type": "bool",
                             "meta": {
                               "decl_id": "horizon",
@@ -653,7 +653,7 @@
                             }
                           },
                           {
-                            "uuid": "dfdf8c03-7c26-443d-ae98-d158abd900d0",
+                            "uuid": "28ce1054-466c-4bf0-a386-8232b6343194",
                             "type": "bool",
                             "meta": {
                               "decl_id": "shadows",
@@ -662,7 +662,7 @@
                             }
                           },
                           {
-                            "uuid": "49efbb3f-38d2-49f9-ab87-af6e9ef4040e",
+                            "uuid": "18e6459b-224a-4bd7-b451-69b13fa84e68",
                             "type": "vec3",
                             "meta": {
                               "decl_id": "gravity_direction",
@@ -687,7 +687,7 @@
                             }
                           },
                           {
-                            "uuid": "60eb9486-e919-4247-ba0c-5bcd7f9688b0",
+                            "uuid": "0b409eff-4ba5-43b3-92ac-bc11efe4a636",
                             "type": "float",
                             "meta": {
                               "decl_id": "meters_per_unit",
@@ -715,7 +715,7 @@
                         ]
                       },
                       {
-                        "uuid": "fad23256-df73-43f8-8c18-23ffa903f7d8",
+                        "uuid": "a0b374a2-03fa-4a22-af7a-eccc7ee63709",
                         "type": "folder",
                         "meta": {
                           "decl_id": "camera",
@@ -727,7 +727,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "38cb5304-b5ca-4c35-a0bf-14a9ae578039",
+                            "uuid": "72e7e361-ba6c-4964-b1dc-4350f13d4816",
                             "type": "vec3",
                             "meta": {
                               "decl_id": "eye",
@@ -752,7 +752,7 @@
                             }
                           },
                           {
-                            "uuid": "6d267b6a-baf7-4400-9af7-de0cd1b1bd7d",
+                            "uuid": "cab4058e-7e0d-4374-bb6d-1deadf363b44",
                             "type": "vec3",
                             "meta": {
                               "decl_id": "target",
@@ -770,7 +770,7 @@
                             }
                           },
                           {
-                            "uuid": "8d93805e-80af-4875-a2f9-68be8b28def2",
+                            "uuid": "8f2877b3-5954-411b-b847-e74acc686657",
                             "type": "float",
                             "meta": {
                               "decl_id": "fov",
@@ -787,7 +787,7 @@
                             }
                           },
                           {
-                            "uuid": "ffbaf326-2062-40f8-a6b4-255a3b9104ec",
+                            "uuid": "550bd63f-8c44-49ae-b01f-8676bfa17e58",
                             "type": "reference",
                             "meta": {
                               "decl_id": "eye_parent",
@@ -796,7 +796,7 @@
                             }
                           },
                           {
-                            "uuid": "85408683-199d-45d6-aad0-29621908b9f9",
+                            "uuid": "9d6a14b8-f07b-4414-9dcb-ae2700012ef4",
                             "type": "reference",
                             "meta": {
                               "decl_id": "target_parent",
@@ -805,7 +805,7 @@
                             }
                           },
                           {
-                            "uuid": "23f2e660-1d8f-4acb-a4d2-aaa2d4a270d5",
+                            "uuid": "cdd6a959-0168-485d-9e53-8e913707e821",
                             "type": "bool",
                             "meta": {
                               "decl_id": "target_bounds",
@@ -814,7 +814,7 @@
                             }
                           },
                           {
-                            "uuid": "134af737-335d-4fdc-a9d0-11da933f1b21",
+                            "uuid": "8d9f4d3b-5f9c-4935-9278-b61b57ef11db",
                             "type": "float",
                             "meta": {
                               "decl_id": "safe_margin",
@@ -840,7 +840,7 @@
                             }
                           },
                           {
-                            "uuid": "086cf1a8-e1d8-4a27-9cc0-82d03b620876",
+                            "uuid": "f1e0077c-99a4-494d-b0d6-a65fb9db6bbe",
                             "type": "vec2",
                             "meta": {
                               "decl_id": "screen_offset",
@@ -860,7 +860,7 @@
                             }
                           },
                           {
-                            "uuid": "e5da056b-0068-470b-a351-44f28259d96a",
+                            "uuid": "f54fc893-7e3e-471f-8916-41940de7b626",
                             "type": "float",
                             "meta": {
                               "decl_id": "focus_m",
@@ -886,7 +886,7 @@
                             }
                           },
                           {
-                            "uuid": "e6bfe805-6315-4c95-9a47-8149ef5193d1",
+                            "uuid": "bbeb04ea-2237-476b-a1e0-dfa63be0c158",
                             "type": "bool",
                             "meta": {
                               "decl_id": "optics_enabled",
@@ -895,7 +895,7 @@
                             }
                           },
                           {
-                            "uuid": "6676b552-068b-41b9-98f3-8bc69adb26ac",
+                            "uuid": "70d8d478-6da7-41e2-a358-95da38424ed4",
                             "type": "float",
                             "meta": {
                               "decl_id": "optics_amount",
@@ -923,7 +923,7 @@
                         ]
                       },
                       {
-                        "uuid": "bf421d71-0eb2-4a13-b34a-baba703ba78b",
+                        "uuid": "7b497b6b-e259-4f5e-a9f0-dac1906d2f7d",
                         "type": "folder",
                         "meta": {
                           "decl_id": "entities",
@@ -932,15 +932,15 @@
                         },
                         "data": {
                           "authored_rows": {
-                            "folder_depth": 6,
                             "max": 128,
                             "min": 0,
                             "role": "collection",
+                            "row_depth": 32,
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "entities"
@@ -951,7 +951,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f",
+                            "uuid": "02d8f40d-8f16-4d6f-9b44-856717f3c237",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -969,12 +969,13 @@
                             },
                             "data": {
                               "authored_rows": {
+                                "can_parent_rows": true,
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "entities"
@@ -985,7 +986,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "2ba2bb05-5c57-4ad0-a4ff-e9e188c14062",
+                                "uuid": "d0ba2e3a-2e31-4d5e-9aa1-bf2fb03f8673",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -994,16 +995,7 @@
                                 }
                               },
                               {
-                                "uuid": "b4aff485-fc10-4b97-a28f-df7bdb6e9632",
-                                "type": "reference",
-                                "meta": {
-                                  "decl_id": "parent",
-                                  "short_name": "parent",
-                                  "label": "Parent"
-                                }
-                              },
-                              {
-                                "uuid": "ec539fe5-85b4-4501-ac7b-36b15e0e2944",
+                                "uuid": "bf1072d6-746c-4946-8d32-c94fa76eb759",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "position",
@@ -1012,7 +1004,7 @@
                                 }
                               },
                               {
-                                "uuid": "c9d85418-a10f-4f92-9bfb-2c83a8701d3d",
+                                "uuid": "e6b77f1b-241e-4494-ab12-13d4b8c96e4c",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "rotation",
@@ -1021,7 +1013,7 @@
                                 }
                               },
                               {
-                                "uuid": "f8104e05-40dd-45fc-9b09-1f00c076e77c",
+                                "uuid": "656f55ec-e358-4707-912e-240ed753687a",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "pivot",
@@ -1030,7 +1022,7 @@
                                 }
                               },
                               {
-                                "uuid": "9f0171d3-2f5c-4b06-b372-8c449e96191a",
+                                "uuid": "0a7555b2-c05e-446a-9b72-dab9623c313e",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "scale",
@@ -1047,7 +1039,7 @@
                                 }
                               },
                               {
-                                "uuid": "6932434e-dd26-4ac2-abe6-b501c9845822",
+                                "uuid": "0a38e64e-869f-45c2-abd6-6013ce07fde6",
                                 "type": "folder",
                                 "meta": {
                                   "decl_id": "draw",
@@ -1059,7 +1051,7 @@
                                 },
                                 "children": [
                                   {
-                                    "uuid": "2f56a168-cf6c-478e-8ed9-bf11dd6f042b",
+                                    "uuid": "a1547771-8bf2-499d-b97a-b3a83c84a428",
                                     "type": "bool",
                                     "meta": {
                                       "decl_id": "enabled",
@@ -1068,7 +1060,7 @@
                                     }
                                   },
                                   {
-                                    "uuid": "b576ccc3-628a-47f8-8d85-9fe867ec4e73",
+                                    "uuid": "2c456f7f-7d22-4eb9-9582-36a37fa857f3",
                                     "type": "vec3",
                                     "meta": {
                                       "decl_id": "center",
@@ -1077,7 +1069,7 @@
                                     }
                                   },
                                   {
-                                    "uuid": "1544d0e5-ccc8-4458-bd52-b837deb8a654",
+                                    "uuid": "4a531e4f-283c-43bd-92ee-034173d2be67",
                                     "type": "vec3",
                                     "meta": {
                                       "decl_id": "size",
@@ -1102,7 +1094,7 @@
                                     }
                                   },
                                   {
-                                    "uuid": "b682953d-3f47-4a78-b749-dce614063b33",
+                                    "uuid": "98a2b820-477c-42e9-b55c-691bd208d623",
                                     "type": "color",
                                     "meta": {
                                       "label": "Color"
@@ -1129,7 +1121,7 @@
                                 ]
                               },
                               {
-                                "uuid": "037a6402-5229-4549-91f6-55222fc4f912",
+                                "uuid": "f53016ad-ee23-40b9-971d-5f5eceacf619",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "origin",
@@ -1138,7 +1130,7 @@
                                 }
                               },
                               {
-                                "uuid": "bf1b00dd-ef22-4141-8904-3aa12d0ed6d5",
+                                "uuid": "5457717d-fba3-407e-8b80-b57330d5a8c6",
                                 "type": "folder",
                                 "meta": {
                                   "decl_id": "overrides",
@@ -1152,9 +1144,9 @@
                                     "role": "collection",
                                     "scope": {
                                       "owner": {
-                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                         "id": "studio.previs:scene-settings",
-                                        "schema": 1
+                                        "schema": 2
                                       },
                                       "path": [
                                         "entities",
@@ -1166,773 +1158,701 @@
                                 }
                               },
                               {
-                                "uuid": "ed552ead-d4a2-4e42-901e-50403583d797",
+                                "uuid": "2e11bfe5-cc5e-471e-a02e-30406cfbe0f8",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "socket_frame",
                                   "short_name": "socketFrame",
                                   "label": "Socket frame"
                                 }
-                              }
-                            ]
-                          },
-                          {
-                            "uuid": "c30f4b38-6af0-40d9-9612-576efa2f84a0",
-                            "type": "folder",
-                            "user_role": "itemRoot",
-                            "meta": {
-                              "decl_id": "nearSphere",
-                              "short_name": "nearSphere",
-                              "can_be_disabled": true,
-                              "label": "Near sphere",
-                              "user_permissions": {
-                                "can_edit_name": true,
-                                "can_remove_and_duplicate": true,
-                                "can_edit_constraints": true,
-                                "can_edit_tags": true,
-                                "can_edit_color": true
-                              }
-                            },
-                            "data": {
-                              "authored_rows": {
-                                "role": "row",
-                                "scope": {
-                                  "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
-                                    "id": "studio.previs:scene-settings",
-                                    "schema": 1
-                                  },
-                                  "path": [
-                                    "entities"
-                                  ]
-                                }
-                              },
-                              "schema_owned": true
-                            },
-                            "children": [
-                              {
-                                "uuid": "6d7be387-beab-4edb-a8ea-c84b8c02c6c9",
-                                "type": "str",
-                                "meta": {
-                                  "decl_id": "key",
-                                  "short_name": "logicalKey",
-                                  "label": "Logical key"
-                                }
                               },
                               {
-                                "uuid": "eb95e4d9-cef6-41d9-8e1e-8843898cb6c6",
-                                "type": "reference",
+                                "uuid": "5c036ccb-e044-44db-b6a4-e750e240a264",
+                                "type": "folder",
+                                "user_role": "itemRoot",
                                 "meta": {
-                                  "decl_id": "parent",
-                                  "short_name": "parent",
-                                  "label": "Parent"
-                                },
-                                "data": {
-                                  "value": {
-                                    "Reference": {
-                                      "cached_name": "Depth study",
-                                      "relative_path_from_root": [
-                                        "mapgyver_media_manager",
-                                        "previsScene",
-                                        "parameters",
-                                        "extension_settings",
-                                        "entities",
-                                        "depthStudy"
-                                      ],
-                                      "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f"
-                                    }
+                                  "decl_id": "nearSphere",
+                                  "short_name": "nearSphere",
+                                  "can_be_disabled": true,
+                                  "label": "Near sphere",
+                                  "user_permissions": {
+                                    "can_edit_name": true,
+                                    "can_remove_and_duplicate": true,
+                                    "can_edit_constraints": true,
+                                    "can_edit_tags": true,
+                                    "can_edit_color": true
                                   }
-                                }
-                              },
-                              {
-                                "uuid": "30a3fdd9-b367-4904-ad0c-aca6e02a4bbc",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "position",
-                                  "short_name": "position",
-                                  "label": "Position"
                                 },
                                 "data": {
-                                  "value": {
-                                    "Vec3": [
-                                      0.0,
-                                      1.0,
-                                      -0.7
+                                  "authored_rows": {
+                                    "can_parent_rows": true,
+                                    "role": "row",
+                                    "scope": {
+                                      "owner": {
+                                        "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
+                                        "id": "studio.previs:scene-settings",
+                                        "schema": 2
+                                      },
+                                      "path": [
+                                        "entities"
+                                      ]
+                                    }
+                                  },
+                                  "schema_owned": true
+                                },
+                                "children": [
+                                  {
+                                    "uuid": "f60f2849-e9ca-48e8-a4c2-45f6ab2a6c83",
+                                    "type": "str",
+                                    "meta": {
+                                      "decl_id": "key",
+                                      "short_name": "logicalKey",
+                                      "label": "Logical key"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "beaa19c7-7392-4b10-9bba-c9ffedca9c8d",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "position",
+                                      "short_name": "position",
+                                      "label": "Position"
+                                    },
+                                    "data": {
+                                      "value": {
+                                        "Vec3": [
+                                          0.0,
+                                          1.0,
+                                          -0.7
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "2e25b708-885c-4c2b-a69a-aee4d18a20e2",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "rotation",
+                                      "short_name": "rotation",
+                                      "label": "Rotation"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "be573c10-0ae8-4fb6-8005-5c344ee78dbe",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "pivot",
+                                      "short_name": "pivot",
+                                      "label": "Pivot"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "9de82f9e-d65d-484a-922b-a63c25aebd5c",
+                                    "type": "float",
+                                    "meta": {
+                                      "decl_id": "scale",
+                                      "short_name": "uniformScale",
+                                      "label": "Uniform scale"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Float": 1.0
+                                      },
+                                      "value": {
+                                        "Float": 1.0
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "65fa2dc2-dd91-4307-a171-5ba9d37147a5",
+                                    "type": "folder",
+                                    "meta": {
+                                      "decl_id": "draw",
+                                      "short_name": "inlineSurface",
+                                      "label": "Inline surface"
+                                    },
+                                    "data": {
+                                      "schema_owned": true
+                                    },
+                                    "children": [
+                                      {
+                                        "uuid": "4d8d9dff-6698-42d4-8568-3d0b269bee16",
+                                        "type": "bool",
+                                        "meta": {
+                                          "decl_id": "enabled",
+                                          "short_name": "drawSurface",
+                                          "label": "Draw surface"
+                                        }
+                                      },
+                                      {
+                                        "uuid": "97e12927-3873-4f35-8a0b-3ab421b69e1e",
+                                        "type": "vec3",
+                                        "meta": {
+                                          "decl_id": "center",
+                                          "short_name": "boundsCenter",
+                                          "label": "Bounds center"
+                                        }
+                                      },
+                                      {
+                                        "uuid": "500ea8c6-6f0f-413e-9016-57f0d2ce8ed6",
+                                        "type": "vec3",
+                                        "meta": {
+                                          "decl_id": "size",
+                                          "short_name": "boundsSize",
+                                          "label": "Bounds size"
+                                        },
+                                        "data": {
+                                          "default_value": {
+                                            "Vec3": [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                            ]
+                                          },
+                                          "value": {
+                                            "Vec3": [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "uuid": "db11593d-82cb-41f1-a5ce-832795295644",
+                                        "type": "color",
+                                        "meta": {
+                                          "label": "Color"
+                                        },
+                                        "data": {
+                                          "default_value": {
+                                            "Color": [
+                                              0.75,
+                                              0.53,
+                                              0.27,
+                                              1.0
+                                            ]
+                                          },
+                                          "value": {
+                                            "Color": [
+                                              0.75,
+                                              0.53,
+                                              0.27,
+                                              1.0
+                                            ]
+                                          }
+                                        }
+                                      }
                                     ]
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "57daaa5b-3891-4616-a1f0-4530ebe4bdac",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "rotation",
-                                  "short_name": "rotation",
-                                  "label": "Rotation"
-                                }
-                              },
-                              {
-                                "uuid": "3c9f6601-2dfa-4d4d-84a1-bba5a7320501",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "pivot",
-                                  "short_name": "pivot",
-                                  "label": "Pivot"
-                                }
-                              },
-                              {
-                                "uuid": "cf7e4927-b7c7-430e-9975-e1ccb88c7164",
-                                "type": "float",
-                                "meta": {
-                                  "decl_id": "scale",
-                                  "short_name": "uniformScale",
-                                  "label": "Uniform scale"
-                                },
-                                "data": {
-                                  "default_value": {
-                                    "Float": 1.0
                                   },
-                                  "value": {
-                                    "Float": 1.0
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "61375c07-e153-4daf-9923-cbb53a5259bb",
-                                "type": "folder",
-                                "meta": {
-                                  "decl_id": "draw",
-                                  "short_name": "inlineSurface",
-                                  "label": "Inline surface"
-                                },
-                                "data": {
-                                  "schema_owned": true
-                                },
-                                "children": [
                                   {
-                                    "uuid": "980286e5-0046-464c-b588-b9843ff0eea3",
+                                    "uuid": "056c0f20-e754-4a54-a641-d6c91c5fa597",
+                                    "type": "reference",
+                                    "meta": {
+                                      "decl_id": "origin",
+                                      "short_name": "recipeOrigin",
+                                      "label": "Recipe origin"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "0d82e18e-f0a6-4885-8d2f-3f7cef0ece91",
+                                    "type": "folder",
+                                    "meta": {
+                                      "decl_id": "overrides",
+                                      "short_name": "overrides",
+                                      "label": "Overrides"
+                                    },
+                                    "data": {
+                                      "authored_rows": {
+                                        "max": 8,
+                                        "min": 0,
+                                        "role": "collection",
+                                        "scope": {
+                                          "owner": {
+                                            "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
+                                            "id": "studio.previs:scene-settings",
+                                            "schema": 2
+                                          },
+                                          "path": [
+                                            "entities",
+                                            "overrides"
+                                          ]
+                                        }
+                                      },
+                                      "schema_owned": true
+                                    }
+                                  },
+                                  {
+                                    "uuid": "6a3df815-ec40-452d-b917-47af0ca2805b",
                                     "type": "bool",
                                     "meta": {
-                                      "decl_id": "enabled",
-                                      "short_name": "drawSurface",
-                                      "label": "Draw surface"
-                                    }
-                                  },
-                                  {
-                                    "uuid": "f743886e-6c73-4a83-ae26-e0fba6d74cb9",
-                                    "type": "vec3",
-                                    "meta": {
-                                      "decl_id": "center",
-                                      "short_name": "boundsCenter",
-                                      "label": "Bounds center"
-                                    }
-                                  },
-                                  {
-                                    "uuid": "8d72c30d-3ea8-4310-a070-278eacf36225",
-                                    "type": "vec3",
-                                    "meta": {
-                                      "decl_id": "size",
-                                      "short_name": "boundsSize",
-                                      "label": "Bounds size"
-                                    },
-                                    "data": {
-                                      "default_value": {
-                                        "Vec3": [
-                                          1.0,
-                                          1.0,
-                                          1.0
-                                        ]
-                                      },
-                                      "value": {
-                                        "Vec3": [
-                                          1.0,
-                                          1.0,
-                                          1.0
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  {
-                                    "uuid": "afff2460-194d-42dc-b112-b36c5f264c06",
-                                    "type": "color",
-                                    "meta": {
-                                      "label": "Color"
-                                    },
-                                    "data": {
-                                      "default_value": {
-                                        "Color": [
-                                          0.75,
-                                          0.53,
-                                          0.27,
-                                          1.0
-                                        ]
-                                      },
-                                      "value": {
-                                        "Color": [
-                                          0.75,
-                                          0.53,
-                                          0.27,
-                                          1.0
-                                        ]
-                                      }
+                                      "decl_id": "socket_frame",
+                                      "short_name": "socketFrame",
+                                      "label": "Socket frame"
                                     }
                                   }
                                 ]
                               },
                               {
-                                "uuid": "caf0c8ee-4ac1-4114-b21a-9f856320a190",
-                                "type": "reference",
-                                "meta": {
-                                  "decl_id": "origin",
-                                  "short_name": "recipeOrigin",
-                                  "label": "Recipe origin"
-                                }
-                              },
-                              {
-                                "uuid": "732ec6e0-3e3e-4823-a03c-a5d7c6c0b4cf",
+                                "uuid": "d5ce7c29-45bf-48f4-b6b8-f9230427f407",
                                 "type": "folder",
+                                "user_role": "itemRoot",
                                 "meta": {
-                                  "decl_id": "overrides",
-                                  "short_name": "overrides",
-                                  "label": "Overrides"
+                                  "decl_id": "middleSphere",
+                                  "short_name": "middleSphere",
+                                  "can_be_disabled": true,
+                                  "label": "Middle sphere",
+                                  "user_permissions": {
+                                    "can_edit_name": true,
+                                    "can_remove_and_duplicate": true,
+                                    "can_edit_constraints": true,
+                                    "can_edit_tags": true,
+                                    "can_edit_color": true
+                                  }
                                 },
                                 "data": {
                                   "authored_rows": {
-                                    "max": 8,
-                                    "min": 0,
-                                    "role": "collection",
+                                    "can_parent_rows": true,
+                                    "role": "row",
                                     "scope": {
                                       "owner": {
-                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                         "id": "studio.previs:scene-settings",
-                                        "schema": 1
+                                        "schema": 2
                                       },
                                       "path": [
-                                        "entities",
-                                        "overrides"
+                                        "entities"
                                       ]
                                     }
                                   },
                                   "schema_owned": true
-                                }
-                              },
-                              {
-                                "uuid": "43692317-7ff6-4f8b-bddc-757f0c773ff1",
-                                "type": "bool",
-                                "meta": {
-                                  "decl_id": "socket_frame",
-                                  "short_name": "socketFrame",
-                                  "label": "Socket frame"
-                                }
-                              }
-                            ]
-                          },
-                          {
-                            "uuid": "9715c0cf-a308-40fd-af9d-5472fedc1d30",
-                            "type": "folder",
-                            "user_role": "itemRoot",
-                            "meta": {
-                              "decl_id": "middleSphere",
-                              "short_name": "middleSphere",
-                              "can_be_disabled": true,
-                              "label": "Middle sphere",
-                              "user_permissions": {
-                                "can_edit_name": true,
-                                "can_remove_and_duplicate": true,
-                                "can_edit_constraints": true,
-                                "can_edit_tags": true,
-                                "can_edit_color": true
-                              }
-                            },
-                            "data": {
-                              "authored_rows": {
-                                "role": "row",
-                                "scope": {
-                                  "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
-                                    "id": "studio.previs:scene-settings",
-                                    "schema": 1
-                                  },
-                                  "path": [
-                                    "entities"
-                                  ]
-                                }
-                              },
-                              "schema_owned": true
-                            },
-                            "children": [
-                              {
-                                "uuid": "ad7f6239-a75b-492a-9352-dcf8439de059",
-                                "type": "str",
-                                "meta": {
-                                  "decl_id": "key",
-                                  "short_name": "logicalKey",
-                                  "label": "Logical key"
-                                }
-                              },
-                              {
-                                "uuid": "8c5494b7-fdb9-432a-9c62-0dd0cbf585c2",
-                                "type": "reference",
-                                "meta": {
-                                  "decl_id": "parent",
-                                  "short_name": "parent",
-                                  "label": "Parent"
                                 },
-                                "data": {
-                                  "value": {
-                                    "Reference": {
-                                      "cached_name": "Depth study",
-                                      "relative_path_from_root": [
-                                        "mapgyver_media_manager",
-                                        "previsScene",
-                                        "parameters",
-                                        "extension_settings",
-                                        "entities",
-                                        "depthStudy"
-                                      ],
-                                      "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f"
+                                "children": [
+                                  {
+                                    "uuid": "8a51a436-f35c-4582-b731-bce1c87f5790",
+                                    "type": "str",
+                                    "meta": {
+                                      "decl_id": "key",
+                                      "short_name": "logicalKey",
+                                      "label": "Logical key"
                                     }
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "3d53efc0-0683-40b9-b5b2-0d465fca0667",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "position",
-                                  "short_name": "position",
-                                  "label": "Position"
-                                },
-                                "data": {
-                                  "value": {
-                                    "Vec3": [
-                                      2.2,
-                                      1.0,
-                                      2.0
+                                  },
+                                  {
+                                    "uuid": "2f646001-18b2-4000-9f66-23ebd10ac29a",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "position",
+                                      "short_name": "position",
+                                      "label": "Position"
+                                    },
+                                    "data": {
+                                      "value": {
+                                        "Vec3": [
+                                          2.2,
+                                          1.0,
+                                          2.0
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "7a1bdbf6-dc21-4083-af11-463577c79b3d",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "rotation",
+                                      "short_name": "rotation",
+                                      "label": "Rotation"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "a9eb176d-28bd-491e-91e6-50a8b99a0f6d",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "pivot",
+                                      "short_name": "pivot",
+                                      "label": "Pivot"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "bcbb68d2-2379-461a-a0ac-558992efad0b",
+                                    "type": "float",
+                                    "meta": {
+                                      "decl_id": "scale",
+                                      "short_name": "uniformScale",
+                                      "label": "Uniform scale"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Float": 1.0
+                                      },
+                                      "value": {
+                                        "Float": 1.0
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "8b25af02-6757-4165-88d3-31e5b9895ce9",
+                                    "type": "folder",
+                                    "meta": {
+                                      "decl_id": "draw",
+                                      "short_name": "inlineSurface",
+                                      "label": "Inline surface"
+                                    },
+                                    "data": {
+                                      "schema_owned": true
+                                    },
+                                    "children": [
+                                      {
+                                        "uuid": "f7a9e739-fd9a-44d5-bfd8-515bfd7b328d",
+                                        "type": "bool",
+                                        "meta": {
+                                          "decl_id": "enabled",
+                                          "short_name": "drawSurface",
+                                          "label": "Draw surface"
+                                        }
+                                      },
+                                      {
+                                        "uuid": "870ba3b7-21ee-470e-9b8b-f3ef32bda9cb",
+                                        "type": "vec3",
+                                        "meta": {
+                                          "decl_id": "center",
+                                          "short_name": "boundsCenter",
+                                          "label": "Bounds center"
+                                        }
+                                      },
+                                      {
+                                        "uuid": "fad7ff94-d86d-44c8-b00b-b84421b2b5fc",
+                                        "type": "vec3",
+                                        "meta": {
+                                          "decl_id": "size",
+                                          "short_name": "boundsSize",
+                                          "label": "Bounds size"
+                                        },
+                                        "data": {
+                                          "default_value": {
+                                            "Vec3": [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                            ]
+                                          },
+                                          "value": {
+                                            "Vec3": [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "uuid": "dffe9ca6-8027-463a-a3b8-7d97eacd4b83",
+                                        "type": "color",
+                                        "meta": {
+                                          "label": "Color"
+                                        },
+                                        "data": {
+                                          "default_value": {
+                                            "Color": [
+                                              0.75,
+                                              0.53,
+                                              0.27,
+                                              1.0
+                                            ]
+                                          },
+                                          "value": {
+                                            "Color": [
+                                              0.75,
+                                              0.53,
+                                              0.27,
+                                              1.0
+                                            ]
+                                          }
+                                        }
+                                      }
                                     ]
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "8d84d5ae-6a78-44b2-8bfa-a7a875be17fd",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "rotation",
-                                  "short_name": "rotation",
-                                  "label": "Rotation"
-                                }
-                              },
-                              {
-                                "uuid": "39d61c04-46f5-42d1-b829-830bb3f8b1b1",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "pivot",
-                                  "short_name": "pivot",
-                                  "label": "Pivot"
-                                }
-                              },
-                              {
-                                "uuid": "a90acbc8-1a7a-4364-aec0-1f97c20add38",
-                                "type": "float",
-                                "meta": {
-                                  "decl_id": "scale",
-                                  "short_name": "uniformScale",
-                                  "label": "Uniform scale"
-                                },
-                                "data": {
-                                  "default_value": {
-                                    "Float": 1.0
                                   },
-                                  "value": {
-                                    "Float": 1.0
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "9c6138b3-12fe-4393-a136-b49279e96d66",
-                                "type": "folder",
-                                "meta": {
-                                  "decl_id": "draw",
-                                  "short_name": "inlineSurface",
-                                  "label": "Inline surface"
-                                },
-                                "data": {
-                                  "schema_owned": true
-                                },
-                                "children": [
                                   {
-                                    "uuid": "ac9f88e6-1657-4c13-a7d8-b97e3a362c64",
+                                    "uuid": "f700e9dd-5f7e-450d-ae1a-f2a0a429c238",
+                                    "type": "reference",
+                                    "meta": {
+                                      "decl_id": "origin",
+                                      "short_name": "recipeOrigin",
+                                      "label": "Recipe origin"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "4ae58316-311f-4c78-a54a-05680526b4a1",
+                                    "type": "folder",
+                                    "meta": {
+                                      "decl_id": "overrides",
+                                      "short_name": "overrides",
+                                      "label": "Overrides"
+                                    },
+                                    "data": {
+                                      "authored_rows": {
+                                        "max": 8,
+                                        "min": 0,
+                                        "role": "collection",
+                                        "scope": {
+                                          "owner": {
+                                            "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
+                                            "id": "studio.previs:scene-settings",
+                                            "schema": 2
+                                          },
+                                          "path": [
+                                            "entities",
+                                            "overrides"
+                                          ]
+                                        }
+                                      },
+                                      "schema_owned": true
+                                    }
+                                  },
+                                  {
+                                    "uuid": "c1708c9d-1ca6-4baf-831b-7f9a9fe0fabb",
                                     "type": "bool",
                                     "meta": {
-                                      "decl_id": "enabled",
-                                      "short_name": "drawSurface",
-                                      "label": "Draw surface"
-                                    }
-                                  },
-                                  {
-                                    "uuid": "34077a90-6d6d-425a-854b-aa7320e0571f",
-                                    "type": "vec3",
-                                    "meta": {
-                                      "decl_id": "center",
-                                      "short_name": "boundsCenter",
-                                      "label": "Bounds center"
-                                    }
-                                  },
-                                  {
-                                    "uuid": "2cd4cf20-6693-4be6-9b75-07d2e62f374b",
-                                    "type": "vec3",
-                                    "meta": {
-                                      "decl_id": "size",
-                                      "short_name": "boundsSize",
-                                      "label": "Bounds size"
-                                    },
-                                    "data": {
-                                      "default_value": {
-                                        "Vec3": [
-                                          1.0,
-                                          1.0,
-                                          1.0
-                                        ]
-                                      },
-                                      "value": {
-                                        "Vec3": [
-                                          1.0,
-                                          1.0,
-                                          1.0
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  {
-                                    "uuid": "eff9fee1-275b-46dd-83d9-808fd7ee1cba",
-                                    "type": "color",
-                                    "meta": {
-                                      "label": "Color"
-                                    },
-                                    "data": {
-                                      "default_value": {
-                                        "Color": [
-                                          0.75,
-                                          0.53,
-                                          0.27,
-                                          1.0
-                                        ]
-                                      },
-                                      "value": {
-                                        "Color": [
-                                          0.75,
-                                          0.53,
-                                          0.27,
-                                          1.0
-                                        ]
-                                      }
+                                      "decl_id": "socket_frame",
+                                      "short_name": "socketFrame",
+                                      "label": "Socket frame"
                                     }
                                   }
                                 ]
                               },
                               {
-                                "uuid": "bc2e4519-fcee-472b-bdf5-e1f918da2c58",
-                                "type": "reference",
-                                "meta": {
-                                  "decl_id": "origin",
-                                  "short_name": "recipeOrigin",
-                                  "label": "Recipe origin"
-                                }
-                              },
-                              {
-                                "uuid": "e5517992-8ca0-4b79-95da-8d915eb9e13b",
+                                "uuid": "e4ee40bc-ae2e-4435-b399-49343f997969",
                                 "type": "folder",
+                                "user_role": "itemRoot",
                                 "meta": {
-                                  "decl_id": "overrides",
-                                  "short_name": "overrides",
-                                  "label": "Overrides"
+                                  "decl_id": "farSphere",
+                                  "short_name": "farSphere",
+                                  "can_be_disabled": true,
+                                  "label": "Far sphere",
+                                  "user_permissions": {
+                                    "can_edit_name": true,
+                                    "can_remove_and_duplicate": true,
+                                    "can_edit_constraints": true,
+                                    "can_edit_tags": true,
+                                    "can_edit_color": true
+                                  }
                                 },
                                 "data": {
                                   "authored_rows": {
-                                    "max": 8,
-                                    "min": 0,
-                                    "role": "collection",
+                                    "can_parent_rows": true,
+                                    "role": "row",
                                     "scope": {
                                       "owner": {
-                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                        "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                         "id": "studio.previs:scene-settings",
-                                        "schema": 1
+                                        "schema": 2
                                       },
                                       "path": [
-                                        "entities",
-                                        "overrides"
+                                        "entities"
                                       ]
                                     }
                                   },
                                   "schema_owned": true
-                                }
-                              },
-                              {
-                                "uuid": "3a6ae28e-4977-4fc1-bd0b-89412fa0c627",
-                                "type": "bool",
-                                "meta": {
-                                  "decl_id": "socket_frame",
-                                  "short_name": "socketFrame",
-                                  "label": "Socket frame"
-                                }
-                              }
-                            ]
-                          },
-                          {
-                            "uuid": "af8d5e20-33e6-4f77-a58a-ee5e0f4ed1f7",
-                            "type": "folder",
-                            "user_role": "itemRoot",
-                            "meta": {
-                              "decl_id": "farSphere",
-                              "short_name": "farSphere",
-                              "can_be_disabled": true,
-                              "label": "Far sphere",
-                              "user_permissions": {
-                                "can_edit_name": true,
-                                "can_remove_and_duplicate": true,
-                                "can_edit_constraints": true,
-                                "can_edit_tags": true,
-                                "can_edit_color": true
-                              }
-                            },
-                            "data": {
-                              "authored_rows": {
-                                "role": "row",
-                                "scope": {
-                                  "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
-                                    "id": "studio.previs:scene-settings",
-                                    "schema": 1
-                                  },
-                                  "path": [
-                                    "entities"
-                                  ]
-                                }
-                              },
-                              "schema_owned": true
-                            },
-                            "children": [
-                              {
-                                "uuid": "1dedfa92-6c89-4d90-9b71-6e6dad6b5fcc",
-                                "type": "str",
-                                "meta": {
-                                  "decl_id": "key",
-                                  "short_name": "logicalKey",
-                                  "label": "Logical key"
-                                }
-                              },
-                              {
-                                "uuid": "a27fb804-9ee3-4e56-8e2d-390d7848cbab",
-                                "type": "reference",
-                                "meta": {
-                                  "decl_id": "parent",
-                                  "short_name": "parent",
-                                  "label": "Parent"
                                 },
-                                "data": {
-                                  "value": {
-                                    "Reference": {
-                                      "cached_name": "Depth study",
-                                      "relative_path_from_root": [
-                                        "mapgyver_media_manager",
-                                        "previsScene",
-                                        "parameters",
-                                        "extension_settings",
-                                        "entities",
-                                        "depthStudy"
-                                      ],
-                                      "uuid": "baad572c-2e9e-4844-8fa2-7ec28cb2e66f"
+                                "children": [
+                                  {
+                                    "uuid": "d954a7c1-1edd-4e53-8c8d-e7c4b7e81ef6",
+                                    "type": "str",
+                                    "meta": {
+                                      "decl_id": "key",
+                                      "short_name": "logicalKey",
+                                      "label": "Logical key"
                                     }
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "04a773e9-070c-4f1a-9e3b-3ca8bfd33500",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "position",
-                                  "short_name": "position",
-                                  "label": "Position"
-                                },
-                                "data": {
-                                  "value": {
-                                    "Vec3": [
-                                      -2.7,
-                                      1.05,
-                                      4.4
+                                  },
+                                  {
+                                    "uuid": "ae1a7797-9058-4511-a77c-68ad929c9f86",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "position",
+                                      "short_name": "position",
+                                      "label": "Position"
+                                    },
+                                    "data": {
+                                      "value": {
+                                        "Vec3": [
+                                          -2.7,
+                                          1.05,
+                                          4.4
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "261444a1-a2a2-4ebd-a901-4c21fbdee1d2",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "rotation",
+                                      "short_name": "rotation",
+                                      "label": "Rotation"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "b0f7fd0c-1e73-4704-8af1-415c5796bacf",
+                                    "type": "vec3",
+                                    "meta": {
+                                      "decl_id": "pivot",
+                                      "short_name": "pivot",
+                                      "label": "Pivot"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "7d09d1b0-6327-4bde-8802-0d6e6314e218",
+                                    "type": "float",
+                                    "meta": {
+                                      "decl_id": "scale",
+                                      "short_name": "uniformScale",
+                                      "label": "Uniform scale"
+                                    },
+                                    "data": {
+                                      "default_value": {
+                                        "Float": 1.0
+                                      },
+                                      "value": {
+                                        "Float": 1.0
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "uuid": "4f01dbed-d408-446f-b25f-7074e2e8a79d",
+                                    "type": "folder",
+                                    "meta": {
+                                      "decl_id": "draw",
+                                      "short_name": "inlineSurface",
+                                      "label": "Inline surface"
+                                    },
+                                    "data": {
+                                      "schema_owned": true
+                                    },
+                                    "children": [
+                                      {
+                                        "uuid": "fc2fa2ee-93a3-4946-ab84-ef3633d73aee",
+                                        "type": "bool",
+                                        "meta": {
+                                          "decl_id": "enabled",
+                                          "short_name": "drawSurface",
+                                          "label": "Draw surface"
+                                        }
+                                      },
+                                      {
+                                        "uuid": "29717508-398d-4a38-82cd-4dee9c0d6ab2",
+                                        "type": "vec3",
+                                        "meta": {
+                                          "decl_id": "center",
+                                          "short_name": "boundsCenter",
+                                          "label": "Bounds center"
+                                        }
+                                      },
+                                      {
+                                        "uuid": "3aaddbde-eb15-4c03-8b27-b4a9ee95b7e5",
+                                        "type": "vec3",
+                                        "meta": {
+                                          "decl_id": "size",
+                                          "short_name": "boundsSize",
+                                          "label": "Bounds size"
+                                        },
+                                        "data": {
+                                          "default_value": {
+                                            "Vec3": [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                            ]
+                                          },
+                                          "value": {
+                                            "Vec3": [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "uuid": "c84dd5ba-79a0-4e65-8c57-95a4eac290c2",
+                                        "type": "color",
+                                        "meta": {
+                                          "label": "Color"
+                                        },
+                                        "data": {
+                                          "default_value": {
+                                            "Color": [
+                                              0.75,
+                                              0.53,
+                                              0.27,
+                                              1.0
+                                            ]
+                                          },
+                                          "value": {
+                                            "Color": [
+                                              0.75,
+                                              0.53,
+                                              0.27,
+                                              1.0
+                                            ]
+                                          }
+                                        }
+                                      }
                                     ]
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "65188c2b-ea12-4a63-800b-c87966db31b4",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "rotation",
-                                  "short_name": "rotation",
-                                  "label": "Rotation"
-                                }
-                              },
-                              {
-                                "uuid": "4062573e-2566-43c3-af8b-586faf4ccedc",
-                                "type": "vec3",
-                                "meta": {
-                                  "decl_id": "pivot",
-                                  "short_name": "pivot",
-                                  "label": "Pivot"
-                                }
-                              },
-                              {
-                                "uuid": "cc9ae4de-818a-41c4-970f-c63ef287740b",
-                                "type": "float",
-                                "meta": {
-                                  "decl_id": "scale",
-                                  "short_name": "uniformScale",
-                                  "label": "Uniform scale"
-                                },
-                                "data": {
-                                  "default_value": {
-                                    "Float": 1.0
                                   },
-                                  "value": {
-                                    "Float": 1.0
-                                  }
-                                }
-                              },
-                              {
-                                "uuid": "50eda615-50bd-46bd-83f7-13c2d3b567b7",
-                                "type": "folder",
-                                "meta": {
-                                  "decl_id": "draw",
-                                  "short_name": "inlineSurface",
-                                  "label": "Inline surface"
-                                },
-                                "data": {
-                                  "schema_owned": true
-                                },
-                                "children": [
                                   {
-                                    "uuid": "dd65e04d-1ec2-45c9-a161-288fcdf9ac7a",
+                                    "uuid": "a1d6d376-aed6-4a99-8af5-d3674e411202",
+                                    "type": "reference",
+                                    "meta": {
+                                      "decl_id": "origin",
+                                      "short_name": "recipeOrigin",
+                                      "label": "Recipe origin"
+                                    }
+                                  },
+                                  {
+                                    "uuid": "ff202f3c-5dc7-4869-ba9b-243eef049c71",
+                                    "type": "folder",
+                                    "meta": {
+                                      "decl_id": "overrides",
+                                      "short_name": "overrides",
+                                      "label": "Overrides"
+                                    },
+                                    "data": {
+                                      "authored_rows": {
+                                        "max": 8,
+                                        "min": 0,
+                                        "role": "collection",
+                                        "scope": {
+                                          "owner": {
+                                            "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
+                                            "id": "studio.previs:scene-settings",
+                                            "schema": 2
+                                          },
+                                          "path": [
+                                            "entities",
+                                            "overrides"
+                                          ]
+                                        }
+                                      },
+                                      "schema_owned": true
+                                    }
+                                  },
+                                  {
+                                    "uuid": "d55ad343-88ee-4f7b-8811-3d666241c04b",
                                     "type": "bool",
                                     "meta": {
-                                      "decl_id": "enabled",
-                                      "short_name": "drawSurface",
-                                      "label": "Draw surface"
-                                    }
-                                  },
-                                  {
-                                    "uuid": "22a7f77b-6628-4896-818b-890b7c6b0b30",
-                                    "type": "vec3",
-                                    "meta": {
-                                      "decl_id": "center",
-                                      "short_name": "boundsCenter",
-                                      "label": "Bounds center"
-                                    }
-                                  },
-                                  {
-                                    "uuid": "270b8f9b-4b99-432f-b158-cb8eb72ecedc",
-                                    "type": "vec3",
-                                    "meta": {
-                                      "decl_id": "size",
-                                      "short_name": "boundsSize",
-                                      "label": "Bounds size"
-                                    },
-                                    "data": {
-                                      "default_value": {
-                                        "Vec3": [
-                                          1.0,
-                                          1.0,
-                                          1.0
-                                        ]
-                                      },
-                                      "value": {
-                                        "Vec3": [
-                                          1.0,
-                                          1.0,
-                                          1.0
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  {
-                                    "uuid": "be811ba8-fe85-4d9f-8514-20b724cdaaa7",
-                                    "type": "color",
-                                    "meta": {
-                                      "label": "Color"
-                                    },
-                                    "data": {
-                                      "default_value": {
-                                        "Color": [
-                                          0.75,
-                                          0.53,
-                                          0.27,
-                                          1.0
-                                        ]
-                                      },
-                                      "value": {
-                                        "Color": [
-                                          0.75,
-                                          0.53,
-                                          0.27,
-                                          1.0
-                                        ]
-                                      }
+                                      "decl_id": "socket_frame",
+                                      "short_name": "socketFrame",
+                                      "label": "Socket frame"
                                     }
                                   }
                                 ]
-                              },
-                              {
-                                "uuid": "3f3bada1-36c7-4653-bc5b-548cd8b1132a",
-                                "type": "reference",
-                                "meta": {
-                                  "decl_id": "origin",
-                                  "short_name": "recipeOrigin",
-                                  "label": "Recipe origin"
-                                }
-                              },
-                              {
-                                "uuid": "73120837-7231-485d-8c3c-390d4000eca8",
-                                "type": "folder",
-                                "meta": {
-                                  "decl_id": "overrides",
-                                  "short_name": "overrides",
-                                  "label": "Overrides"
-                                },
-                                "data": {
-                                  "authored_rows": {
-                                    "max": 8,
-                                    "min": 0,
-                                    "role": "collection",
-                                    "scope": {
-                                      "owner": {
-                                        "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
-                                        "id": "studio.previs:scene-settings",
-                                        "schema": 1
-                                      },
-                                      "path": [
-                                        "entities",
-                                        "overrides"
-                                      ]
-                                    }
-                                  },
-                                  "schema_owned": true
-                                }
-                              },
-                              {
-                                "uuid": "d1566249-8daf-46c8-a351-531b37c2e354",
-                                "type": "bool",
-                                "meta": {
-                                  "decl_id": "socket_frame",
-                                  "short_name": "socketFrame",
-                                  "label": "Socket frame"
-                                }
                               }
                             ]
                           }
                         ]
                       },
                       {
-                        "uuid": "72cc459b-1489-41b4-accc-cee9f0fccae1",
+                        "uuid": "b6543d1b-c1cb-4dfc-abcb-ec8c1b94ecb2",
                         "type": "folder",
                         "meta": {
                           "decl_id": "origins",
@@ -1946,9 +1866,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "origins"
@@ -1959,7 +1879,7 @@
                         }
                       },
                       {
-                        "uuid": "98112ac3-296f-444f-a61b-4eabf509764a",
+                        "uuid": "36f33bbf-b6ea-4748-affd-9f3451bfc990",
                         "type": "folder",
                         "meta": {
                           "decl_id": "geometries",
@@ -1973,9 +1893,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "geometries"
@@ -1986,7 +1906,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "ed6b8374-108d-4b96-810c-7f2034cee042",
+                            "uuid": "c6d0dcf0-f01d-463f-85cc-7c8795c48ef6",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -2007,9 +1927,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "geometries"
@@ -2020,7 +1940,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "27e16f97-08bb-4ad8-b5e8-a089a89dae1c",
+                                "uuid": "77787aa5-484d-4f2d-9e47-fd610acf7e4c",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -2029,7 +1949,7 @@
                                 }
                               },
                               {
-                                "uuid": "6f1666ee-eba1-4717-8f9a-2630dafb4dba",
+                                "uuid": "24bfcee7-d0d6-47ac-a606-f397b4f18951",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "center",
@@ -2038,7 +1958,7 @@
                                 }
                               },
                               {
-                                "uuid": "e7654554-298b-4d45-b41e-d09e1c934304",
+                                "uuid": "4a40ac9d-5185-40d8-9ddc-b207ef3347b7",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "size",
@@ -2063,7 +1983,7 @@
                                 }
                               },
                               {
-                                "uuid": "958d05b3-2dd3-4eca-b547-ae0422b557ff",
+                                "uuid": "8c890616-7090-47c4-bedf-72edf6ceaf9a",
                                 "type": "enum",
                                 "meta": {
                                   "decl_id": "shape",
@@ -2155,7 +2075,7 @@
                                 }
                               },
                               {
-                                "uuid": "80def7ca-6916-40d6-a2aa-1344b4d509b0",
+                                "uuid": "9aa5043d-5690-4aee-a749-d89c796105b5",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "radius",
@@ -2164,7 +2084,7 @@
                                 }
                               },
                               {
-                                "uuid": "94cf0b82-d5cb-4f3f-a908-912ef96daa12",
+                                "uuid": "6bc55473-299c-488a-8527-6fb62fc0a11c",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "thickness",
@@ -2173,7 +2093,7 @@
                                 }
                               },
                               {
-                                "uuid": "4eace4db-638b-4158-8063-41dbba7ade22",
+                                "uuid": "2d333f31-8e14-4be9-a499-c06ee094326e",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "start",
@@ -2182,7 +2102,7 @@
                                 }
                               },
                               {
-                                "uuid": "32341643-3f42-4f4b-9f9e-959dd0fe2453",
+                                "uuid": "ac4b129b-10e9-417c-9483-519c1464c6b9",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "end",
@@ -2191,7 +2111,7 @@
                                 }
                               },
                               {
-                                "uuid": "4365b8d8-c785-48f5-8b37-9ff3cc133dbf",
+                                "uuid": "ae4199bc-12b9-436e-ae95-4a3a89ea6e54",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "resource",
@@ -2200,7 +2120,7 @@
                                 }
                               },
                               {
-                                "uuid": "05ab915f-6ae8-4950-9463-05295d08a9ef",
+                                "uuid": "ea757565-1ea4-458f-8cb3-246d94eef951",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "bytes",
@@ -2211,7 +2131,7 @@
                             ]
                           },
                           {
-                            "uuid": "b5c9a305-4e22-41e7-8c4e-b0473b30d612",
+                            "uuid": "e5c908af-0fe3-482d-b8e0-d1a8a2132b01",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -2232,9 +2152,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "geometries"
@@ -2245,7 +2165,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "086fe24e-9c47-416e-b8d0-0eaf6d3bc27d",
+                                "uuid": "f6ffc795-915c-4eaf-8171-c613d972495a",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -2254,7 +2174,7 @@
                                 }
                               },
                               {
-                                "uuid": "365c7b06-0425-4437-9a5c-3abae50667cd",
+                                "uuid": "04a1f43c-3eb9-4a5c-86ab-9f3ae6ffaa75",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "center",
@@ -2263,7 +2183,7 @@
                                 }
                               },
                               {
-                                "uuid": "4f7fb41e-4391-40ab-84df-e955f9eba420",
+                                "uuid": "8df4d7c4-b6ad-43a1-8c07-4d12e3797e94",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "size",
@@ -2288,7 +2208,7 @@
                                 }
                               },
                               {
-                                "uuid": "8de671af-7e1f-4e63-998f-315db1b4083b",
+                                "uuid": "00596f59-4146-4b18-b4bb-e6d1e80e68dd",
                                 "type": "enum",
                                 "meta": {
                                   "decl_id": "shape",
@@ -2380,7 +2300,7 @@
                                 }
                               },
                               {
-                                "uuid": "99b65f28-5abe-432e-a1a3-85bf9367c620",
+                                "uuid": "596d7d72-3dcb-4cec-b9ad-8a20334bd5eb",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "radius",
@@ -2389,7 +2309,7 @@
                                 }
                               },
                               {
-                                "uuid": "540ebd00-af0c-4103-aacf-8e36ddcf00f8",
+                                "uuid": "3e31ad65-e2b9-4a55-83ea-50f49b5d80b4",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "thickness",
@@ -2398,7 +2318,7 @@
                                 }
                               },
                               {
-                                "uuid": "a574e3b1-db71-435d-bd96-10ff2e90a399",
+                                "uuid": "29b1f777-1d5d-4e3d-a625-3097ab99cd61",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "start",
@@ -2407,7 +2327,7 @@
                                 }
                               },
                               {
-                                "uuid": "c439a03e-49b7-4adb-91fc-00a5b26fd677",
+                                "uuid": "217afd56-ec4a-46b3-8e03-0145e5cc7c71",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "end",
@@ -2416,7 +2336,7 @@
                                 }
                               },
                               {
-                                "uuid": "14f85bb5-1359-4c50-b0e9-dbe8ce6311eb",
+                                "uuid": "f21e2857-e166-472d-b6d4-0666cebf544e",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "resource",
@@ -2425,7 +2345,7 @@
                                 }
                               },
                               {
-                                "uuid": "3fd176b1-577b-44f8-91f9-d42c81a0c5c4",
+                                "uuid": "9dca7988-ea66-4e1c-9e61-570615389f3d",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "bytes",
@@ -2436,7 +2356,7 @@
                             ]
                           },
                           {
-                            "uuid": "2107144e-ddc6-44f2-8d31-f48cd1e0f0c6",
+                            "uuid": "d3f83445-076e-4f8e-8236-06ada0b10fce",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -2457,9 +2377,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "geometries"
@@ -2470,7 +2390,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "cd716fc1-3715-48b4-99aa-a6e4619c0dd5",
+                                "uuid": "23a73c5e-0a2a-47f5-88f3-d7896df64322",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -2479,7 +2399,7 @@
                                 }
                               },
                               {
-                                "uuid": "14ba9db8-083a-41ee-97b9-ead7a3f44278",
+                                "uuid": "d4bd5c53-8a1a-4339-b695-53360080cc59",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "center",
@@ -2488,7 +2408,7 @@
                                 }
                               },
                               {
-                                "uuid": "275d0ada-8a71-4e64-afd0-704e28619af4",
+                                "uuid": "9b785bb5-559d-4ddb-9539-be42acd6c442",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "size",
@@ -2513,7 +2433,7 @@
                                 }
                               },
                               {
-                                "uuid": "d5666b88-8935-4853-87eb-25a158238871",
+                                "uuid": "a857174a-6ef0-49d6-99b6-cb09fa55b3c2",
                                 "type": "enum",
                                 "meta": {
                                   "decl_id": "shape",
@@ -2605,7 +2525,7 @@
                                 }
                               },
                               {
-                                "uuid": "3b196f01-ffb9-4d83-8a8d-681da07e845b",
+                                "uuid": "4251bd51-2a6f-4321-8346-f803a5ec30f8",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "radius",
@@ -2614,7 +2534,7 @@
                                 }
                               },
                               {
-                                "uuid": "c79bb9b8-e339-4b28-b3ed-e4388887fb75",
+                                "uuid": "84e51597-6585-4da3-a8c7-ad1ae81a82f7",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "thickness",
@@ -2623,7 +2543,7 @@
                                 }
                               },
                               {
-                                "uuid": "6c905c63-c3a7-4dab-ae71-109a365cb72c",
+                                "uuid": "29a379bf-9b29-4802-a6d3-88e2ee315e54",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "start",
@@ -2632,7 +2552,7 @@
                                 }
                               },
                               {
-                                "uuid": "1934bd0d-7f07-4d4a-be0a-3c6bd8504ef4",
+                                "uuid": "78fed0d4-51a1-4dba-878f-1adaba337912",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "end",
@@ -2641,7 +2561,7 @@
                                 }
                               },
                               {
-                                "uuid": "b905590b-d1a5-4445-a0f7-0c44d9f9932a",
+                                "uuid": "31286185-0a58-4421-87a7-c8da5d79016b",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "resource",
@@ -2650,7 +2570,7 @@
                                 }
                               },
                               {
-                                "uuid": "83681aeb-f0e4-42bd-aeca-8eb7fce48766",
+                                "uuid": "94ea0808-b31f-4fc4-a1e5-3540a1bcaa41",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "bytes",
@@ -2663,7 +2583,7 @@
                         ]
                       },
                       {
-                        "uuid": "a352d29d-1d23-45e0-ac23-e4bdbfff8e58",
+                        "uuid": "997250d8-3d3d-4cfe-a2f8-c0b4617fe976",
                         "type": "folder",
                         "meta": {
                           "decl_id": "materials",
@@ -2677,9 +2597,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "materials"
@@ -2690,7 +2610,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "10af7581-c0d7-4b87-9fd0-89ae7bbd9405",
+                            "uuid": "109d9db2-7c9a-45c6-8b2c-2248b7d02d8d",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -2711,9 +2631,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "materials"
@@ -2724,7 +2644,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "2cbc7944-0c6d-418c-97d2-8b7fcb4f5393",
+                                "uuid": "90c2eab9-6782-4870-857b-9ea76b15f7b0",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -2733,7 +2653,7 @@
                                 }
                               },
                               {
-                                "uuid": "ba5c7fca-a4f7-41a0-a5fa-cc5aeaab380e",
+                                "uuid": "5c16ba5a-0871-46f0-9cee-b6bc55f8484e",
                                 "type": "color",
                                 "meta": {
                                   "label": "Color"
@@ -2758,7 +2678,7 @@
                                 }
                               },
                               {
-                                "uuid": "72c327f3-8a82-46a8-9f95-443cbc22f1ee",
+                                "uuid": "c1560e91-7e51-40ad-a6d6-e55dbd9bf72d",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "roughness",
@@ -2775,7 +2695,7 @@
                                 }
                               },
                               {
-                                "uuid": "dcffb220-accc-4c82-ab5d-83ec67e60fc2",
+                                "uuid": "e8f720af-0603-43f2-852f-c1dc57ca9de6",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "emission",
@@ -2786,7 +2706,7 @@
                             ]
                           },
                           {
-                            "uuid": "45297238-f79b-419e-a021-0a2673852a85",
+                            "uuid": "08202bd5-b304-4952-a0b0-39cecbc8ddd0",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -2807,9 +2727,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "materials"
@@ -2820,7 +2740,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "d82c5649-7d7c-4560-9690-5c5c6427a9eb",
+                                "uuid": "0f393288-928b-4a5e-bcb6-7072d95464fa",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -2829,7 +2749,7 @@
                                 }
                               },
                               {
-                                "uuid": "d1d41bee-0c35-40c3-9425-fc3e5cdbc186",
+                                "uuid": "19e565d5-720f-4f28-926f-5ba3ff579690",
                                 "type": "color",
                                 "meta": {
                                   "label": "Color"
@@ -2854,7 +2774,7 @@
                                 }
                               },
                               {
-                                "uuid": "bd635d05-c51f-4e23-b41c-ab08a4181026",
+                                "uuid": "d27c94b2-50c5-4c75-bdf3-4d53f143ff74",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "roughness",
@@ -2871,7 +2791,7 @@
                                 }
                               },
                               {
-                                "uuid": "43fbd53e-4f65-4c41-bbd0-3a75b826778f",
+                                "uuid": "089ff5f5-617b-4832-8085-4c53106cf00b",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "emission",
@@ -2882,7 +2802,7 @@
                             ]
                           },
                           {
-                            "uuid": "8223ff63-5115-4485-80bf-2bc1c102d68a",
+                            "uuid": "068995fc-cd0f-42ac-beb0-2a697c612f86",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -2903,9 +2823,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "materials"
@@ -2916,7 +2836,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "8d8205ea-5d57-4098-9d22-8c27b666ae30",
+                                "uuid": "36e31262-9017-4af1-95b5-5ff2c6dbdd98",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -2925,7 +2845,7 @@
                                 }
                               },
                               {
-                                "uuid": "76c18ced-6699-4032-bce7-046c55719c26",
+                                "uuid": "b3fe3b5b-d2f7-4c67-8959-a7780e96313a",
                                 "type": "color",
                                 "meta": {
                                   "label": "Color"
@@ -2950,7 +2870,7 @@
                                 }
                               },
                               {
-                                "uuid": "5609d074-4a60-4aa6-8383-44d2b61ea229",
+                                "uuid": "3e1b0492-33a7-42bb-b829-768b20585063",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "roughness",
@@ -2967,7 +2887,7 @@
                                 }
                               },
                               {
-                                "uuid": "618d7de8-b3b6-45f7-8ae6-3751f802b5b3",
+                                "uuid": "6cdca9f0-5aad-48cf-84d9-a83b13eea2c9",
                                 "type": "float",
                                 "meta": {
                                   "decl_id": "emission",
@@ -2980,7 +2900,7 @@
                         ]
                       },
                       {
-                        "uuid": "efde71e7-f536-4193-a994-128093a5eec7",
+                        "uuid": "36a08213-e7f6-40a5-9939-bc285647d7c6",
                         "type": "folder",
                         "meta": {
                           "decl_id": "surfaces",
@@ -2994,9 +2914,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "surfaces"
@@ -3007,7 +2927,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "44ee7685-0942-4f38-9bbe-ccfd90741ad2",
+                            "uuid": "6491394f-a8ab-44cd-8e57-60879cdd6663",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -3028,9 +2948,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "surfaces"
@@ -3041,7 +2961,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "5c70a842-16de-46a1-a0f2-12970c1dd707",
+                                "uuid": "b19effe1-23c9-41b3-b416-7a351b3be51d",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -3050,7 +2970,7 @@
                                 }
                               },
                               {
-                                "uuid": "add4433c-7680-4650-9413-d0564a7de50b",
+                                "uuid": "c12031c8-3c1c-401a-935c-886f89e16b10",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "entity",
@@ -3067,15 +2987,16 @@
                                         "parameters",
                                         "extension_settings",
                                         "entities",
+                                        "depthStudy",
                                         "nearSphere"
                                       ],
-                                      "uuid": "c30f4b38-6af0-40d9-9612-576efa2f84a0"
+                                      "uuid": "5c036ccb-e044-44db-b6a4-e750e240a264"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "bf0e0612-f7c9-4604-b7ed-2457e499be2d",
+                                "uuid": "6d7baf58-9069-409e-9ce5-75ebd93084ef",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "geometry",
@@ -3094,13 +3015,13 @@
                                         "geometries",
                                         "nearSphere"
                                       ],
-                                      "uuid": "ed6b8374-108d-4b96-810c-7f2034cee042"
+                                      "uuid": "c6d0dcf0-f01d-463f-85cc-7c8795c48ef6"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "7f22f234-13bd-4db4-a1d1-97f74c236c13",
+                                "uuid": "b6482e93-7edc-4d0f-81d0-e78067f961ab",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "material",
@@ -3119,13 +3040,13 @@
                                         "materials",
                                         "nearSphere"
                                       ],
-                                      "uuid": "10af7581-c0d7-4b87-9fd0-89ae7bbd9405"
+                                      "uuid": "109d9db2-7c9a-45c6-8b2c-2248b7d02d8d"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "5bb186b9-610f-4cb3-8958-3e82a3d37bfd",
+                                "uuid": "ea3cc9d2-a6d5-453e-9f7e-3b7db9c5c5fd",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "dimensions",
@@ -3150,7 +3071,7 @@
                                 }
                               },
                               {
-                                "uuid": "b43d6628-514e-416d-8df4-49523460fa0d",
+                                "uuid": "d891dc48-e892-425d-b37b-4bd80f94284d",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "visible",
@@ -3167,7 +3088,7 @@
                                 }
                               },
                               {
-                                "uuid": "55be9779-a5ad-46c8-9ae5-f095bcb336bf",
+                                "uuid": "8388e6f7-a6eb-4557-ac73-6f67f71508e0",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "casts_shadow",
@@ -3176,7 +3097,7 @@
                                 }
                               },
                               {
-                                "uuid": "e0650500-1041-4462-a06a-71aadb0864b1",
+                                "uuid": "da4c2344-25c3-4ac2-9689-d4a38dc0c37f",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "receives_shadow",
@@ -3187,7 +3108,7 @@
                             ]
                           },
                           {
-                            "uuid": "51f39386-3526-41ff-a6ba-c1906d6e3022",
+                            "uuid": "7dfb3802-cd66-4a22-9d66-8f415d230672",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -3208,9 +3129,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "surfaces"
@@ -3221,7 +3142,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "844b038a-441d-4de4-918e-9bde06e2e827",
+                                "uuid": "9b80222b-e073-4332-9b48-a1368d430526",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -3230,7 +3151,7 @@
                                 }
                               },
                               {
-                                "uuid": "d080b0d0-a741-4b85-b0f8-92af1a8287df",
+                                "uuid": "7c9b9bdc-e8aa-432d-a07a-5da7c6c69e59",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "entity",
@@ -3247,15 +3168,16 @@
                                         "parameters",
                                         "extension_settings",
                                         "entities",
+                                        "depthStudy",
                                         "middleSphere"
                                       ],
-                                      "uuid": "9715c0cf-a308-40fd-af9d-5472fedc1d30"
+                                      "uuid": "d5ce7c29-45bf-48f4-b6b8-f9230427f407"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "95a20938-6228-4743-b3f5-ea4c5b4f6264",
+                                "uuid": "ca801818-344b-49f7-b54e-5fdc661010a9",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "geometry",
@@ -3274,13 +3196,13 @@
                                         "geometries",
                                         "middleSphere"
                                       ],
-                                      "uuid": "b5c9a305-4e22-41e7-8c4e-b0473b30d612"
+                                      "uuid": "e5c908af-0fe3-482d-b8e0-d1a8a2132b01"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "09a9fdbd-28e5-4fed-ac48-0df0baf00354",
+                                "uuid": "6ec7cc51-99c0-4cdb-bbf7-4281e18dd584",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "material",
@@ -3299,13 +3221,13 @@
                                         "materials",
                                         "middleSphere"
                                       ],
-                                      "uuid": "45297238-f79b-419e-a021-0a2673852a85"
+                                      "uuid": "08202bd5-b304-4952-a0b0-39cecbc8ddd0"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "1956c3b8-f027-44bd-94c7-58c1e5b2bc18",
+                                "uuid": "734fcf26-2f0e-4056-8152-ce20e3dac85c",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "dimensions",
@@ -3330,7 +3252,7 @@
                                 }
                               },
                               {
-                                "uuid": "b69be1d6-5dcf-42fc-a12b-7608f911cd3e",
+                                "uuid": "54566d00-a074-4924-96d4-e5a1605337e2",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "visible",
@@ -3347,7 +3269,7 @@
                                 }
                               },
                               {
-                                "uuid": "378fcc94-7412-461b-b5c0-2be7f91e3b46",
+                                "uuid": "f6425500-c9e0-4b2c-9973-b571f31b73da",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "casts_shadow",
@@ -3356,7 +3278,7 @@
                                 }
                               },
                               {
-                                "uuid": "8c79218e-afc8-4987-a6af-3a9f30efe6d9",
+                                "uuid": "baa1511b-91e4-4f68-aabf-b0fdcd2e1805",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "receives_shadow",
@@ -3367,7 +3289,7 @@
                             ]
                           },
                           {
-                            "uuid": "6cd7e044-8306-421f-8d20-96fb364825bf",
+                            "uuid": "e7c522a5-2121-43e4-af5e-28fb12a5a350",
                             "type": "folder",
                             "user_role": "itemRoot",
                             "meta": {
@@ -3388,9 +3310,9 @@
                                 "role": "row",
                                 "scope": {
                                   "owner": {
-                                    "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                    "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                     "id": "studio.previs:scene-settings",
-                                    "schema": 1
+                                    "schema": 2
                                   },
                                   "path": [
                                     "surfaces"
@@ -3401,7 +3323,7 @@
                             },
                             "children": [
                               {
-                                "uuid": "3a19e0d4-4caf-4286-9338-ceaa1075ade1",
+                                "uuid": "19127788-bbfc-4f58-bdb6-fe3ef95bfd22",
                                 "type": "str",
                                 "meta": {
                                   "decl_id": "key",
@@ -3410,7 +3332,7 @@
                                 }
                               },
                               {
-                                "uuid": "c99f838e-ad35-4e13-bbb7-fb76396374d9",
+                                "uuid": "00819532-2b24-4986-9a72-9da2c15a8f3e",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "entity",
@@ -3427,15 +3349,16 @@
                                         "parameters",
                                         "extension_settings",
                                         "entities",
+                                        "depthStudy",
                                         "farSphere"
                                       ],
-                                      "uuid": "af8d5e20-33e6-4f77-a58a-ee5e0f4ed1f7"
+                                      "uuid": "e4ee40bc-ae2e-4435-b399-49343f997969"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "081bbc2e-1a5a-4293-86e7-da33db7e6b4b",
+                                "uuid": "d5d1d6ed-873c-4b82-a3e8-fb36d87c5b1c",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "geometry",
@@ -3454,13 +3377,13 @@
                                         "geometries",
                                         "farSphere"
                                       ],
-                                      "uuid": "2107144e-ddc6-44f2-8d31-f48cd1e0f0c6"
+                                      "uuid": "d3f83445-076e-4f8e-8236-06ada0b10fce"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "01c728d1-b561-43d7-9df1-1c8e2efc1af2",
+                                "uuid": "bdd7b400-da97-474b-b6a6-02aacab6d98f",
                                 "type": "reference",
                                 "meta": {
                                   "decl_id": "material",
@@ -3479,13 +3402,13 @@
                                         "materials",
                                         "farSphere"
                                       ],
-                                      "uuid": "8223ff63-5115-4485-80bf-2bc1c102d68a"
+                                      "uuid": "068995fc-cd0f-42ac-beb0-2a697c612f86"
                                     }
                                   }
                                 }
                               },
                               {
-                                "uuid": "670a8694-f90e-4a38-a00f-048d81b8e41e",
+                                "uuid": "ed3fbffc-4b61-4878-b3ea-085c12af13f9",
                                 "type": "vec3",
                                 "meta": {
                                   "decl_id": "dimensions",
@@ -3510,7 +3433,7 @@
                                 }
                               },
                               {
-                                "uuid": "940ee9b0-199e-41df-8580-caab7f8bb9a3",
+                                "uuid": "c2e6fc69-3807-4647-a5e4-96c3caa4f8c1",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "visible",
@@ -3527,7 +3450,7 @@
                                 }
                               },
                               {
-                                "uuid": "d164ed26-b02e-4f4e-ab02-b68160491a79",
+                                "uuid": "4abd5e68-0c42-4b8f-8744-774b7adf56f6",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "casts_shadow",
@@ -3536,7 +3459,7 @@
                                 }
                               },
                               {
-                                "uuid": "87cd5e49-9174-47d2-8a82-e78e0b99b666",
+                                "uuid": "e4e47801-66d2-4ed7-8c3e-7c284b96470c",
                                 "type": "bool",
                                 "meta": {
                                   "decl_id": "receives_shadow",
@@ -3549,7 +3472,7 @@
                         ]
                       },
                       {
-                        "uuid": "8122a134-0b33-4592-a9ba-41333b3a4e10",
+                        "uuid": "340068fc-d926-41a9-aa0a-aaaa08f8f72d",
                         "type": "folder",
                         "meta": {
                           "decl_id": "lights",
@@ -3563,9 +3486,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "lights"
@@ -3576,7 +3499,7 @@
                         }
                       },
                       {
-                        "uuid": "0fbcca90-13c2-41f6-a58a-65ebd535fc2a",
+                        "uuid": "e2fcb474-80d3-4245-b39c-80624c946bb6",
                         "type": "folder",
                         "meta": {
                           "decl_id": "sockets",
@@ -3590,9 +3513,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "sockets"
@@ -3603,7 +3526,7 @@
                         }
                       },
                       {
-                        "uuid": "0e33aa1e-9f57-4742-80cd-8ef682e0a8c7",
+                        "uuid": "65cb8943-49ce-4a16-8ad6-5871ae98dde3",
                         "type": "folder",
                         "meta": {
                           "decl_id": "joints",
@@ -3617,9 +3540,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "joints"
@@ -3630,7 +3553,7 @@
                         }
                       },
                       {
-                        "uuid": "77f55925-556d-42ae-b8c7-81bfb763894e",
+                        "uuid": "8827042f-e95c-4a69-9b36-1ead33cef3b2",
                         "type": "folder",
                         "meta": {
                           "decl_id": "groups",
@@ -3644,9 +3567,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "groups"
@@ -3657,7 +3580,7 @@
                         }
                       },
                       {
-                        "uuid": "69cbe928-faa7-4bc5-9de5-1af9e5344c86",
+                        "uuid": "188eedae-1c12-4213-8f6f-f148a7e58e03",
                         "type": "folder",
                         "meta": {
                           "decl_id": "controls",
@@ -3671,9 +3594,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "controls"
@@ -3684,7 +3607,7 @@
                         }
                       },
                       {
-                        "uuid": "71aa185f-af05-46bb-9223-1419ddfe57fa",
+                        "uuid": "0e6aea3c-802f-4f66-b5dd-3216e89eb3b3",
                         "type": "folder",
                         "meta": {
                           "decl_id": "cameras",
@@ -3698,9 +3621,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "cameras"
@@ -3711,7 +3634,7 @@
                         }
                       },
                       {
-                        "uuid": "37e6738e-b69c-4248-baf3-cc93534eecf7",
+                        "uuid": "96c9d0de-6f8a-4bd4-b053-88246c1e7482",
                         "type": "folder",
                         "meta": {
                           "decl_id": "shots",
@@ -3725,9 +3648,9 @@
                             "role": "collection",
                             "scope": {
                               "owner": {
-                                "fingerprint": "b82bbaf78bd59af09d50bfe2b537c3b372313b36add4a3c7b7f1a4ab81a0787c",
+                                "fingerprint": "b80a6fbefc3d3f33c740271aeb8822246b5c7385b12373bc7d8034df02ee49b3",
                                 "id": "studio.previs:scene-settings",
-                                "schema": 1
+                                "schema": 2
                               },
                               "path": [
                                 "shots"
@@ -3738,7 +3661,7 @@
                         }
                       },
                       {
-                        "uuid": "35aa9921-0bbb-4714-a42d-1fa94eddcb03",
+                        "uuid": "b2f42a06-570b-4146-aae5-ce950ca7fe17",
                         "type": "folder",
                         "meta": {
                           "decl_id": "generation",
@@ -3751,7 +3674,7 @@
                         },
                         "children": [
                           {
-                            "uuid": "472a5bde-b43a-491c-8814-8902ed4c4bbb",
+                            "uuid": "352ed693-4bba-4761-a1a4-e707aa528999",
                             "type": "str",
                             "meta": {
                               "decl_id": "brief",
@@ -3760,7 +3683,7 @@
                             }
                           },
                           {
-                            "uuid": "ebd6fb97-a43b-4c6d-ace4-d7226efd317d",
+                            "uuid": "562ce8ff-43d5-443e-86a3-f2c6f99eea1e",
                             "type": "enum",
                             "meta": {
                               "decl_id": "scope",
@@ -3824,7 +3747,7 @@
                             }
                           },
                           {
-                            "uuid": "e0bb994d-af48-47a2-bc88-56bb0781d082",
+                            "uuid": "db78d8f2-499b-464c-916a-13bf741cf5df",
                             "type": "enum",
                             "meta": {
                               "decl_id": "planning",
@@ -3860,7 +3783,7 @@
                             }
                           },
                           {
-                            "uuid": "69b20954-64ec-42ed-8429-62829349803b",
+                            "uuid": "8dd701de-d2e5-44a8-8854-0292b8ca875e",
                             "type": "int",
                             "meta": {
                               "decl_id": "subjects",
@@ -3886,7 +3809,7 @@
                             }
                           },
                           {
-                            "uuid": "6705ccde-f65f-4c3e-87ae-f79130dcc841",
+                            "uuid": "5ad9a7e1-dd2d-4344-81f5-d2c99588dc61",
                             "type": "int",
                             "meta": {
                               "decl_id": "parts",
@@ -3912,7 +3835,7 @@
                             }
                           },
                           {
-                            "uuid": "0a2d63e3-0d71-44d6-b8ba-e142b08f43e8",
+                            "uuid": "7ccbca74-6301-4fc2-bb53-375eb65c9c00",
                             "type": "int",
                             "meta": {
                               "decl_id": "instances",
@@ -3938,7 +3861,7 @@
                             }
                           },
                           {
-                            "uuid": "9a379c4f-18a8-4962-88b4-0068a0176689",
+                            "uuid": "fa2f04b7-b498-48bc-83ea-a7cabd395b10",
                             "type": "bool",
                             "meta": {
                               "decl_id": "still",
@@ -3947,7 +3870,7 @@
                             }
                           },
                           {
-                            "uuid": "35fe6931-e777-4375-aa54-96cc684a0431",
+                            "uuid": "621ed13b-a139-48c2-ae92-6cf77b94f598",
                             "type": "str",
                             "meta": {
                               "decl_id": "editable",
@@ -3956,7 +3879,7 @@
                             }
                           },
                           {
-                            "uuid": "79107ee4-6b69-473d-a14e-ab6c2448fc13",
+                            "uuid": "70a1e9a3-43ca-43ad-8c2c-a40ae81b37ee",
                             "type": "str",
                             "meta": {
                               "decl_id": "camera_goal",
@@ -3965,7 +3888,7 @@
                             }
                           },
                           {
-                            "uuid": "aeb62ebe-0b86-44f3-b717-402aef8d769c",
+                            "uuid": "11536918-e727-4f0c-bd77-0d65dd7e8cfa",
                             "type": "str",
                             "meta": {
                               "decl_id": "exclusions",
@@ -3974,7 +3897,7 @@
                             }
                           },
                           {
-                            "uuid": "3fed8a44-cb8f-473a-a5a0-bfa988554fef",
+                            "uuid": "dae8c0cd-cdc8-4efb-9c14-3e94fa228f83",
                             "type": "str",
                             "meta": {
                               "decl_id": "capabilities",
@@ -3983,7 +3906,7 @@
                             }
                           },
                           {
-                            "uuid": "74089649-1d5c-4bc0-b565-23ce2d59a301",
+                            "uuid": "f7375e41-b60b-4865-88dd-eefc8f854d0b",
                             "type": "str",
                             "meta": {
                               "decl_id": "recipe",
@@ -3997,7 +3920,7 @@
                     ]
                   },
                   {
-                    "uuid": "9663da6e-0589-4c91-b615-ce64c4f8ad93",
+                    "uuid": "08ade3da-bdf2-4580-8ccd-1a53233bbb6d",
                     "type": "enum",
                     "meta": {
                       "decl_id": "parameters/media_kind"
@@ -4012,7 +3935,7 @@
                     }
                   },
                   {
-                    "uuid": "cd1db1ce-98a4-4bee-a31b-e19e451f1d2c",
+                    "uuid": "55ae0faf-2708-4057-9d90-1dff30d0851d",
                     "type": "str",
                     "meta": {
                       "decl_id": "parameters/extension_source",
@@ -4040,16 +3963,16 @@
         ]
       },
       {
-        "uuid": "ea03a39a-9ad1-465a-865e-6b2ff56b3360",
+        "uuid": "5c9f739d-ba13-4f04-ba35-2fc581373469",
         "type": "mapgyver.screen.manager",
         "children": [
           {
-            "uuid": "4d8e8a76-98ec-4424-a8f5-274136ce5311",
+            "uuid": "81b9d5bb-e062-41a0-9db9-3e9b0f1db89c",
             "type": "mapgyver.screen",
             "user_role": "itemRoot",
             "children": [
               {
-                "uuid": "c7b04307-e4f9-4fb4-a7e5-6d648b915e08",
+                "uuid": "2764d6c4-d867-4401-8a14-b1bcb46cada6",
                 "type": "mapgyver.surface",
                 "user_role": "itemRoot",
                 "meta": {
@@ -4066,14 +3989,14 @@
                 },
                 "children": [
                   {
-                    "uuid": "08deeb8f-c7ac-474f-8837-891313e6c9b0",
+                    "uuid": "18d43619-ab12-46c8-9631-fed8f5cfaaba",
                     "type": "folder",
                     "meta": {
                       "decl_id": "parameters"
                     },
                     "children": [
                       {
-                        "uuid": "c67d096f-b1e5-4da6-b891-3891c51f470f",
+                        "uuid": "56bfd190-9a0e-4bb9-9a2d-c83737b7e9fc",
                         "type": "reference",
                         "meta": {
                           "decl_id": "parameters/source_media"
@@ -4086,13 +4009,13 @@
                                 "mapgyver_media_manager",
                                 "previsScene"
                               ],
-                              "uuid": "1c213a12-b03b-400a-a39c-82a38f53d1fb"
+                              "uuid": "b264de9b-30e0-4f96-98a5-87888f77e9cf"
                             }
                           }
                         }
                       },
                       {
-                        "uuid": "c35657ea-f512-4c90-87d4-64768a6bc64f",
+                        "uuid": "ce63cba7-2138-4d8e-aafc-4279c66cd8b5",
                         "type": "reference",
                         "meta": {
                           "decl_id": "parameters/source_channel"
@@ -4107,7 +4030,7 @@
                                 "channels",
                                 "view/depth"
                               ],
-                              "uuid": "dccf4b6f-dc08-40ad-9e47-714680d09807"
+                              "uuid": "c40e2abf-074b-452c-9a9c-a2f816f0cae3"
                             }
                           }
                         }
@@ -4117,14 +4040,14 @@
                 ]
               },
               {
-                "uuid": "76080197-b77c-4617-aba3-2d5db7514a5e",
+                "uuid": "cdd7407e-fcd1-44cc-bcc9-43af8495b3bd",
                 "type": "folder",
                 "meta": {
                   "decl_id": "parameters"
                 },
                 "children": [
                   {
-                    "uuid": "bb683bf1-5b05-4570-aec4-6819989a84e4",
+                    "uuid": "8c8d9df2-0d4d-48cd-9627-a73d1e550d72",
                     "type": "enum",
                     "meta": {
                       "decl_id": "parameters/target_kind"
@@ -4139,7 +4062,7 @@
                     }
                   },
                   {
-                    "uuid": "bd72befa-ed84-445b-903b-27d1d4a331a1",
+                    "uuid": "396c8d46-29f5-4d89-be47-a0779c4f8d61",
                     "type": "str",
                     "meta": {
                       "decl_id": "parameters/sender",
@@ -4153,11 +4076,11 @@
         ]
       },
       {
-        "uuid": "f8e9eace-462c-444d-8ca7-23e7456fc0c0",
+        "uuid": "15c0123e-487e-4684-886e-56271b8cfc2e",
         "type": "mapgyver.recorder"
       },
       {
-        "uuid": "070c3224-7c6b-4dc9-b31b-3d41e62c68cf",
+        "uuid": "4240bebe-1747-457e-9b90-22e54554edc1",
         "type": "folder",
         "meta": {
           "decl_id": "project_settings",
@@ -4169,7 +4092,7 @@
         },
         "children": [
           {
-            "uuid": "9e9b7588-09a0-4789-ab89-b59639501a38",
+            "uuid": "b95ee01b-a2bb-4e5f-8172-a18f1658a4ee",
             "type": "file",
             "meta": {
               "decl_id": "project_folder",
@@ -4185,7 +4108,7 @@
             }
           },
           {
-            "uuid": "b8ab302e-b1ff-4da2-a369-4a27cfb9f0bc",
+            "uuid": "6b058b6e-45ad-4106-a740-a2ebf3e3e30b",
             "type": "mapgyver.project.render_quality",
             "meta": {
               "decl_id": "mapgyver_render_quality"
@@ -4194,11 +4117,11 @@
         ]
       },
       {
-        "uuid": "b931567c-96e0-4b5d-9cb7-327fca04acc0",
+        "uuid": "280af7b3-f33c-4e75-a5ac-a60f57bff934",
         "type": "preset_manager",
         "children": [
           {
-            "uuid": "9bc69339-8d13-446f-92ec-9f4545238ef7",
+            "uuid": "04d5c4a8-f938-4458-aeaa-dfe3f06a623c",
             "type": "trigger",
             "meta": {
               "decl_id": "previous_preset",
@@ -4211,7 +4134,7 @@
             }
           },
           {
-            "uuid": "732e2f15-b6f9-47a9-bf93-c4ddd3a2989b",
+            "uuid": "be0bc986-7393-4429-88d3-619780b33f1e",
             "type": "trigger",
             "meta": {
               "decl_id": "next_preset",
@@ -4224,7 +4147,7 @@
             }
           },
           {
-            "uuid": "1b345f20-dc28-4f2a-970a-48557b7dc4d9",
+            "uuid": "4f545d31-8ef4-46d1-a5b8-c25393507f6b",
             "type": "trigger",
             "meta": {
               "decl_id": "previous_sibling_preset",
@@ -4237,7 +4160,7 @@
             }
           },
           {
-            "uuid": "e44d3a24-5d0f-48c6-96dd-d35f4f0656d2",
+            "uuid": "f65a6402-5d9e-4f4f-aa2c-2fb156cdc5fd",
             "type": "trigger",
             "meta": {
               "decl_id": "next_sibling_preset",

@@ -108,7 +108,16 @@ export class CaptureReader {
 		return this.fieldsByItem.get(row) ?? [];
 	}
 
-	// Enumerate collection rows in authored order, including organizational folders.
+	parentRow(row: Handle): Handle | undefined {
+		const item = this.item(row);
+		if (item.branch === 'row' && !item.parent.fields.length) {
+			const parent = this.item(item.parent.handle);
+			if (parent.branch === 'row') return parent.handle;
+		}
+	}
+
+	// Enumerate collection rows in authored order. Only branches at a row's
+	// root address belong to the same collection.
 	rows(row: Handle, ...fields: string[]): readonly Handle[] {
 		const rows: Handle[] = [];
 		const pending = [...(this.branches.get(key(row, fields)) ?? [])].reverse();
@@ -116,7 +125,7 @@ export class CaptureReader {
 			const item = pending.pop()!;
 			const id = item.handle;
 			if (item.branch === 'row') rows.push(id);
-			else for (const child of [...(this.branches.get(id) ?? [])].reverse()) pending.push(child);
+			for (const child of [...(this.branches.get(id) ?? [])].reverse()) pending.push(child);
 		}
 		return rows;
 	}

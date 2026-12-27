@@ -1,4 +1,5 @@
 import type { Change } from './changes.ts';
+import { entityParentDepth } from './provider-limits.ts';
 
 // These are per-proposal allowances remaining after a capture. The caller
 // supplies the intersection of host, renderer and current scene capacity.
@@ -60,7 +61,11 @@ export class Budget {
 	};
 	private readonly limits: Readonly<Cost>;
 	constructor(limits: Readonly<Cost>) {
-		this.limits = { ...limits, changes: Math.min(4096, limits.changes) };
+		this.limits = {
+			...limits,
+			changes: Math.min(4096, limits.changes),
+			depth: Math.min(entityParentDepth + 1, limits.depth)
+		};
 		for (const key of Object.keys(this.cost) as (keyof Cost)[]) {
 			if (!Number.isSafeInteger(limits[key]) || limits[key] < 0)
 				throw new Error('Invalid allowance for ' + key);

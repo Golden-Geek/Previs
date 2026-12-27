@@ -54,11 +54,7 @@ export function frameTransform(origin: Vec3, pivot: Vec3, angles: Vec3, scale: n
 function ancestry(reader: CaptureReader, row: Handle) {
 	const seen = new Set([row]);
 	const parents: Handle[] = [];
-	for (
-		let parent = reader.reference(row, 'parent');
-		parent;
-		parent = reader.reference(parent, 'parent')
-	) {
+	for (let parent = reader.parentRow(row); parent; parent = reader.parentRow(parent)) {
 		if (seen.has(parent)) throw Error('The attachment chain has a cycle.');
 		seen.add(parent);
 		parents.push(parent);

@@ -222,12 +222,11 @@ export function compileRevisions(operations: readonly Revision[], options: Optio
 	const changes: Change[] = [];
 	const clips: MotionClip[] = [];
 	const added: { target: Handle; property: string; startS: number; endS: number }[] = [];
-	const alteredParents = new Set<Handle>();
-	const parents = new Map(
-		rows.flatMap((row) =>
-			row.kind === 'entity' && row.parent ? [[row.handle, row.parent] as const] : []
-		)
+	const moved = new Map<Handle, Handle | undefined>();
+	const originalParents = new Map(
+		rows.flatMap((row) => (row.kind === 'entity' ? [[row.handle, row.parent] as const] : []))
 	);
+	const parents = new Map(originalParents);
 	const writes = new Set<string>();
 	const removed = new Set<Handle>();
 	const touched = new Set<Handle>();
@@ -252,22 +251,16 @@ export function compileRevisions(operations: readonly Revision[], options: Optio
 		} else if (edit.action === 'remove') {
 			if (removed.has(row.handle)) throw Error('A revision removes the same authored row twice.');
 			removed.add(row.handle);
-			changes.push({ kind: 'delete', handle: row.handle });
 		} else if (edit.action === 'attach' || edit.action === 'detach') {
 			if (row.kind !== 'entity') throw Error('Only entity parents can be attached or detached.');
 			const parent = edit.action === 'attach' ? byAlias.get(edit.parent)?.row : undefined;
 			if (edit.action === 'attach' && parent?.kind !== 'entity')
 				throw Error('Choose a captured entity as the attachment parent.');
-			if (parent) {
-				touched.add(parent.handle);
-				parents.set(row.handle, parent.handle);
-			} else parents.delete(row.handle);
-			alteredParents.add(row.handle);
-			push({
-				kind: 'reference',
-				at: address(row.handle, 'parent'),
-				...(parent ? { target: address(parent.handle) } : {})
-			});
+			if (moved.has(row.handle)) throw Error('A revision changes the same parent twice.');
+			if (parent) touched.add(parent.handle);
+			touched.add(row.handle);
+			moved.set(row.handle, parent?.handle);
+			parents.set(row.handle, parent?.handle);
 		} else if (edit.action === 'track-endpoint') {
 			const format = formats.get(target);
 			if (
@@ -347,13 +340,41 @@ export function compileRevisions(operations: readonly Revision[], options: Optio
 		throw Error(
 			'A revision both removes and modifies a row or uses it as an attachment or motion target.'
 		);
-	for (const row of alteredParents) {
+	function depth(row: Handle, tree: ReadonlyMap<Handle, Handle | undefined>) {
 		const visited = new Set<Handle>([row]);
-		for (let next = parents.get(row); next; next = parents.get(next)) {
+		for (let next = tree.get(row); next; next = tree.get(next)) {
 			if (visited.has(next)) throw Error('The requested attachment creates a parent cycle.');
 			visited.add(next);
 		}
+		return visited.size;
 	}
+	const orderedMoves = [...moved]
+		.map(([row, parent]) => ({ row, parent, depth: depth(row, parents) }))
+		.sort((a, b) => a.depth - b.depth);
+	const currentParents = new Map(originalParents);
+	for (const { row, parent } of orderedMoves) {
+		if (currentParents.get(row) === parent) continue;
+		let after: Handle | undefined;
+		for (const [sibling, owner] of currentParents) {
+			if (sibling !== row && owner === parent) after = sibling;
+		}
+		changes.push({
+			kind: 'move',
+			handle: row,
+			parent: parent ? address(parent) : address(settings, 'entities'),
+			...(after ? { after } : {})
+		});
+		currentParents.delete(row);
+		currentParents.set(row, parent);
+	}
+	for (const [row, parent] of parents) {
+		if (parent && removed.has(parent) && !removed.has(row))
+			throw Error('Move the remaining children before removing their parent.');
+	}
+	const orderedRemovals = [...removed]
+		.map((row) => ({ row, depth: depth(row, parents) }))
+		.sort((a, b) => b.depth - a.depth);
+	for (const { row } of orderedRemovals) changes.push({ kind: 'delete', handle: row });
 	const motion = clips.length
 		? appendMotionLayers([{ label: 'Revised motion', clips }], occupied)
 		: undefined;

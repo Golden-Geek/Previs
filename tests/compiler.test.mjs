@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compile, compileReviewed } from '../scene/compile.ts';
+import { entityParentDepth } from '../scene/provider-limits.ts';
 import { ship, creature, house, unnamed } from './fixtures/scene/assemblies.ts';
 import { capture, limits } from './fixtures/scene/capture.ts';
 
@@ -21,6 +22,8 @@ const assignments = (changes, id) =>
 const link = (changes, id, field) =>
 	changes.find((c) => c.kind === 'reference' && c.at.handle === id && c.at.fields[0] === field)
 		.target;
+const parentOf = (changes, id) =>
+	changes.find((c) => c.kind === 'create' && c.handle === id).parent;
 const freeze = (value) => {
 	if (value && typeof value === 'object') {
 		Object.freeze(value);
@@ -43,10 +46,10 @@ test('reviewed compilation can pause between batches without changing the editab
 
 test('repeated builds and row permutations yield byte-identical proposals without providers', () => {
 	for (const [fixture, count, links, depth] of [
-		[ship, 156, 21, 2],
-		[creature, 327, 49, 3],
-		[house, 169, 26, 2],
-		[unnamed, 136, 16, 3]
+		[ship, 154, 19, 2],
+		[creature, 318, 40, 3],
+		[house, 164, 21, 2],
+		[unnamed, 132, 12, 3]
 	]) {
 		const plan = freeze(structuredClone(fixture.plan));
 		const result = build(plan);
@@ -64,6 +67,7 @@ test('repeated builds and row permutations yield byte-identical proposals withou
 		for (const change of result.proposal.changes) {
 			if (change.kind === 'create') {
 				assert(!created.has(change.handle));
+				if (!change.parent.fields.length) assert(created.has(change.parent.handle));
 				created.add(change.handle);
 			}
 			if (change.kind === 'reference')
@@ -85,7 +89,7 @@ test('namespacing isolates identical labels, local IDs and references across pla
 	const changes = edits(plan);
 	for (const prefix of ['primary/', 'other/']) {
 		const door = owner(changes, prefix + 'door');
-		assert.deepEqual(link(changes, door, 'parent'), address(owner(changes, prefix + 'root')));
+		assert.deepEqual(parentOf(changes, door), address(owner(changes, prefix + 'root')));
 		for (const name of ['angle', 'door_turn'])
 			assert.deepEqual(link(changes, owner(changes, prefix + name), 'target'), address(door));
 		assert.deepEqual(link(changes, owner(changes, prefix + 'hinge'), 'child'), address(door));
@@ -120,7 +124,7 @@ test('only approved captured links can parent static insertions', () => {
 		}
 	};
 	const { changes } = build(plan, context).proposal;
-	assert.deepEqual(link(changes, owner(changes, 'manual/root'), 'parent'), address('captured'));
+	assert.deepEqual(parentOf(changes, owner(changes, 'manual/root')), address('captured'));
 	assert.throws(() => build(plan, { ...context, occupied: [] }), /approved static insertion/);
 	const socket = {
 		id: 'socket',
@@ -587,6 +591,10 @@ test('the wire cap applies even with loose caller limits and deep chains are ite
 		...(i === 1999 ? {} : { parent: 'e' + (i + 1) })
 	}));
 	const high = Object.fromEntries(Object.keys(limits).map((key) => [key, 10000000]));
-	assert.throws(() => build(plan, capture(plan), { ...high, depth: 1999 }), /depth budget/);
+	assert.throws(() => build(plan, capture(plan), high), /depth budget/);
+	const boundary = structuredClone(plan);
+	boundary.placements[0].fragment.rows = rows(plan).slice(-(entityParentDepth + 1));
+	assert.equal(build(boundary, capture(boundary), high).cost.depth, entityParentDepth + 1);
+	plan.placements[0].fragment.rows = rows(plan).map(({ parent, ...row }) => row);
 	assert.throws(() => build(plan, capture(plan), high), /changes budget/);
 });

@@ -280,7 +280,6 @@ function write(out: Fields, row: Member, index: number) {
 			out.frame(row);
 			out.vec('pivot', row.pivot);
 			out.float('scale', row.scale);
-			if (row.parent) out.link('parent', row.parent);
 			break;
 		case 'geometry': {
 			out.vec('center', row.bounds.center);
@@ -505,8 +504,15 @@ export function* diff(
 	const originRows = new Map<Invocation, Fields>();
 	for (const origin of origins)
 		originRows.set(origin.invocation, settings.row('origins', origin.invocation));
-	// Assign ephemeral handles in canonical key order. All forward references
-	// are resolved before emitting assignments, including nested member lists.
+	function createEntity(row: Extract<Member, { kind: 'entity' }>) {
+		if (outputs.has(row.key)) return;
+		const parent = row.parent && graph.get(row.parent);
+		if (parent?.kind === 'entity') createEntity(parent);
+		const container = row.parent ? resolve(row.parent) : settings.address('entities');
+		outputs.set(row.key, [create(container, row.label)]);
+	}
+	// Assign handles in canonical key order with each entity's parent created first.
+	// All forward references are resolved before emitting assignments.
 	for (const key of [...graph.keys()].sort()) {
 		const row = graph.get(key)!;
 		if (row.kind === 'cue') {
@@ -527,7 +533,8 @@ export function* diff(
 				key,
 				clips.map((clip) => fields(clip).row('tracks', row.label))
 			);
-		} else outputs.set(key, [settings.row(collections[row.kind], row.label)]);
+		} else if (row.kind === 'entity') createEntity(row);
+		else outputs.set(key, [settings.row(collections[row.kind], row.label)]);
 	}
 	const bindings: Change[] = [];
 	for (const [key, items] of outputs) {

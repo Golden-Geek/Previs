@@ -21,6 +21,17 @@ const packages = [
 const { native, proof, root, errors, session, intent, set, refresh, node, child, verifyHost } =
 	await openInstalledMedia(packages);
 const { page } = native;
+function entities(snapshot) {
+	const ids = new Set();
+	for (const { handle, branch, parent } of snapshot.items) {
+		if (
+			branch === 'row' &&
+			(parent.fields[0] === 'entities' || (!parent.fields.length && ids.has(parent.handle)))
+		)
+			ids.add(handle);
+	}
+	return ids;
+}
 try {
 	await session();
 	assert.deepEqual(proof.archives, {
@@ -98,14 +109,10 @@ try {
 				.target.handle
 	);
 	assert.deepEqual(refs, [refs[0], refs[0]]);
-	const entities = new Set(
-		result.after.items
-			.filter(({ parent }) => parent?.fields[0] === 'entities')
-			.map(({ handle }) => handle)
-	);
+	const entityIds = entities(result.after);
 	const pin = result.after.fields.find(
 		({ at, value }) =>
-			entities.has(at.handle) && at.fields[0] === 'key' && value.value === 'fixture/pin'
+			entityIds.has(at.handle) && at.fields[0] === 'key' && value.value === 'fixture/pin'
 	);
 	assert.equal(refs[0], pin.at.handle);
 	assert.deepEqual(await review({ kind: 'apply', review: staged.review }), { applied: true });
@@ -129,18 +136,12 @@ try {
 	await intent({ kind: 'undo' });
 	const undone = await review({ kind: 'begin' });
 	assert.equal(undone.snapshot.items.filter(({ root }) => root === 'clip').length, 0);
-	assert.equal(
-		undone.snapshot.items.filter(({ parent }) => parent?.fields[0] === 'entities').length,
-		0
-	);
+	assert.equal(entities(undone.snapshot).size, 0);
 	await review({ kind: 'discard', session: undone.session });
 	await intent({ kind: 'redo' });
 	const redone = await review({ kind: 'begin' });
 	assert.equal(redone.snapshot.items.filter(({ root }) => root === 'clip').length, 2);
-	assert.equal(
-		redone.snapshot.items.filter(({ parent }) => parent?.fields[0] === 'entities').length,
-		2
-	);
+	assert.equal(entities(redone.snapshot).size, 2);
 	await review({ kind: 'discard', session: redone.session });
 	proof.cases.push({
 		appliedProviderDraft: {

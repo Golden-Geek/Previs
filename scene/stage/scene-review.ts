@@ -558,16 +558,7 @@ function inspectDraft(context: ReviewContext, observations: SceneObservations): 
 	const diagnostics: Finding[] = [];
 	const duration = Number(observations.timeline?.durationNs ?? 0);
 	const settings = settingsForReview(observations);
-	const activeEntity = (entity: Handle): boolean => {
-		const seen = new Set<Handle>();
-		let id: Handle | undefined = entity;
-		while (id) {
-			if (seen.has(id) || !reader.isEnabled(id)) return false;
-			seen.add(id);
-			id = reader.reference(id, 'parent');
-		}
-		return true;
-	};
+	const activeEntity = (entity: Handle) => reader.isEnabled(entity);
 	const counts: Record<CountKind, number> = {
 		subjects: context.subjectGroups.filter((group) => group.some(activeEntity)).length,
 		instances: context.instances.filter(activeEntity).length,

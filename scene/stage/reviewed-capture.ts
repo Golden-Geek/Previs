@@ -57,7 +57,7 @@ export function captureForProviders(input: SceneCapture, capture = readScene(inp
 		for (const row of items) {
 			const identity = identify(row);
 			if (kind === 'entity') {
-				const parent = link(row, 'parent');
+				const parent = reader.parentRow(row);
 				rows.push({
 					...identity,
 					kind,

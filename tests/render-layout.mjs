@@ -5,11 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openInstalledMedia } from '../../../apps/mapgyver/tests/browser/installed-media.mjs';
 import { manualScene } from '../../../apps/mapgyver/tests/browser/previs-evaluation-scenes.mjs';
 
-const [output, archive, baseline] = process.argv.slice(2);
-assert(
-	output && archive && baseline,
-	'Supply an evidence directory and current and pre-optics Previs archives'
-);
+const [output, archive] = process.argv.slice(2);
+assert(output && archive, 'Supply an evidence directory and the Previs archive');
 const root = resolve(output);
 await mkdir(root);
 const open = (file, profile) =>
@@ -31,7 +28,7 @@ const metersPerUnit = 0.02;
 const nearDistance = 4.9 * metersPerUnit;
 const farDistance = 12.9 * metersPerUnit;
 const project = join(root, 'Render layout.mapgyver');
-const baselineHost = await open(baseline, 'previous');
+const baselineHost = await open(archive, 'authoring');
 let media, originalCamera;
 try {
 	await baselineHost.session();
@@ -48,7 +45,10 @@ try {
 		size: { kind: 'Fixed', extent }
 	});
 	await baselineHost.refresh();
-	assert.equal(baselineHost.child(cameraFields(baselineHost, media), 'optics_enabled'), undefined);
+	assert.equal(
+		baselineHost.child(cameraFields(baselineHost, media), 'optics_enabled').data.param.value.Bool,
+		false
+	);
 	originalCamera = cameraIdentity(baselineHost, media);
 	assert((await baselineHost.post('project-save', { path: project })).ok);
 	await baselineHost.verifyHost();
@@ -59,7 +59,7 @@ try {
 const host = await open(archive, 'candidate');
 const { native, proof, errors, refresh, set, node, child, children, intent, post } = host;
 const { page, base } = native;
-let stage = 'reopen a scene authored before optics';
+let stage = 'reopen the saved camera with its original field identities';
 try {
 	const token = await host.session();
 	assert.equal((await post('project-load', { path: project })).path, project);
@@ -243,16 +243,14 @@ try {
 		snapshot,
 		snapshot.timeline.fps
 	);
+	const settingsHandle = snapshot.items.find(({ root }) => root === 'settings').handle;
 	const { review: draft } = await review({
 		kind: 'preview',
 		session,
-		changes: changes.filter(
-			(change) =>
-				!(
-					change.kind === 'reference' &&
-					change.at.handle === 'entity1' &&
-					change.at.fields[0] === 'parent'
-				)
+		changes: changes.map((change) =>
+			change.kind === 'create' && change.handle === 'entity1'
+				? { ...change, parent: { handle: settingsHandle, fields: ['entities'] } }
+				: change
 		)
 	});
 	const inspected = await review({ kind: 'inspect', review: draft });
@@ -261,7 +259,7 @@ try {
 	await refresh();
 	const entity = (label) => children(entities()).find((row) => row.meta.label === label);
 	const anchor = entity('Anchor');
-	const near = { part: entity('Near') };
+	const near = { part: children(anchor).find((row) => row.meta.label === 'Near') };
 	const far = {
 		part: entity('Far'),
 		surface: children(child(cfg(), 'surfaces')).find((row) => row.meta.label === 'Far')
@@ -276,6 +274,12 @@ try {
 	const initial = await spatial();
 	assert.equal(initial.graph.find(({ id }) => id === anchor.uuid).drawable, false);
 	assert.equal(initial.graph.find(({ id }) => id === near.part.uuid).parent, anchor.uuid);
+	assert.equal(initial.nodeHierarchy, true);
+	const tree = page.getByRole('tree', { name: 'Scene objects' });
+	const nearRow = tree.locator(`[data-tree-node-id="${near.part.node_id}"]`);
+	await nearRow.waitFor();
+	assert.equal(await nearRow.getAttribute('aria-level'), '2');
+	assert.equal(await page.getByLabel('Scene hierarchy').count(), 0);
 	const depthReady = ({ near, far }) => near[0] > 232 && far[0] > near[0] + 4 && far[0] <= 254;
 	const directDepth = await live('depth', depthReady);
 	proof.cases.push({ stage, direct, depth: directDepth });
@@ -312,9 +316,9 @@ try {
 	const originalGuides = new Map((await spatial()).guides.items.map((item) => [item.id, item]));
 	await intent({
 		kind: 'moveNode',
-		node: node(near.part.uuid).node_id,
+		node: node(far.part.uuid).node_id,
 		new_parent: entities().node_id,
-		new_prev_sibling: node(far.part.uuid).node_id
+		new_prev_sibling: null
 	});
 	await refresh();
 	order = [far.part.uuid, near.part.uuid];
@@ -322,6 +326,14 @@ try {
 	assert.deepEqual(reordered, nearFocus);
 	for (const item of (await spatial()).guides.items)
 		assert.deepEqual(item, originalGuides.get(item.id));
+	const outlinerOrder = await tree
+		.getByRole('treeitem')
+		.evaluateAll((rows) => rows.map((row) => Number(row.getAttribute('data-tree-node-id'))));
+	const ids = [far.part.node_id, anchor.node_id, near.part.node_id];
+	assert.deepEqual(
+		outlinerOrder.filter((id) => ids.includes(id)),
+		ids
+	);
 	proof.cases.push({ stage, orderedIds: order });
 
 	stage = 'omit a disabled part and a hidden surface from the rendered rows';

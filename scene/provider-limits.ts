@@ -2,6 +2,7 @@ import { originLimits } from './origins.ts';
 
 export const providerOwner = 'studio.previs';
 export const sceneCapacity = 128;
+export const entityParentDepth = 32;
 export const providerKeys = {
 	recipe: 'studio.previs.recipe@1',
 	motion: 'studio.previs.motion@1',

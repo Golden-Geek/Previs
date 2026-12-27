@@ -70,10 +70,19 @@ const draft = (...operations) => ({
 	interpretation: 'An editable layered form.',
 	limitations: []
 });
-const creations = (proposal, collection) =>
-	proposal.changes.filter(
-		(change) => change.kind === 'create' && change.parent.fields[0] === collection
-	);
+const creations = (proposal, collection) => {
+	const members = new Set();
+	return proposal.changes.filter((change) => {
+		if (change.kind !== 'create') return false;
+		if (
+			change.parent.fields[0] !== collection &&
+			(change.parent.fields.length || !members.has(change.parent.handle))
+		)
+			return false;
+		members.add(change.handle);
+		return true;
+	});
+};
 const noProviders = {
 	catalog: () => [],
 	invokeApproved: () => assert.fail('A core operation cannot call a provider')

@@ -4,14 +4,14 @@ Previs Scene is a MapGyver extension for editable 3D assemblies, output cameras 
 
 ## Install and try a scene
 
-Build the archive as described below, then choose **Manage Extensions → Install from File** and select it. Review its permissions before enabling it. This version requires `mapgyver.media.source` 2.22 and `golden.video.triangles` 1.2. Projects from [Previs 0.29.0](https://github.com/Golden-Geek/Previs/releases/tag/v0.29.0) use that version's authored schema. Open them with the matching release in a separate profile.
+Build the archive as described below, then choose **Manage Extensions → Install from File** and select it. Review its permissions before enabling it. This version requires `mapgyver.media.source` 2.23 and `golden.video.triangles` 1.2. Projects saved with an earlier Previs release use that release's authored schema. Open them with the matching release in a separate profile.
 
 | Starter project | What to edit |
 | --- | --- |
 | [Hinged panel](examples/Hinged%20panel.mapgyver) | Open the **Sequence Editor** from the media row and scrub the hinge clip. In the **3D Editor**, select the panel or handle to see how each follows its parent. |
 | [Depth study](examples/Depth%20study.mapgyver) | Compare **Color** and **Depth**. Adjust **Metres per scene unit** under **Media Parameters → World** or enable **Depth of field** under **Output camera**. |
 
-Create a fresh **Previs Scene** from **Add Media**. Use the **3D Editor** and Inspector to select and edit parts. **Entities** hold local positions, rotations, pivots, scale and parent links. **Surfaces** link an entity to geometry and a material. Set full dimensions on the surface and paint under **Materials → Color**. Geometry and materials can be shared by multiple surfaces. Cylinders, cones and capsules use local Y as their axis. Planes and rings lie in local XZ. A zero corner radius or wall thickness selects a size-based default for the shapes that support it.
+Create a fresh **Previs Scene** from **Add Media**. Use the **3D Editor** and Inspector to select and edit parts. **Entities** hold local positions, rotations, pivots and scale. Child entities inherit their parent's transform and appear under that parent in the outliner. **Surfaces** link an entity to geometry and a material. Set full dimensions on the surface and paint under **Materials → Color**. Geometry and materials can be shared by multiple surfaces. Cylinders, cones and capsules use local Y as their axis. Planes and rings lie in local XZ. A zero corner radius or wall thickness selects a size-based default for the shapes that support it.
 
 Use the **Sequence Editor** for local motion. Use **Media Parameters → World** for the background, ground, grid, horizon, lighting and fog. Set **Background type** to **Texture** and link a Picture or other media output to crop it into the camera frame. In **Output camera**, **Focus distance** is measured in metres and can follow an authored track. Depth of field applies to Color and its Freeze Frame. Depth and the free editing view stay sharp.
 
