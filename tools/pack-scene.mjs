@@ -73,8 +73,8 @@ writeFileSync(
 		}).slice(1, -1) +
 		`,
   activate(ctx) {
-    ctx.services.bind('scene-preflight', (input, { features }) =>
-      planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features) as unknown as ScenePlan['preflight']['output']);
+    ctx.services.bind('scene-preflight', async (input, { features, data }) =>
+      await planPreflight(input as unknown as Parameters<typeof planPreflight>[0], features, data?.checkpoint) as unknown as ScenePlan['preflight']['output']);
     ctx.services.bind('scene-prepare', (input) => preparePlan(input as unknown as Parameters<typeof preparePlan>[0]));
     ctx.services.bind('scene-finish', (input) =>
       normalizeModelPlan(input as unknown as Parameters<typeof normalizeModelPlan>[0]) as unknown as ScenePlan['finish']['output']);

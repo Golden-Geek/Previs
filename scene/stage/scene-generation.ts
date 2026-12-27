@@ -173,9 +173,14 @@ function repairSummary(input: RepairInput, scope: RepairScope | undefined) {
 	};
 }
 
-export function planPreflight(input: Capture, features: Features) {
+export async function planPreflight(input: Capture, features: Features, checkpoint?: Checkpoint) {
+	// Captures can contain thousands of authored fields. Leave parsing,
+	// indexing, prompt preparation and response encoding in separate turns.
+	if (checkpoint) await checkpoint();
 	const capture = readScene(input.snapshot);
+	if (checkpoint) await checkpoint();
 	const scene = captureForProviders(input.snapshot, capture);
+	if (checkpoint) await checkpoint();
 	const intent = planningIntent(
 		input,
 		scene.rows.some(({ kind }) => kind !== 'cue')
@@ -235,6 +240,7 @@ export function planPreflight(input: Capture, features: Features) {
 	const approvedChoices = [...choicePins, ...rebuilds];
 	if (input.outline)
 		validateOutline(input.outline, intent, approvedChoices, required.requiredRecipe);
+	if (checkpoint) await checkpoint();
 	const source = {
 		items: input.snapshot.items,
 		fields: input.snapshot.fields.map(({ at, value, readOnly }) => ({ at, value, readOnly })),
@@ -298,6 +304,7 @@ export function planPreflight(input: Capture, features: Features) {
 			estimate: descriptor.estimate
 		}))
 	});
+	if (checkpoint) await checkpoint();
 	return {
 		request: {
 			...required,
@@ -727,7 +734,7 @@ export async function composePlan(
 				invoke: (alias, input) => features.invokeApproved(providerKeys.recipe, alias, input),
 				rebuild: (alias, occupied) =>
 					reviseGenerator(
-						request.source,
+						{ snapshot: request.source, scene: capture, data: source },
 						rebuilds.find((pin) => pin.alias === alias),
 						occupied,
 						features,

@@ -4,12 +4,16 @@ import type { ApprovedRecipe } from '../compose-providers.ts';
 import type { Handle } from '../identity.ts';
 import type { Recipe } from '../planning.ts';
 import { providerKeys } from '../provider-limits.ts';
-import type { SceneCapture } from './capture.ts';
 import { readOriginMembership, readOrigins } from './read-origins.ts';
-import { readScene } from './read-scene.ts';
+import type { readScene } from './read-scene.ts';
 import { briefNames } from './revision-capture.ts';
 import { resolveSavedChildren, type ChildPicker } from './reviewed-child-choices.ts';
-import { controlInputs, rebuildCapturedRecipe, wireArg } from './reviewed-rebuild.ts';
+import {
+	controlInputs,
+	rebuildCapturedRecipe,
+	wireArg,
+	type RebuildCapture
+} from './reviewed-rebuild.ts';
 
 type Key = typeof providerKeys.recipe;
 type Features = ChildPicker & {
@@ -117,7 +121,7 @@ export function revisionRebuilds(
 }
 
 export async function reviseGenerator(
-	snapshot: SceneCapture,
+	capture: RebuildCapture,
 	pin: RebuildPin | undefined,
 	occupied: readonly Handle[],
 	features: Pick<Features, 'invokeApproved'>,
@@ -125,7 +129,7 @@ export async function reviseGenerator(
 	checkpoint?: Checkpoint
 ) {
 	if (!pin) throw Error('Choose an available generator alias from this scene capture.');
-	const scene = readScene(snapshot);
+	const { scene } = capture;
 	const membership = readOriginMembership(scene.reader).find(({ handle }) => handle === pin.origin);
 	const origin = membership && readOrigins(scene.reader, pin.origin)[0];
 	if (!membership || !origin || origin.provider.implementation !== pin.recipe.implementation)
@@ -136,8 +140,7 @@ export async function reviseGenerator(
 		.filter(([key]) => keys.has(key))
 		.map(([key, value]) => wireArg(key, value));
 	return rebuildCapturedRecipe(
-		snapshot,
-		scene,
+		capture,
 		{ membership, origin },
 		{
 			route,

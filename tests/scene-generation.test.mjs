@@ -89,7 +89,7 @@ const noProviders = {
 };
 
 test('an unfamiliar subject compiles as labelled local geometry and preserves all explicit counts', async () => {
-	const { request, routes } = planPreflight(input, noProviders);
+	const { request, routes } = await planPreflight(input, noProviders);
 	assert.deepEqual(routes, []);
 	assert.equal(request.intent.scope, 'create');
 	const prepared = preparePlan(request);
@@ -139,7 +139,7 @@ test('a generated ring authors its wall in scene units and rejects a filled open
 			field('settings', ['world', 'meters_per_unit'], 'float', 2)
 		]
 	};
-	const { request } = planPreflight({ ...input, snapshot: capture, parts: 2 }, noProviders);
+	const { request } = await planPreflight({ ...input, snapshot: capture, parts: 2 }, noProviders);
 	const ring = { ...part, shape: 'ring', size: [4, 0.2, 4], wallThickness: 0.4 };
 	const plan = await composePlan(
 		{ request, result: draft({ ...core, parts: [ring] }) },
@@ -159,7 +159,7 @@ test('a generated ring authors its wall in scene units and rejects a filled open
 });
 
 test('only an explicitly initialized scale control changes the generated transform scale', async () => {
-	const { request } = planPreflight({ ...input, parts: 2 }, noProviders);
+	const { request } = await planPreflight({ ...input, parts: 2 }, noProviders);
 	const motion = [];
 	const control = { property: 'scale', label: 'Part scale', min: 0.5, max: 2 };
 	const plan = (initial) =>
@@ -218,7 +218,7 @@ test('only an explicitly initialized scale control changes the generated transfo
 });
 
 test('expanded draft reports a mistaken inferred count for review', async () => {
-	const { request } = planPreflight({ ...input, subjects: -1 }, noProviders);
+	const { request } = await planPreflight({ ...input, subjects: -1 }, noProviders);
 	const result = await composePlan(
 		{
 			request,
@@ -242,7 +242,7 @@ test('a count quoted from the brief checks the expanded package before review', 
 	const excerpt = 'exactly five visible parts';
 	const brief = 'Build a display with ' + excerpt + '.';
 	const capture = { ...input, brief, subjects: -1, parts: -1, instances: -1 };
-	const { request } = planPreflight(capture, noProviders);
+	const { request } = await planPreflight(capture, noProviders);
 	const claim = { of: 'parts', count: 5, excerpt };
 	const blocked = await composePlan(
 		{ request, result: { ...draft(core), counts: [{ of: 'parts', count: 4 }, claim, claim] } },
@@ -265,10 +265,10 @@ test('a count quoted from the brief checks the expanded package before review', 
 	assert.equal(uncertain.review.diagnostics[0].severity, 'warning');
 	assert.deepEqual(uncertain.inspection.context.counts, []);
 
-	const quoted = planPreflight(
+	const { request: quoted } = await planPreflight(
 		{ ...capture, brief: 'Build exactly four visible parts.' },
 		noProviders
-	).request;
+	);
 	const confirmed = await composePlan(
 		{
 			request: quoted,
@@ -282,7 +282,7 @@ test('a count quoted from the brief checks the expanded package before review', 
 	assert.equal(confirmed.review.diagnostics[0].code, 'brief-count-parts');
 	assert.deepEqual(confirmed.inspection.context.counts, [{ of: 'parts', count: 4 }]);
 
-	const pinned = planPreflight({ ...capture, parts: 4 }, noProviders).request;
+	const { request: pinned } = await planPreflight({ ...capture, parts: 4 }, noProviders);
 	const explicit = await composePlan(
 		{ request: pinned, result: { ...draft(core), counts: [claim] } },
 		noProviders
@@ -293,7 +293,7 @@ test('a count quoted from the brief checks the expanded package before review', 
 
 test('a full camera proposal repeating a lens edit yields one changed setting', async () => {
 	const pose = { eye: [3, 2, -8], target: zero, fov: 42 };
-	const { request } = planPreflight(
+	const { request } = await planPreflight(
 		{
 			...input,
 			brief: 'Change the lens and keep all four visible parts.',
@@ -389,7 +389,8 @@ test('a model track endpoint becomes one exact local revision', () => {
 
 test('a settings-only gradient stop edit preserves the mode, enablement and other stop', async () => {
 	const top = [0.11, 0.56, 0.64, 1];
-	const { request } = planPreflight(
+	let checkpoints = 0;
+	const { request } = await planPreflight(
 		{
 			...input,
 			brief: 'Change only the top gradient color.',
@@ -408,8 +409,13 @@ test('a settings-only gradient stop edit preserves the mode, enablement and othe
 				]
 			}
 		},
-		noProviders
+		noProviders,
+		async () => {
+			checkpoints++;
+			return null;
+		}
 	);
+	assert(checkpoints >= 3);
 	const draft = normalizeModelPlan({
 		interpretation: 'Change the top color.',
 		limitations: [],
@@ -428,7 +434,7 @@ test('a settings-only gradient stop edit preserves the mode, enablement and othe
 			value: { kind: 'color', value: top }
 		}
 	]);
-	const repair = planPreflight(
+	const repair = await planPreflight(
 		{
 			...input,
 			scope: 'edit',
@@ -573,7 +579,7 @@ test('model assembly frames preserve dimensions, motions and local attachments a
 });
 
 test('a follow camera resolves a moving part to typed attachments and rejects ambiguity', async () => {
-	const { request } = planPreflight(
+	const { request } = await planPreflight(
 		{ ...input, subjects: -1, parts: -1, instances: -1, still: false },
 		noProviders
 	);
@@ -612,7 +618,7 @@ test('a follow camera resolves a moving part to typed attachments and rejects am
 });
 
 test('assembly labels do not take names requested for visible parts', async () => {
-	const { request } = planPreflight({ ...input, parts: 2, instances: -1 }, noProviders);
+	const { request } = await planPreflight({ ...input, parts: 2, instances: -1 }, noProviders);
 	const result = await composePlan(
 		{
 			request,
@@ -637,7 +643,7 @@ test('assembly labels do not take names requested for visible parts', async () =
 });
 
 test('repair isolates a framing failure to the original camera and retains the scene and checks', async () => {
-	const source = planPreflight(input, noProviders).request;
+	const { request: source } = await planPreflight(input, noProviders);
 	const camera = { kind: 'camera', eye: [0, 0, -2], target: zero, fov: 10 };
 	const plan = draft(core, camera);
 	plan.checks = [{ kind: 'framing', subjects: ['selenocarp'], startS: 0, endS: 1, margin: 0.1 }];
@@ -651,7 +657,7 @@ test('repair isolates a framing failure to the original camera and retains the s
 		expected: 'The subject fits with its required margin.',
 		actual: 'The staged view clips the subjects.'
 	};
-	const { request } = planPreflight(
+	const { request } = await planPreflight(
 		{
 			...input,
 			repair: {
@@ -690,7 +696,7 @@ test('repair isolates a framing failure to the original camera and retains the s
 
 test('a large brief requires an outline and expands only the approved structure in the captured budget', async () => {
 	const large = { ...input, parts: 24 };
-	const initial = planPreflight(large, noProviders);
+	const initial = await planPreflight(large, noProviders);
 	assert.equal(initial.request.stage, 'outline');
 	const prepared = preparePlan(initial.request);
 	assert.equal(prepared.finishMethod, 'finish-outline');
@@ -746,7 +752,7 @@ test('a large brief requires an outline and expands only the approved structure 
 		]
 	};
 	const captured = { ...input, planning: 'outline' };
-	const proposed = planPreflight(captured, noProviders);
+	const proposed = await planPreflight(captured, noProviders);
 	const normalized = normalizeModelOutline({
 		decision: {
 			kind: 'outline',
@@ -759,7 +765,7 @@ test('a large brief requires an outline and expands only the approved structure 
 		noProviders
 	);
 	assert.deepEqual(reviewed, { changes: [], outline });
-	const expanded = planPreflight({ ...captured, outline: reviewed.outline }, noProviders);
+	const expanded = await planPreflight({ ...captured, outline: reviewed.outline }, noProviders);
 	assert.equal(expanded.request.stage, 'expand');
 	assert.deepEqual(expanded.request.source, proposed.request.source);
 	assert.deepEqual(expanded.routes, proposed.routes);
@@ -780,7 +786,7 @@ test('a large brief requires an outline and expands only the approved structure 
 });
 
 test('a rejected draft can be replanned without preserving invalid operations or an unsolicited outline', async () => {
-	const { request } = planPreflight(input, noProviders);
+	const { request } = await planPreflight(input, noProviders);
 	const outline = {
 		summary: 'A layered selenocarp',
 		items: [
@@ -791,7 +797,7 @@ test('a rejected draft can be replanned without preserving invalid operations or
 	assert.deepEqual(blocked.changes, []);
 	assert.equal(blocked.inspection, undefined);
 	assert.match(blocked.review.diagnostics[0].actual, /outline must precede/);
-	const repair = planPreflight(
+	const { request: repair } = await planPreflight(
 		{
 			...input,
 			repair: {
@@ -806,7 +812,7 @@ test('a rejected draft can be replanned without preserving invalid operations or
 			}
 		},
 		noProviders
-	).request;
+	);
 	const prepared = preparePlan(repair);
 	assert.equal(prepared.finishMethod, undefined);
 	assert.match(prepared.instructions, /set outline to \[\]/i);
@@ -819,7 +825,7 @@ test('a rejected draft can be replanned without preserving invalid operations or
 });
 
 test('a still brief reports attempted motion before a malformed attachment', async () => {
-	const { request } = planPreflight(input, noProviders);
+	const { request } = await planPreflight(input, noProviders);
 	const result = await composePlan(
 		{
 			request,
@@ -844,7 +850,7 @@ test('a still brief reports attempted motion before a malformed attachment', asy
 });
 
 test('a declared conflict blocks even when the response suggests a partial scene', async () => {
-	const { request } = planPreflight(input, noProviders);
+	const { request } = await planPreflight(input, noProviders);
 	const blockingConflict =
 		'The same panel cannot stay still and rotate. Which requirement should I keep?';
 	const result = await composePlan(
@@ -856,7 +862,7 @@ test('a declared conflict blocks even when the response suggests a partial scene
 });
 
 test('an infeasible brief with no edits retains the model explanation in the blocked review', async () => {
-	const { request } = planPreflight(input, noProviders);
+	const { request } = await planPreflight(input, noProviders);
 	const result = await composePlan(
 		{
 			request,
@@ -918,7 +924,7 @@ test('rank an admitted eight-entry shortlist and check every recipe alias locall
 			return structuredClone(panel.expect);
 		}
 	};
-	const { request, routes } = planPreflight(
+	const { request, routes } = await planPreflight(
 		{
 			...input,
 			brief: 'Build a hinged panel with a pivot.',
@@ -953,13 +959,13 @@ test('rank an admitted eight-entry shortlist and check every recipe alias locall
 	assert(creations(accepted, 'surfaces').length > 0, JSON.stringify(accepted.review));
 	assert.equal(calls, 1);
 
-	const unrelated = planPreflight(input, features);
+	const unrelated = await planPreflight(input, features);
 	assert.deepEqual(unrelated.routes, []);
 	assert.deepEqual(JSON.parse(preparePlan(unrelated.request).input).recipes, []);
 	const savedRecipe = entries[8];
 	const selection = recipeSelection(savedRecipe);
 	assert(routes.every(({ implementation }) => implementation !== savedRecipe.implementation));
-	const required = planPreflight(
+	const required = await planPreflight(
 		{
 			...input,
 			parts: -1,
@@ -997,9 +1003,9 @@ test('rank an admitted eight-entry shortlist and check every recipe alias locall
 	assert.equal(calls, 2);
 });
 
-test('planner text limits use UTF-8 bytes and keep complete characters', () => {
+test('planner text limits use UTF-8 bytes and keep complete characters', async () => {
 	const brief = '灯'.repeat(1000);
-	const { request } = planPreflight({ ...input, brief, editable: '🛰'.repeat(129) }, noProviders);
+	const { request } = await planPreflight({ ...input, brief, editable: '🛰'.repeat(129) }, noProviders);
 	const { intent } = JSON.parse(preparePlan(request).input);
 	assert.equal(intent.brief, brief);
 	assert.equal(intent.editable, '🛰'.repeat(128));
@@ -1028,7 +1034,7 @@ test('an existing scene defaults to edits and an environment can be described wi
 		],
 		selected: ['private-row']
 	};
-	const { request } = planPreflight(
+	const { request } = await planPreflight(
 		{
 			...input,
 			brief: 'Give the scene a blue sky.',

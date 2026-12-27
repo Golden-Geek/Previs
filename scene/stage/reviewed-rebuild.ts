@@ -9,12 +9,21 @@ import type { SceneCapture } from './capture.ts';
 import { readInput, type CapturedOrigin, type OriginMembership } from './read-origins.ts';
 import type { readScene } from './read-scene.ts';
 import { rebuildDiff } from './rebuild-diff.ts';
-import { captureForProviders, compositionCapture, compositionLimits } from './reviewed-capture.ts';
+import {
+	compositionCapture,
+	compositionLimits,
+	type captureForProviders
+} from './reviewed-capture.ts';
 
 type RecipeKey = typeof providerKeys.recipe;
 type Contract = FeatureContracts[RecipeKey];
 type Args = Contract['input']['args'];
 type Data = ReturnType<typeof captureForProviders>;
+export type RebuildCapture = {
+	snapshot: SceneCapture;
+	scene: ReturnType<typeof readScene>;
+	data: Data;
+};
 
 interface Features {
 	invokeApproved(
@@ -65,8 +74,7 @@ export function wireArg(key: string, input: Input<Handle>): Args[number] {
 }
 
 export async function rebuildCapturedRecipe(
-	snapshot: SceneCapture,
-	scene: ReturnType<typeof readScene>,
+	{ snapshot, scene, data }: RebuildCapture,
 	{ origin, membership }: { origin: CapturedOrigin; membership: OriginMembership },
 	request: {
 		route: ApprovedRecipe;
@@ -82,7 +90,6 @@ export async function rebuildCapturedRecipe(
 	fingerprint?: (text: string) => string,
 	checkpoint?: Checkpoint
 ): Promise<Proposal> {
-	const data = captureForProviders(snapshot);
 	const owned = new Set([...origin.members.values()].flat());
 	const members = data.rows.filter(({ handle }) => owned.has(handle));
 	const root = members.find(
