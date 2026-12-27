@@ -1,6 +1,6 @@
 # Previs Scene
 
-Previs Scene is a MapGyver extension for editable 3D assemblies, output cameras and timeline motion. It renders **Color** and **Depth** at the media resolution. Parts, materials, attachment links and animation remain editable in the saved project.
+**Previs - Scene** is a MapGyver extension for editable 3D assemblies, output cameras and timeline motion. It renders **Color** and **Depth** at the media resolution. Parts, materials, attachment links and animation remain editable in the saved project.
 
 ## Install and try a scene
 

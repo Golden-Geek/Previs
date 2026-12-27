@@ -157,8 +157,8 @@ const output = (role, property, path, mode, scalar = false) => ({
 const gpu = { kind: 'gpu', scope: 'triangles' };
 export const definition = {
 	id: namespace,
-	name: 'Previs Scene',
-	version: '0.30.0-alpha.37',
+	name: 'Previs - Scene',
+	version: '0.30.0-alpha.38',
 	description:
 		'Build editable assemblies with local transforms, typed motion and a shared inspection view.',
 	presentation: {
